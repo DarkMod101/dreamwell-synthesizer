@@ -1320,7 +1320,7 @@ function gLfoVal(id){return document.getElementById(id)?.value??gLfoDefaults[id]
 function gLfoSettings(){return Object.fromEntries(gLfoIds.map(id=>[id,typeof gLfoDefaults[id]==='number'?Number(gLfoVal(id)):gLfoVal(id)]));}
 function gLfoSet(s){for(const id of gLfoIds){const e=document.getElementById(id);if(e)e.value=s[id]??gLfoDefaults[id];}}
 function gLfoRate(n){const sync=gLfoVal('gLfo'+n+'Sync');return sync==='free'?Number(n===1?lfoRateSlider.value:gLfoVal('gLfo2Rate')):Number(document.getElementById('arpTempo')?.value||100)/60*Number(sync)/4;}
-function gLfoUpdate2(b,ctx){const d=gLfoVal('gLfo2Dest'),v=Number(gLfoVal('gLfo2Amount'));b.second.type=gLfoVal('gLfo2Wave');b.second.frequency.setTargetAtTime(gLfoRate(2),ctx.currentTime,.025);if(b.secondDest!==d){b.secondGain.disconnect();if(d==='filter')b.secondGain.connect(b.filter.frequency);if(d==='pitch'){b.secondGain.connect(b.oscillatorA.frequency);b.secondGain.connect(b.oscillatorB.frequency);}if(d==='volume')b.secondGain.connect(b.noteGain.gain);b.secondDest=d;}b.secondGain.gain.setTargetAtTime(d==='volume'?v/2000:v,ctx.currentTime,.025);}
+function gLfoUpdate2(b,ctx){const d=gLfoVal('gLfo2Dest'),v=Number(gLfoVal('gLfo2Amount'));b.second.type=gLfoVal('gLfo2Wave');b.second.frequency.setTargetAtTime(gLfoRate(2),ctx.currentTime,.025);if(b.secondDest!==d){b.secondGain.disconnect();if(d==='filter')b.secondGain.connect(b.filter.frequency);if(d==='pitch'){b.secondGain.connect(b.oscillatorA.frequency);b.secondGain.connect(b.oscillatorB.frequency);}if(d==='volume')b.secondGain.connect(b.volumeLfo2.gain);b.secondDest=d;}b.secondGain.gain.setTargetAtTime(d==='volume'?dbVolumeLfoDepth(v):v,ctx.currentTime,.025);}
 function gLfoLive(){if(!audioContext)return;for(const note of activeNotes.values()){const b=note.lfoNodes;if(!b)continue;b.lfo.type=gLfoVal('gLfo1Wave');b.lfo.frequency.setTargetAtTime(gLfoRate(1),audioContext.currentTime,.025);if(b.second)gLfoUpdate2(b,audioContext);}}
 
 const genesisFilterDefaults = Object.freeze({filterEnvAmount:0,filterEnvAttack:.01,filterEnvDecay:.3,filterEnvSustain:.25,filterEnvRelease:.4,filterKeyTrack:0});
@@ -1410,6 +1410,8 @@ function updateActiveSynthLFORate() {
 // Live Synth LFO Amount Control
 // ========================================
 
+function dbVolumeLfoDepth(amount) { return Math.min(.95, Math.max(0, Number(amount)||0)/2000); }
+
 function updateActiveSynthLFOAmount() {
     if (!audioContext) return;
 
@@ -1420,7 +1422,7 @@ function updateActiveSynthLFOAmount() {
 
     const modulationDepth =
         destination === "volume"
-            ? amount / 2000
+            ? dbVolumeLfoDepth(amount)
             : amount;
 
     activeNotes.forEach((note) => {
@@ -1456,7 +1458,7 @@ function updateActiveSynthLFODestination() {
             oscillatorA,
             oscillatorB,
             filter,
-            noteGain
+            noteGain, volumeLfo1
         } = nodes;
 
         // Silence modulation before rerouting
@@ -1479,13 +1481,13 @@ function updateActiveSynthLFODestination() {
         }
 
         if (destination === "volume") {
-            lfoGain.connect(noteGain.gain);
+            lfoGain.connect(volumeLfo1.gain);
         }
 
         // Restore modulation with correct scaling
         const modulationDepth =
             destination === "volume"
-                ? amount / 2000
+                ? dbVolumeLfoDepth(amount)
                 : amount;
 
         lfoGain.gain.setTargetAtTime(
@@ -1527,11 +1529,12 @@ function milliseconds(value) {
 // Release preparation: generate each texture once per AudioContext.
 // Each playback uses its own source and randomized loop offset (no shared playhead).
 const dbReleaseNoiseCache = new WeakMap();
-function createNoiseBuffer(ctx, type = "white") {
+function createNoiseBuffer(ctx, type = "white", smoothLoop = false) {
   let cache=dbReleaseNoiseCache.get(ctx);
   if(!cache){cache=new Map();dbReleaseNoiseCache.set(ctx,cache);}
   if(!["white","air","dark","dust","machine","cosmic"].includes(type))type="white";
-  if(cache.has(type))return cache.get(type);
+  const cacheKey=smoothLoop?type+":smooth":type;
+  if(cache.has(cacheKey))return cache.get(cacheKey);
   const bufferSize = ctx.sampleRate * 2;
   const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
   const data = buffer.getChannelData(0);
@@ -1612,7 +1615,17 @@ sample = last * 0.55 + deepDrift + distantSpark + cosmicResonance;
         ? sample * 4.0
         : sample;
   }
-  cache.set(type,buffer);
+  if(smoothLoop&&["dark","machine","cosmic"].includes(type)) {
+    // Crossfade the last 12 ms toward the first sample to avoid a DC jump
+    // at the buffer loop boundary. The remaining texture is unchanged.
+    const edge=Math.min(Math.floor(ctx.sampleRate*.012),data.length-1);
+    const first=data[0];
+    for(let i=0;i<edge;i++){
+      const x=(i+1)/edge,w=x*x*(3-2*x),j=data.length-edge+i;
+      data[j]=data[j]*(1-w)+first*w;
+    }
+  }
+  cache.set(cacheKey,buffer);
   return buffer;
 }
 
@@ -1835,7 +1848,7 @@ dbSafety.connect(audioContext.destination);
   return audioContext;
 }
 
-function createLFO(ctx, oscillatorA, oscillatorB, filter, noteGain) {
+function createLFO(ctx, oscillatorA, oscillatorB, filter, noteGain, volumeLfo1, volumeLfo2) {
   const lfoAmount = getValue(lfoAmountSlider, 0);
 
   if (!lfoRateSlider || !lfoDestinationSelect) return null;
@@ -1858,18 +1871,18 @@ function createLFO(ctx, oscillatorA, oscillatorB, filter, noteGain) {
   }
 
   if (lfoDestinationSelect.value === "volume") {
-    lfoGain.gain.value = lfoAmount / 2000;
-    lfoGain.connect(noteGain.gain);
+    lfoGain.gain.value = dbVolumeLfoDepth(lfoAmount);
+    lfoGain.connect(volumeLfo1.gain);
   }
 
   lfo.connect(lfoGain);
   lfo.start();
-  const second=ctx.createOscillator(), secondGain=ctx.createGain(); second.connect(secondGain);
-  const bundle={second,secondGain,oscillatorA,oscillatorB,filter,noteGain}; gLfoUpdate2(bundle,ctx); second.start();
+  const second=ctx.createOscillator(), secondGain=ctx.createGain(); secondGain.gain.value=0; second.connect(secondGain);
+  const bundle={second,secondGain,oscillatorA,oscillatorB,filter,noteGain,volumeLfo1,volumeLfo2}; gLfoUpdate2(bundle,ctx); second.start();
 
   return {
     lfo,
-    lfoGain, second, secondGain,
+    lfoGain, second, secondGain, volumeLfo1, volumeLfo2, secondDest:bundle.secondDest,
     oscillatorA,
     oscillatorB,
     filter,
@@ -2165,7 +2178,8 @@ function startWaveFusionModulation() {
                 updateWaveFusionGains(
                     ctx,
                     note.oscAGain,
-                    note.oscBGain
+                    note.oscBGain,
+                    getValue(presenceSlider,0)/100
                 );
             }
         });
@@ -2992,6 +3006,11 @@ const oscBGain = ctx.createGain();
   
 const filter = ctx.createBiquadFilter();
 const noteGain = ctx.createGain();
+// A fully assembled voice is opened by its own ADSR, never by a modulator.
+noteGain.gain.value = 0;
+const volumeLfo1=ctx.createGain(), volumeLfo2=ctx.createGain();
+volumeLfo1.gain.value=1; volumeLfo2.gain.value=1;
+volumeLfo1.connect(volumeLfo2); volumeLfo2.connect(noteGain);
 const stereoPanner = ctx.createStereoPanner();
 
 // ========================================
@@ -3137,7 +3156,7 @@ subOscillator.frequency.exponentialRampToValueAtTime(
     ctx.currentTime + glideTime
 );
   
-  updateWaveFusionGains(ctx, oscAGain, oscBGain, presenceAmount, genesisStereo);
+  updateWaveFusionGains(ctx, oscAGain, oscBGain, presenceAmount, true);
     
 subGain.gain.value =
   getValue(subLevelSlider, 0) / 100 * 0.35;
@@ -3159,7 +3178,7 @@ filter.frequency.value =
     getValue(noiseAmountSlider, 0) +
     presenceAmount * 0.05;
 
-noiseSource.buffer = createNoiseBuffer(ctx, noiseTypeSelect ? noiseTypeSelect.value : "white");
+noiseSource.buffer = createNoiseBuffer(ctx, noiseTypeSelect ? noiseTypeSelect.value : "white", true);
 noiseSource.loop = true;
 
 noiseGain.gain.value =
@@ -3209,14 +3228,9 @@ addUnisonOscillator(
 
   // Use one clock anchor for the complete ADSR so note-off can compute the
   // intrinsic gain exactly, independently of browser cancel-and-hold behavior.
-  const dbAmpEnvelope = {start:ctx.currentTime, attack:Math.max(.0001,attack),
+  const dbAmpEnvelope = {start:0, onset:0, attack:Math.max(.0001,attack),
     decay:Math.max(.0001,decay), initial:.001, peak:.8, sustain:Math.max(0,sustain*.8)};
-  noteGain.gain.setValueAtTime(dbAmpEnvelope.initial, dbAmpEnvelope.start);
-  noteGain.gain.exponentialRampToValueAtTime(dbAmpEnvelope.peak, dbAmpEnvelope.start + dbAmpEnvelope.attack);
-  noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.sustain,
-    dbAmpEnvelope.start + dbAmpEnvelope.attack + dbAmpEnvelope.decay);
-
-  const lfoNodes = createLFO(ctx, oscillatorA, oscillatorB, filter, noteGain);
+  const lfoNodes = createLFO(ctx, oscillatorA, oscillatorB, filter, noteGain,volumeLfo1,volumeLfo2);
 
   if (genesisCoreGains) {
     oscillatorA.connect(genesisCoreGains[0]);
@@ -3266,7 +3280,7 @@ const dbIndustrialDriveInput = ctx.createGain();
 const dbRing = dbRingCreate(ctx, frequency, resonantFieldOutput, dbIndustrialDriveInput);
 const dbGateInput = ctx.createGain();
 const dbDrive = dbDriveCreate(ctx, dbIndustrialDriveInput, dbGateInput);
-const dbGate = dbGateCreate(ctx, dbGateInput, noteGain);
+const dbGate = dbGateCreate(ctx, dbGateInput, volumeLfo1);
 const dbSH = dbSHCreate(ctx, oscillatorA, oscillatorB, subOscillator, filter);
 
 noteGain.connect(stereoPanner);
@@ -3299,8 +3313,17 @@ stereoPanner.connect(delayNode);
   oscillatorB.start();
   subOscillator.start();
   noiseSource.start(ctx.currentTime, Math.random()*noiseSource.buffer.duration);
+  // Give graph setup a short scheduling margin. Start at true zero, with
+  // a 3 ms floor ramp before the original exponential attack.
+  dbAmpEnvelope.onset=ctx.currentTime+.008;
+  dbAmpEnvelope.start=dbAmpEnvelope.onset+.003;
+  noteGain.gain.setValueAtTime(0,dbAmpEnvelope.onset);
+  noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.initial,dbAmpEnvelope.start);
+  noteGain.gain.exponentialRampToValueAtTime(dbAmpEnvelope.peak,dbAmpEnvelope.start+dbAmpEnvelope.attack);
+  noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.sustain,dbAmpEnvelope.start+dbAmpEnvelope.attack+dbAmpEnvelope.decay);
   return {
-  spectralVoice,spectralHeadroomGain,dbAmpEnvelope,
+  spectralVoice,spectralHeadroomGain,dbAmpEnvelope,volumeLfo1,volumeLfo2,
+  dbInternalNodes:[resonantFieldInput,resonantFieldOutput,dbIndustrialDriveInput,dbGateInput],
   oscillatorA,
   oscillatorB,
   oscAGain,
@@ -3614,6 +3637,7 @@ function playNote(frequency) {
 // The gain envelope is independent of any audio-rate LFO connected to gain.
 // Never start a release ramp from a stale attack/decay event in the past.
 function dbSynthEnvelopeAt(e, t) {
+  if(e.onset!==undefined && t<e.start)return e.initial*Math.max(0,Math.min(1,(t-e.onset)/(e.start-e.onset)));
   const elapsed=Math.max(0,t-e.start);
   if(elapsed<e.attack)return e.initial*Math.pow(e.peak/e.initial,elapsed/e.attack);
   if(elapsed<e.attack+e.decay)return e.peak+(e.sustain-e.peak)*(elapsed-e.attack)/e.decay;
@@ -3623,6 +3647,7 @@ function dbScheduleSynthRelease(note, now, seconds) {
   const gain=note.noteGain.gain;
   const held=Math.max(0,note.dbAmpEnvelope?dbSynthEnvelopeAt(note.dbAmpEnvelope,now):gain.value);
   const end=now+seconds;
+  note.dbReleaseEnvelope={start:now,end,held};
   // Explicitly cancel and anchor the instantaneous envelope value. Chromium
   // can otherwise backdate a new exponential ramp to the last ADSR event.
   gain.cancelScheduledValues(now);
@@ -3633,6 +3658,37 @@ function dbScheduleSynthRelease(note, now, seconds) {
     gain.linearRampToValueAtTime(0,end+.04);
   } else {
     gain.linearRampToValueAtTime(0,end);
+  }
+}
+// Held-note limits alone do not bound overlapping long releases. Retire only
+// the oldest released voice when the tail budget is exceeded; never cut held notes.
+const dbSynthReleaseTails=new Set();
+const DB_SYNTH_TAIL_CAP=/Android/i.test(navigator.userAgent)?5:8;
+function dbSynthReleaseValue(e,t) {
+  if(t<=e.start)return e.held;
+  if(t<e.end){const x=(t-e.start)/(e.end-e.start);return e.held>.001?e.held*Math.pow(.001/e.held,x):e.held*(1-x);}
+  return e.held>.001?.001*Math.max(0,1-(t-e.end)/.04):0;
+}
+function dbRetireSynthTail(note,ctx) {
+  if(!note.dbReleaseEnvelope)return;
+  const now=ctx.currentTime,stop=now+.06;
+  // Keep an already nearly completed tail on its original schedule.
+  if(note.dbReleaseEnvelope.end+.05<=stop)return;
+  const gain=note.noteGain.gain,held=dbSynthReleaseValue(note.dbReleaseEnvelope,now);
+  gain.cancelScheduledValues(now);gain.setValueAtTime(held,now);
+  gain.linearRampToValueAtTime(0,now+.04);
+  // Only shorten source lifetimes; the audio-time onended handler disconnects
+  // this voice after the fade, including its modulation and routing nodes.
+  const sources=[note.oscillatorA,note.oscillatorB,note.subOscillator,note.fmModulator,
+    note.noiseSource,note.noiseSource?.textureLFO,note.lfoNodes?.lfo,note.lfoNodes?.second,
+    note.genesisFilterEnv?.src,...(note.livingTextureNodes||[]),...(note.unisonOscillators||[]).map(x=>x.osc)];
+  for(const source of sources)try{source?.stop?.(stop);}catch(_){}
+}
+function dbTrackSynthTail(note,ctx){
+  dbSynthReleaseTails.add(note);
+  while(dbSynthReleaseTails.size>DB_SYNTH_TAIL_CAP){
+    const oldest=dbSynthReleaseTails.values().next().value;
+    dbSynthReleaseTails.delete(oldest);dbRetireSynthTail(oldest,ctx);
   }
 }
 function stopNote(frequency) {
@@ -3747,7 +3803,9 @@ if (note.unisonOscillators) {
   
   // Disconnect the entire voice only after its scheduled envelope tail.
   note.oscillatorA.onended = () => {
-    const nodes=[note.oscillatorA,note.oscillatorB,note.oscAGain,note.oscBGain,note.filter,note.noteGain,note.stereoPanner,note.spectralHeadroomGain,
+    dbSynthReleaseTails.delete(note);
+    const nodes=[note.oscillatorA,note.oscillatorB,note.oscAGain,note.oscBGain,note.filter,note.noteGain,note.stereoPanner,note.spectralHeadroomGain,note.volumeLfo1,note.volumeLfo2,
+      ...(note.dbInternalNodes||[]),
       note.subOscillator,note.subGain,note.noiseSource,note.noiseGain,note.textureCrossfadeGain,
       note.noiseSource?.textureLFO,note.noiseSource?.textureLFOGain,note.lfoNodes?.lfo,note.lfoNodes?.lfoGain,
       note.lfoNodes?.second,note.lfoNodes?.secondGain,note.genesisFilterEnv?.src,
@@ -3756,6 +3814,7 @@ if (note.unisonOscillators) {
     for(const node of nodes)try{node?.disconnect();}catch(_){}
     note.oscillatorA.onended=null;
   };
+  dbTrackSynthTail(note,ctx);
   activeNotes.delete(noteId);
 }
 
@@ -4270,7 +4329,7 @@ function updateActiveSynthTexture() {
 
         newSource.buffer = createNoiseBuffer(
             ctx,
-            selectedTextureType
+            selectedTextureType, true
         );
 
         newSource.loop = true;
