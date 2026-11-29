@@ -1524,7 +1524,14 @@ function milliseconds(value) {
   return `${Math.round(value * 1000)} ms`;
 }
 
+// Release preparation: generate each texture once per AudioContext.
+// Each playback uses its own source and randomized loop offset (no shared playhead).
+const dbReleaseNoiseCache = new WeakMap();
 function createNoiseBuffer(ctx, type = "white") {
+  let cache=dbReleaseNoiseCache.get(ctx);
+  if(!cache){cache=new Map();dbReleaseNoiseCache.set(ctx,cache);}
+  if(!["white","air","dark","dust","machine","cosmic"].includes(type))type="white";
+  if(cache.has(type))return cache.get(type);
   const bufferSize = ctx.sampleRate * 2;
   const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
   const data = buffer.getChannelData(0);
@@ -1605,6 +1612,7 @@ sample = last * 0.55 + deepDrift + distantSpark + cosmicResonance;
         ? sample * 4.0
         : sample;
   }
+  cache.set(type,buffer);
   return buffer;
 }
 
@@ -2347,7 +2355,7 @@ if (
     newTextureSource.connect(newCrossfadeGain);
     newCrossfadeGain.connect(voice.textureFilter);
 
-    newTextureSource.start();
+    newTextureSource.start(ctx.currentTime, Math.random()*newTextureSource.buffer.duration);
 
 // Register replacement nodes for Choir cleanup
 if (voice.textureSources && voice.textureProcessingNodes) {
@@ -3211,12 +3219,24 @@ stereoPanner.connect(delayNode);
       : null;
 
   const spectralVoice = dbSpectral.create(ctx, frequency, filter);
+  // Spectral layer adds energy to the original voice. Compensate only voices
+  // that actually allocated a field; the bypass and budget fallback stay identical.
+  let spectralHeadroomGain=null;
+  if(spectralVoice){
+    spectralHeadroomGain=ctx.createGain();
+    const headroom=level=>1/(1+1.15*Math.max(0,Math.min(1,Number(level)/100)));
+    spectralHeadroomGain.gain.value=headroom(spectralVoice.state.spectralLevel);
+    noteGain.disconnect(stereoPanner);
+    noteGain.connect(spectralHeadroomGain);spectralHeadroomGain.connect(stereoPanner);
+    const update=spectralVoice.update.bind(spectralVoice);
+    spectralVoice.update=(id,value)=>{update(id,value);if(id==='spectralLevel'&&!spectralVoice.releasing)spectralHeadroomGain.gain.setTargetAtTime(headroom(value),ctx.currentTime,.045);};
+  }
   oscillatorA.start();
   oscillatorB.start();
   subOscillator.start();
-  noiseSource.start();
+  noiseSource.start(ctx.currentTime, Math.random()*noiseSource.buffer.duration);
   return {
-  spectralVoice,
+  spectralVoice,spectralHeadroomGain,
   oscillatorA,
   oscillatorB,
   oscAGain,
@@ -3533,11 +3553,12 @@ if (note.release) {
 }
     
   const ctx = getAudioContext();
-  const release = getValue(releaseSlider, 0.5);
+  const release = note.dbBindingReleaseSeconds ?? getValue(releaseSlider, 0.5);
   genesisFilterRelease(note,ctx,release);
 
-  note.noteGain.gain.cancelScheduledValues(ctx.currentTime);
-  note.noteGain.gain.setValueAtTime(note.noteGain.gain.value, ctx.currentTime);
+  if(note.noteGain.gain.cancelAndHoldAtTime)note.noteGain.gain.cancelAndHoldAtTime(ctx.currentTime);
+  else {const value=note.noteGain.gain.value;note.noteGain.gain.cancelScheduledValues(ctx.currentTime);note.noteGain.gain.setValueAtTime(Math.max(.0001,value),ctx.currentTime);}
+  // Preserve the original exponential release shape.
   note.noteGain.gain.exponentialRampToValueAtTime(
     0.001,
     ctx.currentTime + release
@@ -3588,28 +3609,28 @@ note.fmEnvelope.gain.setTargetAtTime(
     
 if (note.subOscillator) {
   note.subOscillator.stop(ctx.currentTime + release + 0.05);
-  note.subOscillator.disconnect();
-  note.subGain.disconnect();
+
+
 }
   
 if (note.noiseSource) {
   if (note.noiseSource.textureLFO) {
     note.noiseSource.textureLFO.stop(ctx.currentTime + release + 0.05);
-    note.noiseSource.textureLFO.disconnect();
-    note.noiseSource.textureLFOGain.disconnect();
+
+
   }
 
   note.noiseSource.stop(ctx.currentTime + release + 0.05);
-  note.noiseSource.disconnect();
-  note.noiseGain.disconnect();
+
+
 }
   
   if (note.lfoNodes) {
     note.lfoNodes.second?.stop(ctx.currentTime + release + 0.05);
-    note.lfoNodes.second?.disconnect(); note.lfoNodes.secondGain?.disconnect();
+
     note.lfoNodes.lfo.stop(ctx.currentTime + release + 0.05);
-    note.lfoNodes.lfo.disconnect();
-    note.lfoNodes.lfoGain.disconnect();
+
+
   }
 
 if (note.livingTextureNodes) {
@@ -3618,7 +3639,7 @@ if (note.livingTextureNodes) {
       if (node.stop) {
         node.stop(ctx.currentTime + release + 0.05);
       }
-      node.disconnect();
+
     } catch (error) {
       // Safe cleanup
     }
@@ -3629,24 +3650,23 @@ if (note.unisonOscillators) {
   note.unisonOscillators.forEach(({ osc, gain, pan }) => {
     try {
       osc.stop(ctx.currentTime + release + 0.05);
-      if (note.genesisStereo) {
-        // Keep the stereo satellites in the envelope release; clean up on end.
-        osc.onended = () => { osc.disconnect(); gain.disconnect(); pan?.disconnect(); };
-      } else {
-        osc.disconnect();
-        gain.disconnect();
-      }
     } catch (error) {
       // Safe cleanup
     }
   });
 }
   
-  if (note.genesisCoreGains) {
-    note.oscillatorA.onended = () => {
-      for (const node of note.genesisCoreGains) node.disconnect();
-    };
-  }
+  // Disconnect the entire voice only after its scheduled envelope tail.
+  note.oscillatorA.onended = () => {
+    const nodes=[note.oscillatorA,note.oscillatorB,note.oscAGain,note.oscBGain,note.filter,note.noteGain,note.stereoPanner,note.spectralHeadroomGain,
+      note.subOscillator,note.subGain,note.noiseSource,note.noiseGain,note.textureCrossfadeGain,
+      note.noiseSource?.textureLFO,note.noiseSource?.textureLFOGain,note.lfoNodes?.lfo,note.lfoNodes?.lfoGain,
+      note.lfoNodes?.second,note.lfoNodes?.secondGain,note.genesisFilterEnv?.src,
+      ...(note.genesisCoreGains||[]),...(note.livingTextureNodes||[]),...(note.dbReleaseCleanup||[]),
+      ...(note.unisonOscillators||[]).flatMap(x=>[x.osc,x.gain,x.pan])];
+    for(const node of nodes)try{node?.disconnect();}catch(_){}
+    note.oscillatorA.onended=null;
+  };
   activeNotes.delete(noteId);
 }
 
@@ -4174,7 +4194,7 @@ function updateActiveSynthTexture() {
         newSource.connect(newCrossfadeGain);
         newCrossfadeGain.connect(note.noiseGain);
 
-        newSource.start();
+        newSource.start(now, Math.random()*newSource.buffer.duration);
 
         // Smooth crossfade
         oldCrossfadeGain.gain.cancelScheduledValues(now);
@@ -15213,6 +15233,32 @@ for (const [i, [name, baseKey, overrides]] of dbGenesisShowcase.entries()) {
  presetBanks.industrial[key] = {...base,key,name:`Genesis · ${name}`,collection:"Genesis Showcase",description:`Genesis refinement: ${name}`,settings:{...base.settings,genesisMode:"stereo",genesisWidth:75,voiceSpread:45,masterVolume:.09,...overrides}};
 }
 
+// Release preparation: complete factory snapshots without modifying user storage.
+// Defaults are intentionally neutral when a legacy patch did not specify a feature.
+const dbReleasePatchDefaults = Object.freeze({
+ waveform:'sine',waveformB:'sawtooth',origin:'pure',waveFusion:50,waveFusionCurve:'smooth',dreamMorphMotion:false,
+ subWaveform:'sine',subLevel:0,oscBLevel:.35,voiceSpread:0,beatTrackingMode:'natural',beatRate:.5,beatTempo:120,beatDivision:1,
+ attack:.05,decay:.2,sustain:.7,release:.5,filterType:'lowpass',cutoff:4000,resonance:1,lfoRate:2,lfoAmount:0,lfoDestination:'filter',
+ noiseType:'white',noiseAmount:0,drift:0,stereoWidth:0,deepDreamOrbit:false,glideEnabled:false,glideTime:.12,presence:0,
+ reverbMix:.25,reverbDecay:3,delayMix:0,delayTime:.55,delayFeedback:.22,masterVolume:.20,
+ genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...genesisFilterDefaults,...gLfoDefaults,...dbSpectral.defaults,
+ fmAmount:0,fmRatio:3.5,fmAttack:.01,fmDecay:.8,fmSustain:0,fmRelease:.3,coherence:0,decoherence:0,
+ polynomialRingEnabled:false,polynomialRingAmount:35,polynomialRingDegree:3,polynomialRingCharacter:'hybrid',krullDimension:1,
+ dbPitchEnvEnabled:false,dbPitchEnvAmount:-24,dbPitchEnvAttack:0,dbPitchEnvDecay:.25,dbPitchEnvCurve:'exponential',
+ dbRingEnabled:false,dbRingFrequency:110,dbRingDepth:0,dbRingMode:'fixed',dbDriveEnabled:false,dbDriveAmount:30,dbDriveMix:40,dbDriveTone:6000,dbDriveCharacter:'soft',
+ dbSHEnabled:false,dbSHRate:8,dbSHDepth:0,dbSHDestination:'filter',dbGateEnabled:false,dbGateBpm:120,dbGateDivision:'8',dbGateDepth:0,dbGateDuty:50,
+ arpEnabled:false,arpLatch:false,arpRate:2,arpMode:'up',arpGate:.7,arpTempo:100,soundboardBloom:1,mechanicalKeyClick:false,mechanicalKeyDownGain:.35,mechanicalKeyDownFrequency:950
+});
+function dbReleaseCompletePatch(settings,engine='synth') {
+ return {...dbReleasePatchDefaults,genesisModFx:{chorus:0,flanger:0,phaser:0},genesisFx:{low:0,mid:0,high:0,spread:0,space:'legacy'},...settings,engine};
+}
+for(const bank of Object.values(presetBanks)) for(const patch of Object.values(bank)) {
+ if(patch?.settings)patch.settings=dbReleaseCompletePatch(patch.settings,patch.engine||patch.settings.engine||'synth');
+}
+// Measured eight-note renders: Grand Piano exceeded full scale at .80;
+// both piano factory presets have more output margin at .40. Voicing is unchanged.
+for(const id of ['grandPiano','dreamGrand']) if(presetBanks.keys[id]?.settings.engine==='piano')presetBanks.keys[id].settings.masterVolume=.40;
+
 // ========================================
 // Choir Ah Sample Loader
 // ========================================
@@ -15273,9 +15319,10 @@ function stealOldestChoirVoice() {
     }
 }
 
-function createChoirNote(frequency) {
+function createChoirNote(frequency, dbVoiceKey = "single") {
     const ctx = getAudioContext();
     const now = ctx.currentTime;
+    const dbVoiceRelease = dbVoiceKey === "single" ? null : getValue(releaseSlider,3.8);
 
     // ========================================
     // Main Choir voice output
@@ -15327,7 +15374,7 @@ const repeatedChoirVoice =
                 Math.abs(
                     voice.frequency - frequency
                 ) < 0.01 &&
-                !voice.released
+                voice.dbVoiceKey === dbVoiceKey && !voice.released
         );
 
 if (repeatedChoirVoice?.steal) {
@@ -15737,7 +15784,7 @@ choirTextureGain.connect(choirVoiceOut);
 
 // Begin texture playback
 
-choirTextureSource.start(now);
+choirTextureSource.start(now, Math.random()*choirTextureSource.buffer.duration);
 
 // Register source for lifecycle cleanup
 
@@ -16461,7 +16508,7 @@ const releaseDuration = Math.min(
     8.0,
     Math.max(
         0.8,
-        getValue(releaseSlider, 3.8)
+        (dbVoiceRelease ?? getValue(releaseSlider, 3.8))
     )
 );
 
@@ -16594,6 +16641,7 @@ activeChoirSampleSegments.forEach(
             stealNow + fadeDuration + 0.04
         );
 
+        if(choirCleanupTimer!==null)clearTimeout(choirCleanupTimer);
         choirCleanupTimer = setTimeout(
             cleanupChoirVoice,
             150
@@ -16601,7 +16649,7 @@ activeChoirSampleSegments.forEach(
     }
 
     choirVoice = {
-    frequency,
+    frequency, dbVoiceKey,
     released: false,
     humanAhFusionGain: choirHumanAhFusionGain,
     presenceGain: choirPresenceGain,
@@ -16632,7 +16680,7 @@ return choirVoice;
 // ========================================
 
 
-function createPianoNote(frequency) {
+function createPianoNote(frequency, dbVoiceKey = "single") {
     const ctx = getAudioContext();
   const now = ctx.currentTime;
 
@@ -16643,7 +16691,7 @@ const pitchDrift = (Math.random() - 0.5) * 0.8;
 const repeatedVoice = activePianoNodes.find(
     (voice) =>
         Math.abs(voice.frequency - frequency) < 0.01 &&
-        !voice.cleaned
+        voice.dbVoiceKey === dbVoiceKey && !voice.cleaned
 );
 
 if (repeatedVoice?.steal) {
@@ -17198,7 +17246,7 @@ stringB.start(now + 0.0035);
 boundResonanceA.start(now + 0.004);
 boundResonanceB.start(now + 0.004);
 
-pianoTextureSource.start(now + 0.005);
+pianoTextureSource.start(now + 0.005, Math.random()*pianoTextureSource.buffer.duration);
     
 pianoOrbitLFO.start(now);
     
@@ -17377,6 +17425,7 @@ function stealPianoVoice() {
         }
     });
 
+    if(pianoVoiceCleanupTimer!==null)clearTimeout(pianoVoiceCleanupTimer);
     pianoVoiceCleanupTimer = setTimeout(
         cleanupPianoVoice,
         (fadeDuration + 0.08) * 1000
@@ -17384,7 +17433,7 @@ function stealPianoVoice() {
 }
 
 pianoVoice = {
-    frequency,
+    frequency, dbVoiceKey,
     cleaned: false,
 
     boundResonanceMorphGainA,
@@ -17413,6 +17462,7 @@ pianoVoiceCleanupTimer = setTimeout(
 );
 
 startPianoWaveFusionModulation();
+return pianoVoice;
 }
 
 function applyPresetSettings(preset) {
@@ -18900,6 +18950,7 @@ function dbStoreBinding() {
 // preset (loading a global preset would stop all held notes and reset controls).
 // Audio parameters sampled at voice creation remain independent for the note.
 function dbApplySilently(settings, engine) {
+    settings=dbReleaseCompletePatch(settings,engine);
     dbSpectral.load(settings);
     // Explicit defaults prevent Genesis settings leaking into Legacy Binding leaves.
     genesisSetControls(settings);
@@ -19005,13 +19056,12 @@ function dbAttachEcho(ctx, entry, patch) {
     else if (entry.voice?.textureProcessingNodes) entry.voice.textureProcessingNodes.push(...cleanup);
     else entry.extraCleanup = cleanup;
 }
-function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1) {
+function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0) {
     if (!patch) return null;
     return dbWithPreset(dbBindingEditablePatch(patch,side), () => {
         const ctx = getAudioContext();
         if (patch.engine === 'piano') {
-            createPianoNote(frequency);
-            const voice = activePianoNodes[activePianoNodes.length-1];
+            const voice = createPianoNote(frequency,`binding:${side}:${leafIndex}`);
             const output = voice?.nodes?.find(node => node?.pan && typeof node.pan.setValueAtTime === 'function'); // pianoPan, preserves orbit
             const gain = dbInsertGain(ctx, output, dbLayerWeight(side)*evolutionWeight, voice?.nodes);
             const entry={engine:'piano',voice,gain,side,evolutionWeight};
@@ -19020,7 +19070,7 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1) {
         }
         if (patch.engine === 'choir') {
             if (!choirAhC3Buffer) return {engine:'choir-pending',side};
-            const voice = createChoirNote(frequency);
+            const voice = createChoirNote(frequency,`binding:${side}:${leafIndex}`);
             const outputs = voice?.textureProcessingNodes;
             const output = outputs?.[outputs.length - 1]; // choirOrbitPanner
             const gain = dbInsertGain(ctx, output, dbLayerWeight(side)*evolutionWeight, outputs);
@@ -19029,9 +19079,11 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1) {
             return entry;
         }
         const voice = createNote(frequency);
+        voice.dbBindingReleaseSeconds=getValue(releaseSlider,.5);
         const gain = dbInsertGain(ctx, voice.stereoPanner,dbLayerWeight(side)*evolutionWeight);
         const entry={engine:'synth',voice,gain,side,evolutionWeight};
         dbAttachEcho(ctx,entry,patch);
+        voice.dbReleaseCleanup=[gain,...(entry.extraCleanup||[])];
         return entry;
     });
 }
@@ -19059,16 +19111,16 @@ function dbReleaseAllBindings() {
         dbStopBindingEntry(Number(key),entry);
     }
 }
-function dbCreateVoiceWithAsyncChoir(frequency, patch, side, entry, evolutionWeight=1) {
+function dbCreateVoiceWithAsyncChoir(frequency, patch, side, entry, evolutionWeight=1, leafIndex=0) {
     if (patch?.engine === 'choir' && !choirAhC3Buffer) {
         loadChoirAhC3Sample().then(buffer => {
             if (!buffer || dbHeldLayers.get(String(frequency)) !== entry) return;
-            const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight);
+            const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex);
             if (voice && voice.engine !== 'choir-pending') entry.layers.push(voice);
         }).catch(()=>dbSetStatus('Choir sample unavailable. Keep the audio asset in your project.'));
         return;
     }
-    const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight);
+    const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex);
     if (voice && voice.engine !== 'choir-pending') entry.layers.push(voice);
 }
 function dbBindingPress(frequency) {
@@ -19100,7 +19152,7 @@ function dbBindingPress(frequency) {
         for (const side of targets) {
             const patch = dbSettingsForLayer(dbUI[side]?.value);
             if(patch?.engine==='evolution') {
-                for(const leaf of patch.evolution.leaves) dbCreateVoiceWithAsyncChoir(frequency,leaf.patch,side,entry,leaf.weight);
+                for(const [leafIndex,leaf] of patch.evolution.leaves.entries()) dbCreateVoiceWithAsyncChoir(frequency,leaf.patch,side,entry,leaf.weight,leafIndex);
             } else dbCreateVoiceWithAsyncChoir(frequency,patch,side,entry);
         }
     } catch (error) {
