@@ -3207,12 +3207,14 @@ addUnisonOscillator(
   // Schedule after Sub glide and all satellite oscillators have been initialized.
   dbPitchEnvSchedule(ctx, [[oscillatorA,1],[oscillatorB,1],[subOscillator,0.5],...unisonOscillators.map(({osc})=>[osc,1])], frequency, ctx.currentTime);
 
-  noteGain.gain.setValueAtTime(0.001, ctx.currentTime);
-  noteGain.gain.exponentialRampToValueAtTime(0.8, ctx.currentTime + attack);
-  noteGain.gain.linearRampToValueAtTime(
-    sustain * 0.8,
-    ctx.currentTime + attack + decay
-  );
+  // Use one clock anchor for the complete ADSR so note-off can compute the
+  // intrinsic gain exactly, independently of browser cancel-and-hold behavior.
+  const dbAmpEnvelope = {start:ctx.currentTime, attack:Math.max(.0001,attack),
+    decay:Math.max(.0001,decay), initial:.001, peak:.8, sustain:Math.max(0,sustain*.8)};
+  noteGain.gain.setValueAtTime(dbAmpEnvelope.initial, dbAmpEnvelope.start);
+  noteGain.gain.exponentialRampToValueAtTime(dbAmpEnvelope.peak, dbAmpEnvelope.start + dbAmpEnvelope.attack);
+  noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.sustain,
+    dbAmpEnvelope.start + dbAmpEnvelope.attack + dbAmpEnvelope.decay);
 
   const lfoNodes = createLFO(ctx, oscillatorA, oscillatorB, filter, noteGain);
 
@@ -3298,7 +3300,7 @@ stereoPanner.connect(delayNode);
   subOscillator.start();
   noiseSource.start(ctx.currentTime, Math.random()*noiseSource.buffer.duration);
   return {
-  spectralVoice,spectralHeadroomGain,
+  spectralVoice,spectralHeadroomGain,dbAmpEnvelope,
   oscillatorA,
   oscillatorB,
   oscAGain,
@@ -3609,6 +3611,30 @@ function playNote(frequency) {
   startWaveFusionModulation();  
 }
 
+// The gain envelope is independent of any audio-rate LFO connected to gain.
+// Never start a release ramp from a stale attack/decay event in the past.
+function dbSynthEnvelopeAt(e, t) {
+  const elapsed=Math.max(0,t-e.start);
+  if(elapsed<e.attack)return e.initial*Math.pow(e.peak/e.initial,elapsed/e.attack);
+  if(elapsed<e.attack+e.decay)return e.peak+(e.sustain-e.peak)*(elapsed-e.attack)/e.decay;
+  return e.sustain;
+}
+function dbScheduleSynthRelease(note, now, seconds) {
+  const gain=note.noteGain.gain;
+  const held=Math.max(0,note.dbAmpEnvelope?dbSynthEnvelopeAt(note.dbAmpEnvelope,now):gain.value);
+  const end=now+seconds;
+  // Explicitly cancel and anchor the instantaneous envelope value. Chromium
+  // can otherwise backdate a new exponential ramp to the last ADSR event.
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(held,now);
+  if(held>.001) {
+    gain.exponentialRampToValueAtTime(.001,end);
+    // Use the existing 50 ms source-stop margin to reach actual silence.
+    gain.linearRampToValueAtTime(0,end+.04);
+  } else {
+    gain.linearRampToValueAtTime(0,end);
+  }
+}
 function stopNote(frequency) {
   const noteId = String(frequency);
   const note = activeNotes.get(noteId);
@@ -3625,13 +3651,7 @@ if (note.release) {
   const release = note.dbBindingReleaseSeconds ?? getValue(releaseSlider, 0.5);
   genesisFilterRelease(note,ctx,release);
 
-  if(note.noteGain.gain.cancelAndHoldAtTime)note.noteGain.gain.cancelAndHoldAtTime(ctx.currentTime);
-  else {const value=note.noteGain.gain.value;note.noteGain.gain.cancelScheduledValues(ctx.currentTime);note.noteGain.gain.setValueAtTime(Math.max(.0001,value),ctx.currentTime);}
-  // Preserve the original exponential release shape.
-  note.noteGain.gain.exponentialRampToValueAtTime(
-    0.001,
-    ctx.currentTime + release
-  );
+  dbScheduleSynthRelease(note,ctx.currentTime,Math.max(.001,release));
 
   note.oscillatorA.stop(ctx.currentTime + release + 0.05);
   note.oscillatorB.stop(ctx.currentTime + release + 0.05);
