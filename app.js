@@ -1680,7 +1680,53 @@ let g9ImpulseCache=null;
 function createReverbImpulse(ctx,decayTime){const character=typeof g8State==='object'?g8State.space:'legacy';const key=String(decayTime)+':'+character;if(g9ImpulseCache?.ctx===ctx&&g9ImpulseCache.key===key)return g9ImpulseCache.buffer;const buffer=g9BuildReverbImpulse(ctx,decayTime);g9ImpulseCache={ctx,key,buffer};return buffer;}
 function g9DryScale(){return document.getElementById('g9GainMode')?.value==='balanced'?.5:1;}
 function g9RefreshDry(){if(!audioContext||!dryGain||!delayDryGain)return;const t=audioContext.currentTime,k=g9DryScale();dryGain.gain.setTargetAtTime((1-Number(reverbMixSlider.value))*k,t,.02);delayDryGain.gain.setTargetAtTime((1-Number(delayMixSlider.value))*k,t,.02);}
+// ========================================
+// DREAM BINDER — HIGH-QUALITY REVERB IMPULSE (release audio pass)
+// True RT60 decay, frequency-dependent damping (tail darkens like a real
+// room), 10 ms pre-delay, soft onset, decorrelated stereo, deterministic
+// noise. Set DB_REVERB_HQ = false to restore the original impulse.
+// ========================================
+const DB_REVERB_HQ = true;
+function dbMulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 function g9BuildReverbImpulse(ctx, decayTime) {
+  if (!DB_REVERB_HQ) return g9BuildReverbImpulseLegacy(ctx, decayTime);
+  const sr = ctx.sampleRate;
+  const rt60 = Math.max(0.3, Number(decayTime) || 3);
+  const length = Math.max(2, Math.floor(sr * rt60));
+  const impulse = ctx.createBuffer(2, length, sr);
+  const space = typeof g8State === 'object' ? g8State.space : 'legacy';
+  const [brightHz, darkHz] = space === 'warm' ? [5500, 1400]
+    : space === 'bright' ? [14000, 4500] : [10000, 2800];
+  const coef = hz => 1 - Math.exp(-2 * Math.PI * Math.min(hz, sr * 0.45) / sr);
+  const aStart = coef(brightHz), aEnd = coef(darkHz);
+  const preDelay = Math.floor(sr * 0.010);
+  const onset = Math.max(1, Math.floor(sr * 0.025));
+  const stepDecay = Math.pow(10, -3 / (rt60 * sr)); // -60 dB at RT60
+  const tailFade = Math.max(1, Math.floor(length * 0.04));
+  for (let ch = 0; ch < 2; ch++) {
+    const d = impulse.getChannelData(ch);
+    const rand = dbMulberry32(ch === 0 ? 0x1F3D5B79 : 0x7A2C91E3);
+    let env = 1, z = 0;
+    for (let i = preDelay; i < length; i++) {
+      const p = (i - preDelay) / (length - preDelay);
+      z += (aStart + (aEnd - aStart) * p) * ((rand() * 2 - 1) - z);
+      const o = i - preDelay;
+      const s = o < onset ? o / onset : 1;
+      const fade = i > length - tailFade ? (length - i) / tailFade : 1;
+      d[i] = z * env * (s * s * (3 - 2 * s)) * fade;
+      env *= stepDecay;
+    }
+  }
+  return impulse;
+}
+function g9BuildReverbImpulseLegacy(ctx, decayTime) {
   const sampleRate = ctx.sampleRate;
   const length = sampleRate * decayTime;
   const impulse = ctx.createBuffer(2, length, sampleRate);
@@ -1740,6 +1786,16 @@ function setupDelay(ctx) {
   delayDryGain.connect(masterGain);
 }
 
+function dbSafetyCurve() {
+  const n = 8193, curve = new Float32Array(n), knee = 0.85, room = 0.13;
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1, ax = Math.abs(x);
+    const y = ax <= knee ? ax : knee + room * Math.tanh((ax - knee) / room);
+    curve[i] = x < 0 ? -y : y;
+  }
+  return curve;
+}
+
 function getAudioContext() {
   if (!audioContext) {
     audioContext = new AudioContext();
@@ -1760,7 +1816,13 @@ masterLimiter.release.value = 0.25;
 const eqInput = g8Connect(audioContext, masterLimiter);
 masterGain.connect(eqInput);
 g7Connect(audioContext, masterGain, eqInput);
-masterLimiter.connect(audioContext.destination);
+// Release audio pass: transparent soft ceiling after the limiter. Below ~0.85 FS
+// the signal is untouched; peaks above are rounded instead of hard-clipping at the DAC.
+const dbSafety = audioContext.createWaveShaper();
+dbSafety.curve = dbSafetyCurve();
+dbSafety.oversample = "2x";
+masterLimiter.connect(dbSafety);
+dbSafety.connect(audioContext.destination);
 
     setupReverb(audioContext);
     setupDelay(audioContext);  
@@ -2654,7 +2716,7 @@ function dbDriveCreate(ctx, input, output) {
   const lowpass = ctx.createBiquadFilter();
   const trim = ctx.createGain();
   lowpass.type = "lowpass";
-  shaper.oversample = "none"; // Mobile CPU budget; revisit quality after profiling.
+  shaper.oversample = "2x"; // Release audio pass: reduces aliasing on distortion.
   input.connect(dry);
   dry.connect(output);
   input.connect(shaper);
@@ -2674,7 +2736,7 @@ function dbDriveCreate(ctx, input, output) {
       const state = dbDriveRead();
       const now = ctx.currentTime;
       const mix = state.enabled ? state.mix / 100 : 0;
-      const quality = state.character === "valve" ? "2x" : "none";
+      const quality = "2x";
       if (shaper.oversample !== quality) shaper.oversample = quality;
       shaper.curve = dbDriveCurve(state.amount, state.character);
       lowpass.frequency.setTargetAtTime(state.tone, now, 0.025);
@@ -3524,9 +3586,16 @@ function playNote(frequency) {
     stopNote(frequency);
   }
 
-  if (activeNotes.size >= 3) {
+  // Release audio pass: was a hard 3-voice cap, which cut chords short.
+  // Matches the project's existing mobile budget (Android 5 / desktop 8) and
+  // steals the oldest voice with a fast 40 ms fade instead of its full release.
+  const DB_SYNTH_VOICE_CAP = /Android/i.test(navigator.userAgent) ? 5 : 8;
+  for (let guard = 0; guard < 16 && activeNotes.size >= DB_SYNTH_VOICE_CAP; guard++) {
     const oldestNoteId = activeNotes.keys().next().value;
-    stopNote(Number(oldestNoteId));
+    const oldest = activeNotes.get(oldestNoteId);
+    if (oldest && !oldest.release) oldest.dbBindingReleaseSeconds = 0.04;
+    try { stopNote(Number(oldestNoteId)); } catch (error) { /* voice already gone */ }
+    activeNotes.delete(oldestNoteId);
   }
 
     const note = createNote(frequency);
@@ -4275,9 +4344,21 @@ bindSlider(reverbMixSlider, () => {
   reverbWetGain.gain.setTargetAtTime(mix, ctx.currentTime, 0.01);
 });
 
+let dbReverbSwapTimer = null;
 bindSlider(reverbDecaySlider, () => {
-  const ctx = getAudioContext();
-  reverbNode.buffer = createReverbImpulse(ctx, Number(reverbDecaySlider.value));
+  // Release audio pass: rebuild once the slider settles and dip the wet bus
+  // around the buffer swap, so dragging Decay no longer clicks or rebuilds
+  // the impulse dozens of times per second.
+  clearTimeout(dbReverbSwapTimer);
+  dbReverbSwapTimer = setTimeout(() => {
+    const ctx = getAudioContext();
+    reverbWetGain.gain.cancelScheduledValues(ctx.currentTime);
+    reverbWetGain.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+    setTimeout(() => {
+      reverbNode.buffer = createReverbImpulse(ctx, Number(reverbDecaySlider.value));
+      reverbWetGain.gain.setTargetAtTime(Number(reverbMixSlider.value), ctx.currentTime, 0.04);
+    }, 60);
+  }, 120);
 });
 
 bindSlider(delayMixSlider, () => {
