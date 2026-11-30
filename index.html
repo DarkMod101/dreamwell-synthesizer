@@ -5,7 +5,17 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>Dream Binder · Resonance Workstation</title>
-<meta content="#080717" name="theme-color"/><link href="style.css?v=spectral-v4" rel="stylesheet"/><link rel="stylesheet" href="dream-matrix.css?v=matrix-restored-20261118"/><link rel="manifest" href="manifest.webmanifest"/><link rel="icon" type="image/png" href="assets/icon/icon-192.png"/><meta name="apple-mobile-web-app-capable" content="yes"/></head>
+<meta content="#080717" name="theme-color"/><link href="style.css?v=spectral-v4" rel="stylesheet"/><link rel="stylesheet" href="dream-matrix.css?v=matrix-restored-20261118"/><link rel="manifest" href="manifest.webmanifest"/><link rel="icon" type="image/png" href="assets/icon/icon-192.png"/><meta name="apple-mobile-web-app-capable" content="yes"/><style id="dbDreamCycleStyles">
+.db-loaded-preset{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:1 1 55%;min-width:0;z-index:2;position:relative;padding:3px 7px;box-sizing:border-box}
+.db-loaded-preset-copy{display:flex;flex-direction:column;min-width:0;flex:1;text-align:right;gap:1px;line-height:1.13}
+.db-loaded-preset-copy small{font-size:9px;color:#b9b3cb;letter-spacing:.12em;font-weight:700}
+#dbLoadedPresetName{font-size:clamp(11px,2.2vw,16px);color:#f2d8a3;overflow:hidden;text-overflow:ellipsis;white-space:normal;overflow-wrap:anywhere;text-shadow:0 0 6px #9e6d4477}
+#dbLoadedPresetMeta{font-size:9px;color:#b6b0c5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db-init-patch{flex:none;border:1px solid #7d718e!important;border-radius:5px!important;background:linear-gradient(#3c344d,#171521)!important;color:#e2cdff!important;font-weight:700;font-size:11px!important;letter-spacing:.07em;padding:8px 10px!important;min-height:32px!important;box-shadow:inset 0 1px 0 #ffffff22!important}
+.db-genre-filters{display:flex;align-items:center;gap:12px;padding:8px 12px;color:#c9b9df}.db-genre-filters[hidden]{display:none!important}.db-genre-filters label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:11px;letter-spacing:.06em}.db-genre-filters select{min-width:0;flex:1}.db-genre-filters span{font-size:11px;white-space:nowrap}
+@media(orientation:portrait){.db-chassis>.db-patchbar{padding-left:8px!important;display:flex!important;align-items:center!important;gap:6px!important}.db-patchbar>.db-preset-strip{display:none!important}.db-patchbar>.db-patch-info{flex:0 1 37%!important;min-width:0!important;overflow:hidden}.db-patch-info strong{font-size:10px!important;white-space:normal!important}.db-patch-info small{font-size:8px!important}.db-loaded-preset{flex:1 1 63%;padding-right:3px;gap:5px}.db-init-patch{padding:7px 8px!important}}
+@media(orientation:landscape){.db-chassis>.db-patchbar{display:flex!important;align-items:center!important;gap:12px!important}.db-patchbar>.db-patch-info{flex:0 1 40%!important}.db-loaded-preset{padding-right:12px}}
+</style></head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
   <img src="assets/splash/dream-binder-splash.webp" alt="Dream Binder — Resonant Doorways" fetchpriority="high" />
@@ -21,7 +31,7 @@
 <button aria-label="Dream Atlas" class="db-nav" data-db-nav="atlas" type="button">✦  DREAM ATLAS</button>
 </nav>
 <div class="db-head-actions"><span aria-hidden="true" class="db-live-dot"></span><span class="db-live-status">STUDIO / READY</span><button class="db-compact-btn" id="dbOpenMIDI" type="button">⌘ MIDI</button></div>
-</header><div class="db-patchbar"><div class="db-patch-info"><span class="db-dot-power"></span><div><small>CURRENT SOUND SOURCE</small><strong id="dbEngineDisplay">SYNTH / RESONANCE SOURCE</strong></div></div><section class="presets db-preset-strip"><span class="db-strip-label"><span class="db-strip-star">✦</span> SOUND LIBRARY <small>104 ATLAS SOUNDS</small></span>
+</header><div class="db-patchbar"><div class="db-patch-info"><span class="db-dot-power"></span><div><small>CURRENT SOUND SOURCE</small><strong id="dbEngineDisplay">SYNTH / RESONANCE SOURCE</strong></div></div><section class="db-loaded-preset" aria-label="Current loaded sound"><div class="db-loaded-preset-copy"><small>LOADED SOUND</small><strong id="dbLoadedPresetName" aria-live="polite">Initialized</strong><span id="dbLoadedPresetMeta">Startup patch</span></div><button class="db-init-patch" id="dbInitializeSound" type="button" title="Restore the original startup sound and exit Binding" aria-label="Initialize synth to startup parameters">INIT</button></section><section class="presets db-preset-strip"><span class="db-strip-label"><span class="db-strip-star">✦</span> SOUND LIBRARY <small>104 ATLAS SOUNDS</small></span>
 <button class="preset-browser-btn" id="openPresetBrowser" type="button">Presets</button>
 <button class="preset-browser-btn" id="quickSavePreset" type="button">Save Sound</button>
 <p class="preset-message" id="presetMessage"></p>
@@ -517,8 +527,10 @@
 <button class="preset-browser-tab" data-bank="arpeggiator">Arpeggiator</button>
 <button class="preset-browser-tab" data-bank="atlas">✦ Dream Atlas</button>
 <button class="preset-browser-tab" data-bank="evolution-showcase">∞ Resonance Evolution</button>
+<button class="preset-browser-tab" data-bank="genres">Music Genres</button>
 <button class="preset-browser-tab" data-bank="user">My Presets</button>
 </div>
+<div id="dbGenreFilters" hidden class="db-genre-filters"><label for="dbGenreSelect">MUSIC GENRE <select id="dbGenreSelect"><option value="all">All genres</option><option value="Industrial">Industrial</option><option value="Electronic">Electronic</option><option value="Trance">Trance</option><option value="Techno">Techno</option><option value="Hip Hop">Hip Hop</option><option value="Drum &amp; Bass">Drum &amp; Bass</option><option value="Atmosphere">Atmosphere</option><option value="Cinematic Soundtrack">Cinematic Soundtrack</option><option value="Witch House">Witch House</option></select></label><span id="dbGenreCount"></span></div>
 <div class="dream-atlas-filters" hidden="" id="dreamAtlasFilters">
 <p class="dream-atlas-intro">CHOOSE A DREAM · ENTER ANOTHER WORLD</p>
 <div aria-label="Illustrated Dream Atlas realms" class="db-realm-gallery" id="dbRealmGallery"></div>
@@ -562,7 +574,7 @@
 <dialog id="dbEvolutionLibraryDialog" class="db-evolution-dialog db-evolution-library-dialog" aria-labelledby="dbEvolutionLibraryHeading"><h2 id="dbEvolutionLibraryHeading">∞ MY RESONANCE EVOLUTIONS</h2><p>Choose a saved Evolution and load it into Source A or B to create another Binding.</p><div id="dbEvolutionLibraryList" class="db-evolution-library-list"></div><div class="db-evolution-dialog-actions"><button type="button" id="dbEvolutionLibraryClose" aria-label="Close Evolution library">CLOSE</button></div></dialog>
 <dialog id="dbEvolutionDialog" class="db-evolution-dialog" aria-labelledby="dbEvolutionHeading"><form method="dialog" id="dbEvolutionForm"><h2 id="dbEvolutionHeading">∞ RESONANCE EVOLUTION</h2><p>Name your discovery. The original sounds remain untouched.</p><label>EVOLUTION NAME<input id="dbEvolutionName" maxlength="64" required autocomplete="off" placeholder="Name your new resonance"/></label><button type="button" id="dbSuggestEvolutionName">✧ SUGGEST A NAME</button><p id="dbEvolutionDialogStatus" role="status"></p><div class="db-evolution-dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dbConfirmEvolution" value="save">SAVE EVOLUTION</button></div></form></dialog>
 <script src="spectral-engine.js?v=5"></script>
-<script src="app.js?v=release-audio-5-performance-audit"></script>
+<script src="app.js?v=release-06-dream-cycle"></script>
 <script src="dream-matrix.js?v=spectral-2v" defer></script>
 <script src="nexus-ui.js?v=atlas-entry-clean-1"></script>
 <script src="atlas-static.js?v=1" defer></script>
