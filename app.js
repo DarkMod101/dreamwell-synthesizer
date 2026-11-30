@@ -213,6 +213,18 @@ function initializeCoherenceClock(ctx) {
 // Decoherence adds its own per-voice, non-phase-locked movements; both
 // sliders can be high simultaneously without cancelling each other.
 // ========================================
+// Release 05: dormant sources keep their live-control graph but do not render
+// until needed. Once started they retain phase for the lifetime of the voice.
+const dbStartedSynthSources = new WeakSet();
+function dbStartSynthSource(source) {
+    if (!source || dbStartedSynthSources.has(source)) return;
+    source.start(); dbStartedSynthSources.add(source);
+}
+function dbStopSynthSource(source, when) {
+    if (source && dbStartedSynthSources.has(source)) {
+        try { source.stop(when); } catch (_) {}
+    }
+}
 function createSynthResonantField(ctx, frequency, input, output, stereoPanner, filter) {
     const dry = ctx.createGain();
     const wet = ctx.createGain();
@@ -298,8 +310,7 @@ function createSynthResonantField(ctx, frequency, input, output, stereoPanner, f
     independentPan.connect(stereoPanner.pan);
     independentFilter.connect(filter.frequency);
     independentRingFrequency.connect(ringTwo.frequency);
-    wanderOne.start();
-    wanderTwo.start();
+    // Independent motion starts only when Decoherence becomes audible.
 
     const modulationGains = [
         sharedHarmonicOne, sharedHarmonicTwo, sharedMotion,
@@ -313,6 +324,7 @@ function createSynthResonantField(ctx, frequency, input, output, stereoPanner, f
             if (stopped) return;
             const coherence = currentCoherence / 100;
             const decoherence = currentDecoherence / 100;
+            if (decoherence > 0) { dbStartSynthSource(wanderOne); dbStartSynthSource(wanderTwo); }
             const now = ctx.currentTime;
             const stereoWidth = getValue(stereoWidthSlider, 0) / 100;
             // Equal-valued dry/wet crossfade maintains baseline level; the
@@ -336,24 +348,24 @@ function createSynthResonantField(ctx, frequency, input, output, stereoPanner, f
             independentFilter.gain.setTargetAtTime(240 * decoherence, now, 0.025);
             independentRingFrequency.gain.setTargetAtTime(Math.min(480, frequency * 0.9) * decoherence, now, 0.025);
         },
+        shorten(delaySeconds) {
+            if (!stopped) return;
+            const when=ctx.currentTime+Math.max(0,delaySeconds);
+            for (const osc of [wanderOne,wanderTwo]) dbStopSynthSource(osc,when);
+        },
+        dispose() {
+            for(const node of modulationGains){try{node.disconnect();}catch(_){}try{clock.disconnect(node);}catch(_){}}
+            for(const node of [wanderOne,wanderTwo,dry,wet,ringOne,ringTwo,fieldMotion])try{node.disconnect();}catch(_){}
+        },
         stop(delaySeconds) {
             if (stopped) return;
             stopped = true;
             const releaseAt = ctx.currentTime + Math.max(0, delaySeconds);
             for (const oscillator of [wanderOne, wanderTwo]) {
-                try { oscillator.stop(releaseAt); } catch (error) { /* already stopped */ }
+                dbStopSynthSource(oscillator, releaseAt);
             }
-            // Disconnect shared-clock taps after note release so inactive
-            // voices cannot remain connected to the long-lived clock.
-            setTimeout(() => {
-                for (const node of modulationGains) {
-                    try { node.disconnect(); } catch (error) { /* safe cleanup */ }
-                    try { clock.disconnect(node); } catch (error) { /* safe cleanup */ }
-                }
-                for (const node of [wanderOne, wanderTwo, dry, wet, ringOne, ringTwo, fieldMotion]) {
-                    try { node.disconnect(); } catch (error) { /* safe cleanup */ }
-                }
-            }, Math.ceil((Math.max(0, delaySeconds) + 0.15) * 1000));
+            // Parent oscillator's audio-time onended callback disposes the graph.
+            // Wall-clock timers could disconnect the field before an audio tail finishes.
         }
     };
     voice.update();
@@ -718,6 +730,7 @@ function updateActiveSynthFM(parameter) {
         if (!note.fmModulator || !note.fmEnvelope ||
             !note.fmDepth || !note.oscillatorA) return;
 
+        if (currentFmAmount > 0) dbStartSynthSource(note.fmModulator);
         if (parameter === "amount" || parameter === "ratio") {
             // Smoothly retune the existing modulator; don't retrigger the note.
             if (parameter === "ratio") {
@@ -1320,16 +1333,16 @@ function gLfoVal(id){return document.getElementById(id)?.value??gLfoDefaults[id]
 function gLfoSettings(){return Object.fromEntries(gLfoIds.map(id=>[id,typeof gLfoDefaults[id]==='number'?Number(gLfoVal(id)):gLfoVal(id)]));}
 function gLfoSet(s){for(const id of gLfoIds){const e=document.getElementById(id);if(e)e.value=s[id]??gLfoDefaults[id];}}
 function gLfoRate(n){const sync=gLfoVal('gLfo'+n+'Sync');return sync==='free'?Number(n===1?lfoRateSlider.value:gLfoVal('gLfo2Rate')):Number(document.getElementById('arpTempo')?.value||100)/60*Number(sync)/4;}
-function gLfoUpdate2(b,ctx){const d=gLfoVal('gLfo2Dest'),v=Number(gLfoVal('gLfo2Amount'));b.second.type=gLfoVal('gLfo2Wave');b.second.frequency.setTargetAtTime(gLfoRate(2),ctx.currentTime,.025);if(b.secondDest!==d){b.secondGain.disconnect();if(d==='filter')b.secondGain.connect(b.filter.frequency);if(d==='pitch'){b.secondGain.connect(b.oscillatorA.frequency);b.secondGain.connect(b.oscillatorB.frequency);}if(d==='volume')b.secondGain.connect(b.volumeLfo2.gain);b.secondDest=d;}b.secondGain.gain.setTargetAtTime(d==='volume'?dbVolumeLfoDepth(v):v,ctx.currentTime,.025);}
+function gLfoUpdate2(b,ctx){const d=gLfoVal('gLfo2Dest'),v=Number(gLfoVal('gLfo2Amount'));if(v>0)dbStartSynthSource(b.second);b.second.type=gLfoVal('gLfo2Wave');b.second.frequency.setTargetAtTime(gLfoRate(2),ctx.currentTime,.025);if(b.secondDest!==d){b.secondGain.disconnect();if(d==='filter')b.secondGain.connect(b.filter.frequency);if(d==='pitch'){b.secondGain.connect(b.oscillatorA.frequency);b.secondGain.connect(b.oscillatorB.frequency);}if(d==='volume')b.secondGain.connect(b.volumeLfo2.gain);b.secondDest=d;}b.secondGain.gain.setTargetAtTime(d==='volume'?dbVolumeLfoDepth(v):v,ctx.currentTime,.025);}
 function gLfoLive(){if(!audioContext)return;for(const note of activeNotes.values()){const b=note.lfoNodes;if(!b)continue;b.lfo.type=gLfoVal('gLfo1Wave');b.lfo.frequency.setTargetAtTime(gLfoRate(1),audioContext.currentTime,.025);if(b.second)gLfoUpdate2(b,audioContext);}}
 
 const genesisFilterDefaults = Object.freeze({filterEnvAmount:0,filterEnvAttack:.01,filterEnvDecay:.3,filterEnvSustain:.25,filterEnvRelease:.4,filterKeyTrack:0});
 const genesisFilterIds=Object.keys(genesisFilterDefaults);
 function genesisFilterSettings(){return Object.fromEntries(genesisFilterIds.map(id=>[id,getValue(document.getElementById(id),genesisFilterDefaults[id])]));}
 function genesisFilterDisplay(){for(const id of genesisFilterIds){const el=document.getElementById(id+'Value');if(el)el.textContent=String(Number(document.getElementById(id).value))+(id==='filterKeyTrack'?'%':id==='filterEnvAmount'?' st':id==='filterEnvSustain'?'':' s');}}
-function genesisFilterCreate(ctx,filter,frequency){const s=genesisFilterSettings();filter.detune.value=1200*Math.log2(frequency/261.6255653005986)*s.filterKeyTrack/100;const src=ctx.createConstantSource();src.offset.value=0;src.connect(filter.detune);src.start();const now=ctx.currentTime,peak=s.filterEnvAmount*100;src.offset.setValueAtTime(0,now);src.offset.linearRampToValueAtTime(peak,now+s.filterEnvAttack);src.offset.linearRampToValueAtTime(peak*s.filterEnvSustain,now+s.filterEnvAttack+s.filterEnvDecay);return {src,settings:s};}
-function genesisFilterRelease(note,ctx,ampRelease){const e=note.genesisFilterEnv;if(!e)return;const t=ctx.currentTime,p=e.src.offset;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{const v=p.value;p.cancelScheduledValues(t);p.setValueAtTime(v,t);}p.linearRampToValueAtTime(0,t+Math.min(e.settings.filterEnvRelease,ampRelease));e.src.stop(t+ampRelease+.05);}
-function genesisFilterLive(note,id,value,ctx){const e=note?.genesisFilterEnv;if(!e)return;e.settings[id]=value;if(id==='filterKeyTrack'){note.filter.detune.setTargetAtTime(1200*Math.log2(note.fmFrequency/261.6255653005986)*value/100,ctx.currentTime,.035);return;}if(id==='filterEnvAmount'||id==='filterEnvSustain'){const p=e.src.offset,t=ctx.currentTime;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else p.cancelScheduledValues(t);p.setTargetAtTime(e.settings.filterEnvAmount*100*e.settings.filterEnvSustain,t,.035);}}
+function genesisFilterCreate(ctx,filter,frequency){const s=genesisFilterSettings();filter.detune.value=1200*Math.log2(frequency/261.6255653005986)*s.filterKeyTrack/100;const src=ctx.createConstantSource();src.offset.value=0;src.connect(filter.detune);if(s.filterEnvAmount!==0)dbStartSynthSource(src);const now=ctx.currentTime,peak=s.filterEnvAmount*100;src.offset.setValueAtTime(0,now);src.offset.linearRampToValueAtTime(peak,now+s.filterEnvAttack);src.offset.linearRampToValueAtTime(peak*s.filterEnvSustain,now+s.filterEnvAttack+s.filterEnvDecay);return {src,settings:s};}
+function genesisFilterRelease(note,ctx,ampRelease){const e=note.genesisFilterEnv;if(!e)return;const t=ctx.currentTime,p=e.src.offset;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{const v=p.value;p.cancelScheduledValues(t);p.setValueAtTime(v,t);}p.linearRampToValueAtTime(0,t+Math.min(e.settings.filterEnvRelease,ampRelease));dbStopSynthSource(e.src,t+ampRelease+.05);}
+function genesisFilterLive(note,id,value,ctx){const e=note?.genesisFilterEnv;if(!e)return;e.settings[id]=value;if(id==='filterKeyTrack'){note.filter.detune.setTargetAtTime(1200*Math.log2(note.fmFrequency/261.6255653005986)*value/100,ctx.currentTime,.035);return;}if(id==='filterEnvAmount'||id==='filterEnvSustain'){if(e.settings.filterEnvAmount!==0)dbStartSynthSource(e.src);const p=e.src.offset,t=ctx.currentTime;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else p.cancelScheduledValues(t);p.setTargetAtTime(e.settings.filterEnvAmount*100*e.settings.filterEnvSustain,t,.035);}}
 
 function genesisSetControls(settings = {}) {
  gLfoSet(settings);
@@ -1377,6 +1390,7 @@ function updateActiveSynthVoiceSpread() {
         if (weights) note.genesisCoreGains.forEach(node => node.gain.setTargetAtTime(weights.core, audioContext.currentTime, 0.035));
         note.unisonOscillators.forEach(({ osc, gain, pan }, index) => {
             if (pan) pan.pan.setTargetAtTime((index % 2 === 0 ? -1 : 1) * genesisWidth(), audioContext.currentTime, 0.035);
+            if ((weights ? weights.satellite : unisonLevel) > 0) dbStartSynthSource(osc);
             gain.gain.setTargetAtTime(
                 weights ? weights.satellite : unisonLevel,
                 audioContext.currentTime,
@@ -1428,6 +1442,7 @@ function updateActiveSynthLFOAmount() {
     activeNotes.forEach((note) => {
         if (!note.lfoNodes?.lfoGain) return;
 
+        if (amount > 0) dbStartSynthSource(note.lfoNodes.lfo);
         note.lfoNodes.lfoGain.gain.setTargetAtTime(
             modulationDepth,
             audioContext.currentTime,
@@ -1484,6 +1499,7 @@ function updateActiveSynthLFODestination() {
             lfoGain.connect(volumeLfo1.gain);
         }
 
+        if (amount > 0) dbStartSynthSource(nodes.lfo);
         // Restore modulation with correct scaling
         const modulationDepth =
             destination === "volume"
@@ -1811,7 +1827,7 @@ function dbSafetyCurve() {
 
 function getAudioContext() {
   if (!audioContext) {
-    audioContext = new AudioContext();
+    audioContext = new AudioContext({latencyHint: /Android/i.test(navigator.userAgent) ? "balanced" : "interactive"});
 
     initializeCoherenceClock(audioContext);
 
@@ -1876,9 +1892,9 @@ function createLFO(ctx, oscillatorA, oscillatorB, filter, noteGain, volumeLfo1, 
   }
 
   lfo.connect(lfoGain);
-  lfo.start();
+  if (lfoAmount > 0) dbStartSynthSource(lfo);
   const second=ctx.createOscillator(), secondGain=ctx.createGain(); secondGain.gain.value=0; second.connect(secondGain);
-  const bundle={second,secondGain,oscillatorA,oscillatorB,filter,noteGain,volumeLfo1,volumeLfo2}; gLfoUpdate2(bundle,ctx); second.start();
+  const bundle={second,secondGain,oscillatorA,oscillatorB,filter,noteGain,volumeLfo1,volumeLfo2}; gLfoUpdate2(bundle,ctx);
 
   return {
     lfo,
@@ -2152,16 +2168,20 @@ const oscBLevel =
     if (initialize) {
         oscAGain.gain.setValueAtTime(0.65 * fusionA, ctx.currentTime);
         oscBGain.gain.setValueAtTime(oscBLevel * fusionB, ctx.currentTime);
+        oscAGain.dbFusionTarget=0.65*fusionA;oscBGain.dbFusionTarget=oscBLevel*fusionB;
         return;
     }
+    const aTarget=0.65*fusionA,bTarget=oscBLevel*fusionB;
+    if (oscAGain.dbFusionTarget===aTarget && oscBGain.dbFusionTarget===bTarget) return;
+    oscAGain.dbFusionTarget=aTarget;oscBGain.dbFusionTarget=bTarget;
     oscAGain.gain.setTargetAtTime(
-        0.65 * fusionA,
+        aTarget,
         ctx.currentTime,
         0.05
     );
 
     oscBGain.gain.setTargetAtTime(
-        oscBLevel * fusionB,
+        bTarget,
         ctx.currentTime,
         0.05
     );
@@ -2627,6 +2647,7 @@ function dbRingCreate(ctx, noteFrequency, input, output) {
       wet.gain.setTargetAtTime(mix, now, 0.015);
       bipolar.gain.setTargetAtTime(1, now, 0.015);
     },
+    shorten(delay) { if(stopped) try { carrier.stop(ctx.currentTime+Math.max(0,delay)); } catch (_) {} },
     stop(delay = 0) {
       if (stopped) return;
       stopped = true;
@@ -2851,6 +2872,7 @@ function dbSHCreate(ctx, oscillatorA, oscillatorB, subOscillator, filter) {
       pitchGain.gain.setTargetAtTime(s.destination === "pitch" ? 1200 * active : 0, now, 0.015);
       filterGain.gain.setTargetAtTime(s.destination === "filter" ? 2400 * active : 0, now, 0.015);
     },
+    shorten(delay) { if(stopped) try { source.stop(ctx.currentTime+Math.max(0,delay)); } catch (_) {} },
     stop(delay = 0) {
       if (stopped) return;
       stopped = true;
@@ -2972,6 +2994,7 @@ function dbGateCreate(ctx, input, output) {
       dry.gain.setTargetAtTime(1 - mix, now, 0.015);
       wet.gain.setTargetAtTime(mix, now, 0.015);
     },
+    shorten(delay) { if(stopped) try { source.stop(ctx.currentTime+Math.max(0,delay)); } catch (_) {} },
     stop(delay = 0) {
       if (stopped) return;
       stopped = true;
@@ -3132,7 +3155,7 @@ fmEnvelope.gain.linearRampToValueAtTime(
 fmModulator.connect(fmEnvelope);
 fmEnvelope.connect(fmDepth);
 fmDepth.connect(oscillatorA.frequency);
-fmModulator.start();
+if (fmAmount > 0) dbStartSynthSource(fmModulator);
     
 const genesisTuning = genesisReadTuning();
 const [genesisAOffset, genesisBOffset] = genesisPitchOffsets(frequency,genesisTuning);
@@ -3205,7 +3228,7 @@ noiseGain.gain.value =
       // Unison follows its own oscillator's Wave Fusion and level controls.
       pan.connect(index < 2 ? oscAGain : oscBGain);
     } else gain.connect(filter);
-    osc.start();
+    if (gain.gain.value > 0) dbStartSynthSource(osc);
 
     unisonOscillators.push({ osc, gain, pan });
   }
@@ -3683,6 +3706,10 @@ function dbRetireSynthTail(note,ctx) {
     note.noiseSource,note.noiseSource?.textureLFO,note.lfoNodes?.lfo,note.lfoNodes?.second,
     note.genesisFilterEnv?.src,...(note.livingTextureNodes||[]),...(note.unisonOscillators||[]).map(x=>x.osc)];
   for(const source of sources)try{source?.stop?.(stop);}catch(_){}
+  for(const effect of [note.resonantField,note.dbRing,note.dbSH,note.dbGate])effect?.shorten?.(.06);
+  // V5 spectral voice has public parts and a release flag; stop its oscillators
+  // at the same audio-clock deadline. Their original onended handlers free budget.
+  if(note.spectralVoice?.releasing)for(const part of note.spectralVoice.parts||[])try{part.osc.stop(stop);}catch(_){}
 }
 function dbTrackSynthTail(note,ctx){
   dbSynthReleaseTails.add(note);
@@ -3743,7 +3770,7 @@ note.fmEnvelope.gain.setTargetAtTime(
     const fmStopTime =
         ctx.currentTime + release + 0.05;
 
-    note.fmModulator.stop(fmStopTime);
+    dbStopSynthSource(note.fmModulator, fmStopTime);
 
     note.fmModulator.onended = () => {
         note.fmModulator.disconnect();
@@ -3771,9 +3798,8 @@ if (note.noiseSource) {
 }
   
   if (note.lfoNodes) {
-    note.lfoNodes.second?.stop(ctx.currentTime + release + 0.05);
-
-    note.lfoNodes.lfo.stop(ctx.currentTime + release + 0.05);
+    dbStopSynthSource(note.lfoNodes.second, ctx.currentTime + release + 0.05);
+    dbStopSynthSource(note.lfoNodes.lfo, ctx.currentTime + release + 0.05);
 
 
   }
@@ -3794,7 +3820,7 @@ if (note.livingTextureNodes) {
 if (note.unisonOscillators) {
   note.unisonOscillators.forEach(({ osc, gain, pan }) => {
     try {
-      osc.stop(ctx.currentTime + release + 0.05);
+      dbStopSynthSource(osc, ctx.currentTime + release + 0.05);
     } catch (error) {
       // Safe cleanup
     }
@@ -3804,7 +3830,9 @@ if (note.unisonOscillators) {
   // Disconnect the entire voice only after its scheduled envelope tail.
   note.oscillatorA.onended = () => {
     dbSynthReleaseTails.delete(note);
-    const nodes=[note.oscillatorA,note.oscillatorB,note.oscAGain,note.oscBGain,note.filter,note.noteGain,note.stereoPanner,note.spectralHeadroomGain,note.volumeLfo1,note.volumeLfo2,
+    note.resonantField?.dispose?.();
+    note.polynomialRing?.dispose?.();
+    const nodes=[note.oscillatorA,note.oscillatorB,note.oscAGain,note.oscBGain,note.filter,note.noteGain,note.stereoPanner,note.spectralHeadroomGain,note.volumeLfo1,note.volumeLfo2,note.fmModulator,note.fmEnvelope,note.fmDepth,
       ...(note.dbInternalNodes||[]),
       note.subOscillator,note.subGain,note.noiseSource,note.noiseGain,note.textureCrossfadeGain,
       note.noiseSource?.textureLFO,note.noiseSource?.textureLFOGain,note.lfoNodes?.lfo,note.lfoNodes?.lfoGain,
@@ -4423,21 +4451,26 @@ bindSlider(reverbMixSlider, () => {
   reverbWetGain.gain.setTargetAtTime(mix, ctx.currentTime, 0.01);
 });
 
-let dbReverbSwapTimer = null;
+let dbReverbSwapTimer = null, dbReverbCommitTimer = null;
+function dbRequestReverbSwap(debounce=0) {
+  if (!audioContext || !reverbNode) return;
+  clearTimeout(dbReverbSwapTimer); clearTimeout(dbReverbCommitTimer);
+  dbReverbSwapTimer=setTimeout(()=>{
+    const ctx=audioContext;
+    const desiredKey=String(Number(reverbDecaySlider.value))+':'+g8State.space;
+    if(g9ImpulseCache?.ctx===ctx && g9ImpulseCache.key===desiredKey && reverbNode.buffer===g9ImpulseCache.buffer){
+      reverbWetGain.gain.setTargetAtTime(Number(reverbMixSlider.value),ctx.currentTime,.025);return;
+    }
+    reverbWetGain.gain.setTargetAtTime(0,ctx.currentTime,.008);
+    dbReverbCommitTimer=setTimeout(()=>{
+      if(ctx!==audioContext)return;
+      reverbNode.buffer=createReverbImpulse(ctx,Number(reverbDecaySlider.value));
+      reverbWetGain.gain.setTargetAtTime(Number(reverbMixSlider.value),ctx.currentTime,.04);
+    },70);
+  },debounce);
+}
 bindSlider(reverbDecaySlider, () => {
-  // Release audio pass: rebuild once the slider settles and dip the wet bus
-  // around the buffer swap, so dragging Decay no longer clicks or rebuilds
-  // the impulse dozens of times per second.
-  clearTimeout(dbReverbSwapTimer);
-  dbReverbSwapTimer = setTimeout(() => {
-    const ctx = getAudioContext();
-    reverbWetGain.gain.cancelScheduledValues(ctx.currentTime);
-    reverbWetGain.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
-    setTimeout(() => {
-      reverbNode.buffer = createReverbImpulse(ctx, Number(reverbDecaySlider.value));
-      reverbWetGain.gain.setTargetAtTime(Number(reverbMixSlider.value), ctx.currentTime, 0.04);
-    }, 60);
-  }, 120);
+  getAudioContext(); dbRequestReverbSwap(120);
 });
 
 bindSlider(delayMixSlider, () => {
@@ -18067,11 +18100,7 @@ if (fmReleaseDisplay) {
             reverbNode &&
             preset.reverbDecay !== undefined
         ) {
-            reverbNode.buffer =
-                createReverbImpulse(
-                    audioContext,
-                    Number(reverbDecaySlider.value)
-                );
+            dbRequestReverbSwap();
         }
 
         if (
@@ -19552,8 +19581,11 @@ function dbDrawSpectrum(time) {
     // Only ~4 frames per second at rest, about 23 when voices are active.
     const playing=Boolean(audioContext && audioContext.state==='running' &&
         (activeNotes.size || activePianoNodes.length || activeChoirNodes.length || dbHeldLayers.size));
-    dbSpectrumFrame=setTimeout(() => requestAnimationFrame(dbDrawSpectrum),document.hidden?600:playing?43:250);
-    if (document.hidden) return;
+    const quality=document.getElementById('dbVisualQuality')?.value || 'balanced';
+    const canvasNode=document.getElementById('dbSpectrumCanvas');
+    const visible=Boolean(canvasNode?.getClientRects().length);
+    dbSpectrumFrame=setTimeout(() => requestAnimationFrame(dbDrawSpectrum),document.hidden||!visible?600:playing?(quality==='eco'?125:quality==='cinematic'?43:65):250);
+    if (document.hidden || !visible) return;
     dbSpectrumLastAt=time;
     const canvas=document.getElementById('dbSpectrumCanvas');
     const context=canvas?.getContext('2d');
@@ -19827,7 +19859,7 @@ const g8State={low:0,mid:0,high:0,spread:0,space:'legacy'};
 let g8Eq=null,g8Echo=null;
 function g8Connect(c,out){const low=c.createBiquadFilter(),mid=c.createBiquadFilter(),high=c.createBiquadFilter();low.type='lowshelf';low.frequency.value=180;mid.type='peaking';mid.frequency.value=1200;mid.Q.value=.8;high.type='highshelf';high.frequency.value=5000;low.connect(mid);mid.connect(high);high.connect(out);g8Eq={low,mid,high};for(const k of ['low','mid','high'])g8Eq[k].gain.value=g8State[k];return low;}
 function g8DelayConnect(c,input,out){const dry=c.createGain(),wet=c.createGain(),l=c.createDelay(.1),r=c.createDelay(.1),lp=c.createStereoPanner(),rp=c.createStereoPanner();lp.pan.value=-1;rp.pan.value=1;l.delayTime.value=.011;r.delayTime.value=.029;input.connect(dry);dry.connect(out);input.connect(l);input.connect(r);l.connect(lp);r.connect(rp);lp.connect(wet);rp.connect(wet);wet.connect(out);g8Echo={dry,wet};dry.gain.value=1-g8State.spread;wet.gain.value=g8State.spread*.7071;}
-function g8Set(k,v){if(k==='space'){v=['legacy','warm','bright'].includes(v)?v:'legacy';}else{v=Number(v)||0;v=Math.max(k==='spread'?0:-12,Math.min(k==='spread'?1:12,v));}const changed=g8State[k]!==v;g8State[k]=v;const el=document.getElementById('g8-'+k),label=document.getElementById('g8-'+k+'-value');if(el)el.value=v;if(label)label.textContent=k==='spread'?Math.round(v*100)+'%':v+' dB';if(g8Eq?.[k])g8Eq[k].gain.setTargetAtTime(v,audioContext.currentTime,.02);if(k==='spread'&&g8Echo){g8Echo.dry.gain.setTargetAtTime(1-v,audioContext.currentTime,.02);g8Echo.wet.gain.setTargetAtTime(v*.7071,audioContext.currentTime,.02);}if(k==='space'&&changed&&reverbNode&&audioContext)reverbNode.buffer=createReverbImpulse(audioContext,getValue(reverbDecaySlider,3));}
+function g8Set(k,v){if(k==='space'){v=['legacy','warm','bright'].includes(v)?v:'legacy';}else{v=Number(v)||0;v=Math.max(k==='spread'?0:-12,Math.min(k==='spread'?1:12,v));}const changed=g8State[k]!==v;g8State[k]=v;const el=document.getElementById('g8-'+k),label=document.getElementById('g8-'+k+'-value');if(el)el.value=v;if(label)label.textContent=k==='spread'?Math.round(v*100)+'%':v+' dB';if(g8Eq?.[k])g8Eq[k].gain.setTargetAtTime(v,audioContext.currentTime,.02);if(k==='spread'&&g8Echo){g8Echo.dry.gain.setTargetAtTime(1-v,audioContext.currentTime,.02);g8Echo.wet.gain.setTargetAtTime(v*.7071,audioContext.currentTime,.02);}if(k==='space'&&changed&&reverbNode&&audioContext)dbRequestReverbSwap();}
 function g8Load(v){for(const k of Object.keys(g8State))g8Set(k,v?.[k]??(k==='space'?'legacy':0));}
 function g8Init(){for(const k of Object.keys(g8State)){const e=document.getElementById('g8-'+k);e?.addEventListener(k==='space'?'change':'input',()=>g8Set(k,e.value));}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',g8Init);else g8Init();
