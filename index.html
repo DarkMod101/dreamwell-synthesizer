@@ -20,6 +20,17 @@
 .db-patchbar .db-init-patch:active{transform:translateY(1px);background:#17151f!important;box-shadow:inset 0 2px 4px #000b!important}
 @media(max-width:360px){.db-chassis>.db-patchbar{gap:6px!important;padding:0 7px!important}.db-patchbar>.db-loaded-preset{gap:6px!important}.db-patchbar .db-loaded-preset-copy{padding-inline:6px!important}#dbShortSource{font-size:9px}#dbShortPreset{font-size:12px}}
 .db-genre-filters{display:flex;align-items:center;gap:12px;padding:8px 12px;color:#c9b9df}.db-genre-filters[hidden]{display:none!important}.db-genre-filters label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:11px;letter-spacing:.06em}.db-genre-filters select{min-width:0;flex:1}.db-genre-filters span{font-size:11px;white-space:nowrap}
+
+/* Release 06.4: brief, decorative dream transmission glitches. */
+#dbShortPreset{position:relative;isolation:isolate}
+#dbShortPreset::before,#dbShortPreset::after{content:attr(data-glitch-text);position:absolute;inset:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0;pointer-events:none;text-shadow:none}
+#dbShortPreset::before{color:#a8eaff}
+#dbShortPreset::after{color:#ce82f6}
+#dbShortPreset.db-transmission::before{animation:dbTransmissionCyan 320ms steps(1,end) both}
+#dbShortPreset.db-transmission::after{animation:dbTransmissionViolet 320ms steps(1,end) both}
+@keyframes dbTransmissionCyan{0%,100%{opacity:0;transform:none}12%{opacity:.8;transform:translateX(-2px);clip-path:inset(15% 0 55% 0)}36%{opacity:0}48%{opacity:.65;transform:translateX(2px);clip-path:inset(55% 0 10% 0)}72%{opacity:0}}
+@keyframes dbTransmissionViolet{0%,100%{opacity:0;transform:none}24%{opacity:.7;transform:translateX(3px);clip-path:inset(35% 0 35% 0)}48%{opacity:0}60%{opacity:.6;transform:translateX(-2px);clip-path:inset(5% 0 75% 0)}84%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#dbShortPreset.db-transmission::before,#dbShortPreset.db-transmission::after{animation:none!important;opacity:0!important}}
 </style></head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -662,6 +673,37 @@
 })();
 </script>
 <script>
-(()=>{const source=document.getElementById('dbEngineDisplay'),name=document.getElementById('dbLoadedPresetName'),shortSource=document.getElementById('dbShortSource'),shortName=document.getElementById('dbShortPreset');function sync(){const t=source.textContent.trim();shortSource.textContent=t.split(/[\s/]+/)[0].toUpperCase()||'SYNTH';const n=name.textContent.trim();shortName.textContent=n.replace(/^Initialized(?=\s*\*?$)/i,'Init')||'Init';shortName.title=n;}new MutationObserver(sync).observe(source,{childList:true,subtree:true,characterData:true});new MutationObserver(sync).observe(name,{childList:true,subtree:true,characterData:true});sync();})();
+(()=>{
+ const source=document.getElementById('dbEngineDisplay'),name=document.getElementById('dbLoadedPresetName'),shortSource=document.getElementById('dbShortSource'),shortName=document.getElementById('dbShortPreset');
+ if(!source||!name||!shortSource||!shortName)return;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ let idleTimer=0,burstTimer=0,lastName=null;
+ const quality=()=>document.getElementById('dbVisualQuality')?.value||'balanced';
+ function playing(){
+  // Read existing engine state, never create or modify audio nodes.
+  try{return Boolean(activeNotes.size||activePianoNodes.length||activeChoirNodes.length||dbHeldLayers.size||dbSynthReleaseTails.size||arpTimer||arpHeldNotes.size);}catch(_){return true;}
+ }
+ function stopBurst(){clearTimeout(burstTimer);burstTimer=0;shortName.classList.remove('db-transmission');}
+ function allowed(idle){return !document.hidden&&!reduced.matches&&(!idle||quality()!=='eco')&&shortName.getClientRects().length>0&&!playing();}
+ function burst(idle){if(burstTimer||!allowed(idle))return;shortName.classList.add('db-transmission');burstTimer=setTimeout(stopBurst,350);}
+ function schedule(){clearTimeout(idleTimer);idleTimer=0;if(document.hidden||reduced.matches)return;
+  // One sparse timer, no frame loop; Eco never starts an idle burst.
+  idleTimer=setTimeout(()=>{idleTimer=0;burst(true);schedule();},6000+Math.random()*6000);
+ }
+ function sync(){const t=source.textContent.trim(),src=t.split(/[\s/]+/)[0].toUpperCase()||'SYNTH';if(shortSource.textContent!==src)shortSource.textContent=src;
+  const n=name.textContent.trim(),display=n.replace(/^Initialized(?=\s*\*?$)/i,'Init')||'Init';
+  if(shortName.textContent!==display)shortName.textContent=display;
+  shortName.title=n;shortName.dataset.glitchText=display;
+  const identity=display.replace(/\s*\*$/,'');
+  if(lastName!==null&&lastName!==identity){stopBurst();burst(false);schedule();}lastName=identity;
+ }
+ const observer=new MutationObserver(sync);observer.observe(source,{childList:true,subtree:true,characterData:true});observer.observe(name,{childList:true,subtree:true,characterData:true});
+ document.getElementById('dbPerformanceDock')?.addEventListener('pointerdown',stopBurst,true);
+ document.addEventListener('keydown',stopBurst,true);
+ document.addEventListener('visibilitychange',()=>{stopBurst();schedule();});
+ reduced.addEventListener?.('change',()=>{stopBurst();schedule();});
+ document.addEventListener('change',e=>{if(e.target.id==='dbVisualQuality'&&quality()==='eco')stopBurst();});
+ sync();schedule();
+})();
 </script></body>
 </html>
