@@ -31,6 +31,14 @@
 @keyframes dbTransmissionCyan{0%,100%{opacity:0;transform:none}12%{opacity:.8;transform:translateX(-2px);clip-path:inset(15% 0 55% 0)}36%{opacity:0}48%{opacity:.65;transform:translateX(2px);clip-path:inset(55% 0 10% 0)}72%{opacity:0}}
 @keyframes dbTransmissionViolet{0%,100%{opacity:0;transform:none}24%{opacity:.7;transform:translateX(3px);clip-path:inset(35% 0 35% 0)}48%{opacity:0}60%{opacity:.6;transform:translateX(-2px);clip-path:inset(5% 0 75% 0)}84%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#dbShortPreset.db-transmission::before,#dbShortPreset.db-transmission::after{animation:none!important;opacity:0!important}}
+
+/* Release 06.5: the Atlas gateway shares the existing transmission scheduler. */
+#dbAtlasEnterLabel::before,#dbAtlasEnterLabel::after{content:attr(data-glitch-text);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;opacity:0;pointer-events:none;font:inherit;letter-spacing:inherit;text-shadow:none}
+#dbAtlasEnterLabel::before{color:#a8eaff}
+#dbAtlasEnterLabel::after{color:#ce82f6}
+#dbAtlasEnterLabel.db-transmission::before{animation:dbTransmissionCyan 320ms steps(1,end) both}
+#dbAtlasEnterLabel.db-transmission::after{animation:dbTransmissionViolet 320ms steps(1,end) both}
+@media(prefers-reduced-motion:reduce){#dbAtlasEnterLabel.db-transmission::before,#dbAtlasEnterLabel.db-transmission::after{animation:none!important;opacity:0!important}}
 </style></head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -53,7 +61,7 @@
 <p class="preset-message" id="presetMessage"></p>
 </section></div><section class="db-monitor-row"><section aria-label="Dream Nexus visual and live harmonic signal displays" class="db-hero">
 <div class="db-hero-art" aria-label="Dream Atlas gateway artwork">
-<button class="db-atlas-entry" id="dbAtlasHero" type="button" aria-label="Enter Dream Atlas"><canvas class="db-atlas-static" id="dbAtlasStatic" width="128" height="128" aria-hidden="true"></canvas><span>ENTER</span></button>
+<button class="db-atlas-entry" id="dbAtlasHero" type="button" aria-label="Enter Dream Atlas"><canvas class="db-atlas-static" id="dbAtlasStatic" width="128" height="128" aria-hidden="true"></canvas><span id="dbAtlasEnterLabel" data-glitch-text="ENTER" aria-hidden="true">ENTER</span></button>
 </div>
 <div class="db-hero-studio">
 <div class="db-studio-top"><div><span class="db-eyebrow">02 / SIGNAL</span><h2>Resonance Display</h2></div><span class="db-status-chip">● LIVE SIGNAL PATH</span></div>
@@ -676,19 +684,22 @@
 (()=>{
  const source=document.getElementById('dbEngineDisplay'),name=document.getElementById('dbLoadedPresetName'),shortSource=document.getElementById('dbShortSource'),shortName=document.getElementById('dbShortPreset');
  if(!source||!name||!shortSource||!shortName)return;
+ const atlasLabel=document.getElementById('dbAtlasEnterLabel');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let idleTimer=0,burstTimer=0,lastName=null;
+ let idleTimer=0,burstTimer=0,lastName=null,burstTarget=null,atlasNext=true;
  const quality=()=>document.getElementById('dbVisualQuality')?.value||'balanced';
  function playing(){
   // Read existing engine state, never create or modify audio nodes.
   try{return Boolean(activeNotes.size||activePianoNodes.length||activeChoirNodes.length||dbHeldLayers.size||dbSynthReleaseTails.size||arpTimer||arpHeldNotes.size);}catch(_){return true;}
  }
- function stopBurst(){clearTimeout(burstTimer);burstTimer=0;shortName.classList.remove('db-transmission');}
- function allowed(idle){return !document.hidden&&!reduced.matches&&(!idle||quality()!=='eco')&&shortName.getClientRects().length>0&&!playing();}
- function burst(idle){if(burstTimer||!allowed(idle))return;shortName.classList.add('db-transmission');burstTimer=setTimeout(stopBurst,350);}
- function schedule(){clearTimeout(idleTimer);idleTimer=0;if(document.hidden||reduced.matches)return;
-  // One sparse timer, no frame loop; Eco never starts an idle burst.
-  idleTimer=setTimeout(()=>{idleTimer=0;burst(true);schedule();},6000+Math.random()*6000);
+ function stopBurst(){clearTimeout(burstTimer);burstTimer=0;burstTarget?.classList.remove('db-transmission');burstTarget=null;}
+ function visible(target){if(!target||!target.getClientRects().length)return false;const r=target.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;}
+ function allowed(idle,target){return !document.hidden&&!reduced.matches&&(!idle||quality()!=='eco')&&!playing()&&visible(target);}
+ function burst(idle,target=shortName){if(burstTimer||!allowed(idle,target))return false;burstTarget=target;target.classList.add('db-transmission');burstTimer=setTimeout(stopBurst,350);return true;}
+ function schedule(){clearTimeout(idleTimer);idleTimer=0;if(document.hidden||reduced.matches||quality()==='eco')return;
+  // Alternate the two labels: only one animation and one sparse idle timer.
+  idleTimer=setTimeout(()=>{idleTimer=0;const preferred=atlasNext?atlasLabel:shortName,alternate=atlasNext?shortName:atlasLabel;
+   if(burst(true,preferred)){atlasNext=!atlasNext;}else if(burst(true,alternate)){atlasNext=alternate===shortName;}schedule();},6000+Math.random()*6000);
  }
  function sync(){const t=source.textContent.trim(),src=t.split(/[\s/]+/)[0].toUpperCase()||'SYNTH';if(shortSource.textContent!==src)shortSource.textContent=src;
   const n=name.textContent.trim(),display=n.replace(/^Initialized(?=\s*\*?$)/i,'Init')||'Init';
@@ -702,7 +713,8 @@
  document.addEventListener('keydown',stopBurst,true);
  document.addEventListener('visibilitychange',()=>{stopBurst();schedule();});
  reduced.addEventListener?.('change',()=>{stopBurst();schedule();});
- document.addEventListener('change',e=>{if(e.target.id==='dbVisualQuality'&&quality()==='eco')stopBurst();});
+ document.addEventListener('change',e=>{if(e.target.id==='dbVisualQuality'){if(quality()==='eco')stopBurst();schedule();}});
+ document.getElementById('dbAtlasHero')?.addEventListener('click',stopBurst,true);
  sync();schedule();
 })();
 </script></body>
