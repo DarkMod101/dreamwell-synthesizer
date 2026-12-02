@@ -90,6 +90,22 @@
   width:34%!important;max-width:34%!important;height:14%!important;bottom:6%!important;
  }
 }
+</style><style id="dbTextureFusionStyles">
+/* Full-width field module; the original focus action still moves the same controls. */
+.db-chassis .db-rack-unit[data-rack="noise"]{grid-template-columns:minmax(0,1fr) auto!important;grid-template-rows:auto auto!important;}
+.db-chassis .db-rack-unit[data-rack="noise"]>.db-rack-canvas{display:none!important;}
+.db-chassis .db-rack-unit[data-rack="noise"]>.db-rack-focus{grid-column:2!important;grid-row:1!important;}
+.db-chassis .db-rack-unit[data-rack="noise"]>.db-rack-controls{grid-column:1/-1!important;grid-row:2!important;}
+.db-chassis .db-rack-noise .db-module-content{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;align-items:start!important;}
+.db-chassis .db-rack-noise .db-module-content>label{min-width:0!important;width:100%!important;box-sizing:border-box;}
+.db-chassis .db-rack-noise .db-module-content select{max-width:100%;min-width:0;}
+@media(min-width:650px){.db-chassis .db-rack-noise .db-module-content{grid-template-columns:repeat(3,minmax(0,1fr))!important;}}
+
+.db-texture-field{grid-column:1/-1;flex:0 0 100%;width:100%;min-width:0;position:relative;aspect-ratio:2.97/1;background:#100c16 url('assets/interface/texture-field-chassis.webp') center/100% 100% no-repeat;border-radius:7px;overflow:hidden;box-sizing:border-box;}
+.db-texture-screen{position:absolute;inset:20% 4.7% 8.5%;display:flex;flex-direction:column;justify-content:space-between;gap:2px;min-height:0;overflow:hidden;border-radius:5px;background:linear-gradient(180deg,rgba(6,4,15,.73),rgba(8,5,19,.79));box-shadow:inset 0 0 9px #080510;padding:3px 5px;}
+#dbTextureFieldCanvas{display:block;width:100%;height:0;flex:1 1 auto;min-height:0;background:transparent;}
+#dbTextureFieldReadout{display:block;font:600 clamp(6px,1.8vw,9px)/1.1 sans-serif;letter-spacing:.07em;text-align:center;color:#c4b2e7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.db-texture-status{grid-column:1/-1;flex:0 0 100%;margin:0!important;color:#b9aaca!important;font-size:10px!important;line-height:1.35;}
 </style></head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -472,7 +488,7 @@
 </label><label>
 <span>Feedback <strong id="delayFeedbackValue">55%</strong></span>
 <input id="delayFeedback" max="0.85" min="0" step="0.01" type="range" value="0.55"/>
-</label></div></details></div><button aria-label="Focus DELAY controls in the central display" class="db-rack-focus" data-focus="delay" type="button">FOCUS ↗</button></section><section class="db-rack-unit" data-rack="noise"><div class="db-rack-left"><span class="db-rack-light"></span><div><strong>LIVING TEXTURES</strong><small>NOISE FIELD</small></div></div><canvas aria-label="LIVING TEXTURES parameter visualization" class="db-rack-canvas" data-rack-canvas="noise" height="94" role="img" width="330"></canvas><div class="db-rack-controls" id="dbRackControlsNoise"><details class="panel db-module db-workstation-module db-rack-noise" open=""><summary>LIVING TEXTURES</summary><div class="db-module-content"><label>
+</label></div></details></div><button aria-label="Focus DELAY controls in the central display" class="db-rack-focus" data-focus="delay" type="button">FOCUS ↗</button></section><section class="db-rack-unit" data-rack="noise"><div class="db-rack-left"><span class="db-rack-light"></span><div><strong>LIVING TEXTURES</strong><small>NOISE FIELD</small></div></div><canvas aria-label="LIVING TEXTURES parameter visualization" class="db-rack-canvas" data-rack-canvas="noise" height="94" role="img" width="330"></canvas><div class="db-rack-controls" id="dbRackControlsNoise"><details class="panel db-module db-workstation-module db-rack-noise" open=""><summary>LIVING TEXTURE FUSION</summary><div class="db-module-content"><label>
 <span>Texture Type</span>
 <select id="noiseType">
 <option value="white">White</option>
@@ -483,9 +499,13 @@
 <option value="cosmic">Cosmic</option>
 </select>
 </label><label>
-<span>Noise Layer <strong id="noiseAmountValue">0%</strong></span>
+<span><span id="dbTextureAmountLabel">Noise Layer</span> <strong id="noiseAmountValue">0%</strong></span>
 <input id="noiseAmount" max="100" min="0" step="1" type="range" value="0"/>
-</label></div></details></div><button aria-label="Focus LIVING TEXTURES controls in the central display" class="db-rack-focus" data-focus="noise" type="button">FOCUS ↗</button></section><section class="db-rack-unit" data-rack="orbit"><div class="db-rack-left"><span class="db-rack-light"></span><div><strong>DEEP DREAM ORBIT</strong><small>SPATIAL MOTION</small></div></div><canvas aria-label="DEEP DREAM ORBIT parameter visualization" class="db-rack-canvas" data-rack-canvas="orbit" height="94" role="img" width="330"></canvas><div class="db-rack-controls" id="dbRackControlsOrbit"><details class="panel db-module db-workstation-module db-rack-orbit" open=""><summary>DEEP DREAM ORBIT</summary><div class="db-module-content"><label class="checkbox-row">
+</label><label><span>Texture Mode</span><select id="dbTextureMode"><option value="layer">Layer · Original</option><option value="harmonic">Harmonic · Amplitude</option><option value="filter">Filter · Tone</option><option value="pitch">Pitch · Drift</option><option value="fusion">Fusion · Combined</option></select></label>
+<label><span>Modulation Depth <strong id="dbTextureDepthValue">45%</strong></span><input type="range" id="dbTextureDepth" min="0" max="100" step="1" value="45"/></label>
+<label><span>Smoothness <strong id="dbTextureSmoothValue">65%</strong></span><input type="range" id="dbTextureSmooth" min="0" max="100" step="1" value="65"/></label>
+<div class="db-texture-field"><div class="db-texture-screen"><canvas id="dbTextureFieldCanvas" width="480" height="112" role="img" aria-label="Actual noise or modulation signal from one held Synth voice"></canvas><span id="dbTextureFieldReadout">FIELD · STANDBY</span></div></div>
+<p class="db-texture-status" id="dbTextureStatus">LAYER · Original audible texture</p><p class="db-texture-status">Synth only · Shaping modes use noise as a control signal, not an audible overlay. Amount × Depth sets intensity; Smoothness changes modulation bandwidth.</p></div></details></div><button aria-label="Focus LIVING TEXTURES controls in the central display" class="db-rack-focus" data-focus="noise" type="button">FOCUS ↗</button></section><section class="db-rack-unit" data-rack="orbit"><div class="db-rack-left"><span class="db-rack-light"></span><div><strong>DEEP DREAM ORBIT</strong><small>SPATIAL MOTION</small></div></div><canvas aria-label="DEEP DREAM ORBIT parameter visualization" class="db-rack-canvas" data-rack-canvas="orbit" height="94" role="img" width="330"></canvas><div class="db-rack-controls" id="dbRackControlsOrbit"><details class="panel db-module db-workstation-module db-rack-orbit" open=""><summary>DEEP DREAM ORBIT</summary><div class="db-module-content"><label class="checkbox-row">
 <input checked="" id="deepDreamOrbit" type="checkbox"/>
   Deep Dream Orbit
 </label><label>
@@ -650,7 +670,7 @@
 <dialog id="dbEvolutionLibraryDialog" class="db-evolution-dialog db-evolution-library-dialog" aria-labelledby="dbEvolutionLibraryHeading"><h2 id="dbEvolutionLibraryHeading">∞ MY RESONANCE EVOLUTIONS</h2><p>Choose a saved Evolution and load it into Source A or B to create another Binding.</p><div id="dbEvolutionLibraryList" class="db-evolution-library-list"></div><div class="db-evolution-dialog-actions"><button type="button" id="dbEvolutionLibraryClose" aria-label="Close Evolution library">CLOSE</button></div></dialog>
 <dialog id="dbEvolutionDialog" class="db-evolution-dialog" aria-labelledby="dbEvolutionHeading"><form method="dialog" id="dbEvolutionForm"><h2 id="dbEvolutionHeading">∞ RESONANCE EVOLUTION</h2><p>Name your discovery. The original sounds remain untouched.</p><label>EVOLUTION NAME<input id="dbEvolutionName" maxlength="64" required autocomplete="off" placeholder="Name your new resonance"/></label><button type="button" id="dbSuggestEvolutionName">✧ SUGGEST A NAME</button><p id="dbEvolutionDialogStatus" role="status"></p><div class="db-evolution-dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dbConfirmEvolution" value="save">SAVE EVOLUTION</button></div></form></dialog>
 <script src="spectral-engine.js?v=5"></script>
-<script src="app.js?v=release-06-dream-cycle"></script>
+<script src="app.js?v=release-07-texture-fusion"></script>
 <script src="dream-matrix.js?v=spectral-2v" defer></script>
 <script src="nexus-ui.js?v=atlas-entry-clean-1"></script>
 <script src="atlas-static.js?v=1" defer></script>
