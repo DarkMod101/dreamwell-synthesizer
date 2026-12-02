@@ -3033,7 +3033,8 @@ function dbTextureDisplay(){
  const state=dbTextureRead();
  for(const id of ['dbTextureDepth','dbTextureSmooth']){const e=document.getElementById(id+'Value');if(e)e.textContent=Math.round(state[id])+'%';}
  const label=document.getElementById('dbTextureAmountLabel');if(label)label.textContent=state.dbTextureMode==='layer'?'Noise Layer':'Texture Amount';
- const detail=document.getElementById('dbTextureStatus');if(detail)detail.textContent=state.dbTextureMode==='layer'?'LAYER · Original audible texture':'SHAPING · No separate noise layer';
+ const detail=document.getElementById('dbTextureStatus');if(detail)detail.textContent=state.dbTextureMode==='layer'?'LAYER · 45% = original; above = direct boost':'SHAPING · No separate noise layer';
+ const depthLabel=document.getElementById('dbTextureDepthLabel');if(depthLabel)depthLabel.textContent=state.dbTextureMode==='layer'?'Layer Strength':'Modulation Depth';
  dbTextureVizKick();
 }
 function dbTextureLoad(p){const state=dbTextureState(p);for(const id of dbTextureIds){const el=document.getElementById(id);if(el)el.value=state[id];}dbTextureDisplay();}
@@ -3041,17 +3042,19 @@ const dbTextureCurve=Float32Array.from({length:1025},(_,i)=>Math.tanh(2.3*(2*i/1
 function dbTextureScale(type){return ({white:.65,air:2.1,dark:5,dust:3,machine:.34,cosmic:.34})[type]||.65;}
 function dbCreateTextureShaper(ctx,note){
  const input=ctx.createGain(),bound=ctx.createWaveShaper(),smooth=ctx.createBiquadFilter();
- const harmonic=ctx.createGain(),tone=ctx.createGain(),pitch=ctx.createGain();
+ const harmonic=ctx.createGain(),tone=ctx.createGain(),pitch=ctx.createGain(),layerBoost=ctx.createGain();
  input.gain.value=dbTextureScale(note.textureType);bound.curve=dbTextureCurve;bound.oversample='none';
  smooth.type='lowpass';smooth.Q.value=.7071;smooth.frequency.value=100;
- for(const g of [harmonic,tone,pitch])g.gain.value=0;
+ for(const g of [harmonic,tone,pitch,layerBoost])g.gain.value=0;
  note.textureCrossfadeGain.connect(input);input.connect(bound);bound.connect(smooth);
  smooth.connect(harmonic);smooth.connect(tone);smooth.connect(pitch);
+ // Optional bounded direct layer is after filter/drive but before rhythmic gate and ADSR.
+ bound.connect(layerBoost);layerBoost.connect(note.dbTextureLayerTarget);
  // The ring/drive input has a unity base gain. Modulation is before the ADSR,
  // so neither texture modulation nor its shutdown can override a silent note.
  harmonic.connect(note.dbTextureAmpTarget.gain);tone.connect(note.filter.detune);
  for(const osc of [note.oscillatorA,note.oscillatorB,note.subOscillator,...note.unisonOscillators.map(x=>x.osc)])pitch.connect(osc.detune);
- return {input,bound,smooth,harmonic,tone,pitch,nodes:[input,bound,smooth,harmonic,tone,pitch]};
+ return {input,bound,smooth,harmonic,tone,pitch,layerBoost,nodes:[input,bound,smooth,harmonic,tone,pitch,layerBoost]};
 }
 function dbTextureRetireMotion(note,ctx){
  const old=note.livingTextureNodes||[];note.livingTextureNodes=[];
@@ -3067,20 +3070,26 @@ function dbTextureApplyVoice(note,ctx,settings,amount,initial=false){
  note.dbTextureAmount=Math.max(0,Math.min(100,Number(amount)||0));
  const mode=state.dbTextureMode,layer=mode==='layer',now=ctx.currentTime;
  const smoothSet=(param,value)=>{if(initial)param.value=value;else{param.cancelScheduledValues(now);param.setTargetAtTime(value,now,.035);}};
- smoothSet(note.dbTextureLayerGate.gain,layer?1:0);
+ // Depth 45 is the exact Release 07 Layer reference. Below it attenuates, above it adds a controlled direct layer.
+ smoothSet(note.dbTextureLayerGate.gain,layer?Math.min(1,state.dbTextureDepth/45):0);
  if(!initial&&oldMode!==mode){
   if(!layer&&oldMode==='layer')dbTextureRetireMotion(note,ctx);
   if(layer&&oldMode!=='layer')note.livingTextureNodes=createLivingTextureMotion(ctx,note.textureType,note.noiseGain,note.filter,note.stereoPanner);
  }
  const depth=note.dbTextureAmount/100*state.dbTextureDepth/100;
- if(!layer&&depth>0&&!note.dbTextureShaper)note.dbTextureShaper=dbCreateTextureShaper(ctx,note);
+ const boost=layer?note.dbTextureAmount/100*Math.max(0,(state.dbTextureDepth-45)/55):0;
+ if(((!layer&&depth>0)||boost>0)&&!note.dbTextureShaper)note.dbTextureShaper=dbCreateTextureShaper(ctx,note);
  const sh=note.dbTextureShaper;if(!sh)return;
- smoothSet(sh.input.gain,dbTextureScale(note.textureType));
- // Over 2 orders of magnitude of bandwidth, from grain to organic movement.
- smoothSet(sh.smooth.frequency,Math.min(ctx.sampleRate*.4,6000*Math.pow(25/6000,state.dbTextureSmooth/100)));
+ // Independent gain calibration for the direct layer; Harmonic mode is unchanged.
+ const layerScale=({white:.85,air:2.8,dark:6,dust:12,machine:.42,cosmic:.42})[note.textureType]||.85;
+ smoothSet(sh.input.gain,layer?layerScale:dbTextureScale(note.textureType));
+ const expressive=mode==='filter'||mode==='pitch';
+ const high=expressive?3500:6000,low=expressive?70:25;
+ smoothSet(sh.smooth.frequency,Math.min(ctx.sampleRate*.4,high*Math.pow(low/high,state.dbTextureSmooth/100)));
  smoothSet(sh.harmonic.gain,depth*(mode==='harmonic'?.72:mode==='fusion'?.42:0));
- smoothSet(sh.tone.gain,depth*(mode==='filter'?1200:mode==='fusion'?720:0));
- smoothSet(sh.pitch.gain,depth*(mode==='pitch'?40:mode==='fusion'?22:0));
+ smoothSet(sh.tone.gain,depth*(mode==='filter'?2400:mode==='fusion'?1200:0));
+ smoothSet(sh.pitch.gain,depth*(mode==='pitch'?200:mode==='fusion'?85:0));
+ smoothSet(sh.layerBoost.gain,.24*boost);
 }
 function dbTextureLive(){
  dbTextureDisplay();if(!audioContext||dbGetMode()!=='off')return;
@@ -3412,7 +3421,7 @@ stereoPanner.connect(delayNode);
     spectralVoice.update=(id,value)=>{update(id,value);if(id==='spectralLevel'&&!spectralVoice.releasing)spectralHeadroomGain.gain.setTargetAtTime(headroom(value),ctx.currentTime,.045);};
   }
   const voice = {
-  dbTextureLayerGate,dbTextureAmpTarget:dbIndustrialDriveInput,
+  dbTextureLayerGate,dbTextureAmpTarget:dbIndustrialDriveInput,dbTextureLayerTarget:dbGateInput,
   spectralVoice,spectralHeadroomGain,dbAmpEnvelope,volumeLfo1,volumeLfo2,
   dbInternalNodes:[resonantFieldInput,resonantFieldOutput,dbIndustrialDriveInput,dbGateInput],
   oscillatorA,
