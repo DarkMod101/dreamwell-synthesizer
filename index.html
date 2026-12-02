@@ -32,24 +32,48 @@
 @keyframes dbTransmissionViolet{0%,100%{opacity:0;transform:none}24%{opacity:.7;transform:translateX(3px);clip-path:inset(35% 0 35% 0)}48%{opacity:0}60%{opacity:.6;transform:translateX(-2px);clip-path:inset(5% 0 75% 0)}84%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#dbShortPreset.db-transmission::before,#dbShortPreset.db-transmission::after{animation:none!important;opacity:0!important}}
 
-/* Release 06.6: readable Dream Atlas preset-library entrance. */
-.db-hero-art #dbAtlasHero{padding-bottom:4px!important}
+/* Release 06.7: dedicated Dream Atlas lower rail, outside the artwork. */
+.db-chassis .db-hero-art{
+ --db-atlas-rail:24px;
+ padding:0 0 var(--db-atlas-rail)!important;
+ box-sizing:border-box!important;
+ background-origin:content-box!important;
+ background-clip:content-box!important;
+ background-size:contain!important;
+ background-position:center center!important;
+}
+.db-atlas-art-spacer{display:none!important;pointer-events:none}
+@media(orientation:portrait){
+ .db-chassis .db-hero-art{height:auto!important;min-height:0!important;max-height:none!important;aspect-ratio:auto!important}
+ .db-chassis .db-hero-art>.db-atlas-art-spacer{display:block!important;width:100%;aspect-ratio:3/1}
+}
+.db-hero-art #dbAtlasHero,
+.db-hero-art #dbAtlasHero:hover,
+.db-hero-art #dbAtlasHero:active{
+ padding:0!important;
+ background:linear-gradient(180deg,#0a0910 0%,#514954 10%,#23212b 18%,#121119 42%,#24212e 82%,#57505b 94%,#0b0a10 100%) center bottom/100% var(--db-atlas-rail) no-repeat!important;
+}
+.db-hero-art #dbAtlasHero>.db-atlas-static{
+ inset:0 0 var(--db-atlas-rail) 0!important;
+ width:100%!important;height:calc(100% - var(--db-atlas-rail))!important;
+}
 .db-hero-art #dbAtlasHero > #dbAtlasEnterLabel,
 .db-hero-art #dbAtlasHero:hover > #dbAtlasEnterLabel,
 .db-hero-art #dbAtlasHero:active > #dbAtlasEnterLabel{
- display:inline-flex!important;align-items:center!important;justify-content:center!important;
- gap:7px!important;min-height:24px!important;max-width:calc(100% - 20px)!important;
- box-sizing:border-box!important;padding:4px 13px!important;
- border:1px solid #8b739c!important;border-radius:5px!important;
- background:linear-gradient(180deg,rgba(37,26,50,.94),rgba(10,8,18,.96))!important;
- box-shadow:inset 0 1px 0 #d4b7f12b,0 2px 5px #0009!important;
- color:#f1d5a0!important;font:600 clamp(10px,1.2vw,13px)/1.2 'Segoe UI',Arial,sans-serif!important;
- letter-spacing:.11em!important;opacity:1!important;animation:none!important;
+ position:relative!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ gap:7px!important;height:19px!important;min-height:19px!important;max-width:calc(100% - 20px)!important;
+ box-sizing:border-box!important;margin:0 0 2.5px!important;padding:0 17px!important;
+ border:0!important;border-radius:0!important;
+ clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,8px 100%,0 50%);
+ background:linear-gradient(180deg,#9b899e 0%,#55485d 7%,#201c28 13%,#0e0d16 53%,#24202d 87%,#89798f 95%,#322c39 100%)!important;
+ box-shadow:none!important;color:#efdcba!important;
+ font:500 clamp(9px,1.05vw,11px)/1 Georgia,'Times New Roman',serif!important;
+ letter-spacing:.17em!important;opacity:1!important;animation:none!important;
  text-shadow:0 1px 2px #000!important;white-space:nowrap!important;
 }
 .db-hero-art #dbAtlasHero > #dbAtlasEnterLabel::before{content:none!important;display:none!important}
-.db-hero-art #dbAtlasHero > #dbAtlasEnterLabel::after{content:'›'!important;display:inline-block!important;position:static!important;color:#c6a9e6!important;font:600 16px/12px Arial,sans-serif!important;letter-spacing:0!important;opacity:1!important;animation:none!important}
-.db-hero-art #dbAtlasHero:active > #dbAtlasEnterLabel{background:#20172d!important;border-color:#c9a8eb!important}
+.db-hero-art #dbAtlasHero > #dbAtlasEnterLabel::after{content:'›'!important;display:inline-block!important;position:static!important;color:#d2b8e6!important;font:600 13px/10px Arial,sans-serif!important;letter-spacing:0!important;opacity:1!important;animation:none!important}
+.db-hero-art #dbAtlasHero:active > #dbAtlasEnterLabel{color:#fff5df!important;background:linear-gradient(180deg,#8a7698,#20162b 15%,#160f20 85%,#786584)!important}
 </style></head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -72,6 +96,7 @@
 <p class="preset-message" id="presetMessage"></p>
 </section></div><section class="db-monitor-row"><section aria-label="Dream Nexus visual and live harmonic signal displays" class="db-hero">
 <div class="db-hero-art" aria-label="Dream Atlas gateway artwork">
+<div class="db-atlas-art-spacer" aria-hidden="true"></div>
 <button class="db-atlas-entry" id="dbAtlasHero" type="button" aria-label="Browse presets in Dream Atlas"><canvas class="db-atlas-static" id="dbAtlasStatic" width="128" height="128" aria-hidden="true"></canvas><span id="dbAtlasEnterLabel" aria-hidden="true">BROWSE PRESETS</span></button>
 </div>
 <div class="db-hero-studio">
