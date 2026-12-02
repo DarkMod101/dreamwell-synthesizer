@@ -32,13 +32,24 @@
 @keyframes dbTransmissionViolet{0%,100%{opacity:0;transform:none}24%{opacity:.7;transform:translateX(3px);clip-path:inset(35% 0 35% 0)}48%{opacity:0}60%{opacity:.6;transform:translateX(-2px);clip-path:inset(5% 0 75% 0)}84%{opacity:0}}
 @media(prefers-reduced-motion:reduce){#dbShortPreset.db-transmission::before,#dbShortPreset.db-transmission::after{animation:none!important;opacity:0!important}}
 
-/* Release 06.5: the Atlas gateway shares the existing transmission scheduler. */
-#dbAtlasEnterLabel::before,#dbAtlasEnterLabel::after{content:attr(data-glitch-text);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;opacity:0;pointer-events:none;font:inherit;letter-spacing:inherit;text-shadow:none}
-#dbAtlasEnterLabel::before{color:#a8eaff}
-#dbAtlasEnterLabel::after{color:#ce82f6}
-#dbAtlasEnterLabel.db-transmission::before{animation:dbTransmissionCyan 320ms steps(1,end) both}
-#dbAtlasEnterLabel.db-transmission::after{animation:dbTransmissionViolet 320ms steps(1,end) both}
-@media(prefers-reduced-motion:reduce){#dbAtlasEnterLabel.db-transmission::before,#dbAtlasEnterLabel.db-transmission::after{animation:none!important;opacity:0!important}}
+/* Release 06.6: readable Dream Atlas preset-library entrance. */
+.db-hero-art #dbAtlasHero{padding-bottom:4px!important}
+.db-hero-art #dbAtlasHero > #dbAtlasEnterLabel,
+.db-hero-art #dbAtlasHero:hover > #dbAtlasEnterLabel,
+.db-hero-art #dbAtlasHero:active > #dbAtlasEnterLabel{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ gap:7px!important;min-height:24px!important;max-width:calc(100% - 20px)!important;
+ box-sizing:border-box!important;padding:4px 13px!important;
+ border:1px solid #8b739c!important;border-radius:5px!important;
+ background:linear-gradient(180deg,rgba(37,26,50,.94),rgba(10,8,18,.96))!important;
+ box-shadow:inset 0 1px 0 #d4b7f12b,0 2px 5px #0009!important;
+ color:#f1d5a0!important;font:600 clamp(10px,1.2vw,13px)/1.2 'Segoe UI',Arial,sans-serif!important;
+ letter-spacing:.11em!important;opacity:1!important;animation:none!important;
+ text-shadow:0 1px 2px #000!important;white-space:nowrap!important;
+}
+.db-hero-art #dbAtlasHero > #dbAtlasEnterLabel::before{content:none!important;display:none!important}
+.db-hero-art #dbAtlasHero > #dbAtlasEnterLabel::after{content:'›'!important;display:inline-block!important;position:static!important;color:#c6a9e6!important;font:600 16px/12px Arial,sans-serif!important;letter-spacing:0!important;opacity:1!important;animation:none!important}
+.db-hero-art #dbAtlasHero:active > #dbAtlasEnterLabel{background:#20172d!important;border-color:#c9a8eb!important}
 </style></head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -61,7 +72,7 @@
 <p class="preset-message" id="presetMessage"></p>
 </section></div><section class="db-monitor-row"><section aria-label="Dream Nexus visual and live harmonic signal displays" class="db-hero">
 <div class="db-hero-art" aria-label="Dream Atlas gateway artwork">
-<button class="db-atlas-entry" id="dbAtlasHero" type="button" aria-label="Enter Dream Atlas"><canvas class="db-atlas-static" id="dbAtlasStatic" width="128" height="128" aria-hidden="true"></canvas><span id="dbAtlasEnterLabel" data-glitch-text="ENTER" aria-hidden="true">ENTER</span></button>
+<button class="db-atlas-entry" id="dbAtlasHero" type="button" aria-label="Browse presets in Dream Atlas"><canvas class="db-atlas-static" id="dbAtlasStatic" width="128" height="128" aria-hidden="true"></canvas><span id="dbAtlasEnterLabel" aria-hidden="true">BROWSE PRESETS</span></button>
 </div>
 <div class="db-hero-studio">
 <div class="db-studio-top"><div><span class="db-eyebrow">02 / SIGNAL</span><h2>Resonance Display</h2></div><span class="db-status-chip">● LIVE SIGNAL PATH</span></div>
@@ -684,9 +695,8 @@
 (()=>{
  const source=document.getElementById('dbEngineDisplay'),name=document.getElementById('dbLoadedPresetName'),shortSource=document.getElementById('dbShortSource'),shortName=document.getElementById('dbShortPreset');
  if(!source||!name||!shortSource||!shortName)return;
- const atlasLabel=document.getElementById('dbAtlasEnterLabel');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let idleTimer=0,burstTimer=0,lastName=null,burstTarget=null,atlasNext=true;
+ let idleTimer=0,burstTimer=0,lastName=null,burstTarget=null;
  const quality=()=>document.getElementById('dbVisualQuality')?.value||'balanced';
  function playing(){
   // Read existing engine state, never create or modify audio nodes.
@@ -697,9 +707,8 @@
  function allowed(idle,target){return !document.hidden&&!reduced.matches&&(!idle||quality()!=='eco')&&!playing()&&visible(target);}
  function burst(idle,target=shortName){if(burstTimer||!allowed(idle,target))return false;burstTarget=target;target.classList.add('db-transmission');burstTimer=setTimeout(stopBurst,350);return true;}
  function schedule(){clearTimeout(idleTimer);idleTimer=0;if(document.hidden||reduced.matches||quality()==='eco')return;
-  // Alternate the two labels: only one animation and one sparse idle timer.
-  idleTimer=setTimeout(()=>{idleTimer=0;const preferred=atlasNext?atlasLabel:shortName,alternate=atlasNext?shortName:atlasLabel;
-   if(burst(true,preferred)){atlasNext=!atlasNext;}else if(burst(true,alternate)){atlasNext=alternate===shortName;}schedule();},6000+Math.random()*6000);
+  // Only the loaded preset name glitches; the library entrance stays readable.
+  idleTimer=setTimeout(()=>{idleTimer=0;burst(true,shortName);schedule();},6000+Math.random()*6000);
  }
  function sync(){const t=source.textContent.trim(),src=t.split(/[\s/]+/)[0].toUpperCase()||'SYNTH';if(shortSource.textContent!==src)shortSource.textContent=src;
   const n=name.textContent.trim(),display=n.replace(/^Initialized(?=\s*\*?$)/i,'Init')||'Init';
