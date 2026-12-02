@@ -3018,6 +3018,76 @@ function dbGateCreate(ctx, input, output) {
   return voice;
 }
 
+// Release 07 — Living Texture Fusion. Native Web Audio, bounded modulation.
+// Existing noise source and crossfade are reused; the original Layer route stays intact.
+const dbTextureDefaults = Object.freeze({dbTextureMode:'layer',dbTextureDepth:45,dbTextureSmooth:65});
+const dbTextureIds=Object.keys(dbTextureDefaults);
+let dbTextureVizKick=()=>{};
+function dbTextureState(p={}) {
+ const num=(v,d)=>Number.isFinite(Number(v))?Math.max(0,Math.min(100,Number(v))):d;
+ return {dbTextureMode:['layer','harmonic','filter','pitch','fusion'].includes(p.dbTextureMode)?p.dbTextureMode:'layer',
+  dbTextureDepth:num(p.dbTextureDepth,45),dbTextureSmooth:num(p.dbTextureSmooth,65)};
+}
+function dbTextureRead(){return dbTextureState(Object.fromEntries(dbTextureIds.map(id=>[id,document.getElementById(id)?.value??dbTextureDefaults[id]])));}
+function dbTextureDisplay(){
+ const state=dbTextureRead();
+ for(const id of ['dbTextureDepth','dbTextureSmooth']){const e=document.getElementById(id+'Value');if(e)e.textContent=Math.round(state[id])+'%';}
+ const label=document.getElementById('dbTextureAmountLabel');if(label)label.textContent=state.dbTextureMode==='layer'?'Noise Layer':'Texture Amount';
+ const detail=document.getElementById('dbTextureStatus');if(detail)detail.textContent=state.dbTextureMode==='layer'?'LAYER · Original audible texture':'SHAPING · No separate noise layer';
+ dbTextureVizKick();
+}
+function dbTextureLoad(p){const state=dbTextureState(p);for(const id of dbTextureIds){const el=document.getElementById(id);if(el)el.value=state[id];}dbTextureDisplay();}
+const dbTextureCurve=Float32Array.from({length:1025},(_,i)=>Math.tanh(2.3*(2*i/1024-1))/Math.tanh(2.3));
+function dbTextureScale(type){return ({white:.65,air:2.1,dark:5,dust:3,machine:.34,cosmic:.34})[type]||.65;}
+function dbCreateTextureShaper(ctx,note){
+ const input=ctx.createGain(),bound=ctx.createWaveShaper(),smooth=ctx.createBiquadFilter();
+ const harmonic=ctx.createGain(),tone=ctx.createGain(),pitch=ctx.createGain();
+ input.gain.value=dbTextureScale(note.textureType);bound.curve=dbTextureCurve;bound.oversample='none';
+ smooth.type='lowpass';smooth.Q.value=.7071;smooth.frequency.value=100;
+ for(const g of [harmonic,tone,pitch])g.gain.value=0;
+ note.textureCrossfadeGain.connect(input);input.connect(bound);bound.connect(smooth);
+ smooth.connect(harmonic);smooth.connect(tone);smooth.connect(pitch);
+ // The ring/drive input has a unity base gain. Modulation is before the ADSR,
+ // so neither texture modulation nor its shutdown can override a silent note.
+ harmonic.connect(note.dbTextureAmpTarget.gain);tone.connect(note.filter.detune);
+ for(const osc of [note.oscillatorA,note.oscillatorB,note.subOscillator,...note.unisonOscillators.map(x=>x.osc)])pitch.connect(osc.detune);
+ return {input,bound,smooth,harmonic,tone,pitch,nodes:[input,bound,smooth,harmonic,tone,pitch]};
+}
+function dbTextureRetireMotion(note,ctx){
+ const old=note.livingTextureNodes||[];note.livingTextureNodes=[];
+ const now=ctx.currentTime;
+ for(let i=0;i<old.length;i+=2){const osc=old[i],gain=old[i+1];
+  try{gain.gain.setTargetAtTime(0,now,.018);osc.addEventListener('ended',()=>{osc.disconnect();gain.disconnect();},{once:true});osc.stop(now+.15);}catch(_){}
+ }
+}
+function dbTextureApplyVoice(note,ctx,settings,amount,initial=false){
+ if(!note?.dbTextureLayerGate)return;
+ const oldMode=note.dbTextureSettings?.dbTextureMode;
+ const state=dbTextureState(settings);note.dbTextureSettings=state;
+ note.dbTextureAmount=Math.max(0,Math.min(100,Number(amount)||0));
+ const mode=state.dbTextureMode,layer=mode==='layer',now=ctx.currentTime;
+ const smoothSet=(param,value)=>{if(initial)param.value=value;else{param.cancelScheduledValues(now);param.setTargetAtTime(value,now,.035);}};
+ smoothSet(note.dbTextureLayerGate.gain,layer?1:0);
+ if(!initial&&oldMode!==mode){
+  if(!layer&&oldMode==='layer')dbTextureRetireMotion(note,ctx);
+  if(layer&&oldMode!=='layer')note.livingTextureNodes=createLivingTextureMotion(ctx,note.textureType,note.noiseGain,note.filter,note.stereoPanner);
+ }
+ const depth=note.dbTextureAmount/100*state.dbTextureDepth/100;
+ if(!layer&&depth>0&&!note.dbTextureShaper)note.dbTextureShaper=dbCreateTextureShaper(ctx,note);
+ const sh=note.dbTextureShaper;if(!sh)return;
+ smoothSet(sh.input.gain,dbTextureScale(note.textureType));
+ // Over 2 orders of magnitude of bandwidth, from grain to organic movement.
+ smoothSet(sh.smooth.frequency,Math.min(ctx.sampleRate*.4,6000*Math.pow(25/6000,state.dbTextureSmooth/100)));
+ smoothSet(sh.harmonic.gain,depth*(mode==='harmonic'?.72:mode==='fusion'?.42:0));
+ smoothSet(sh.tone.gain,depth*(mode==='filter'?1200:mode==='fusion'?720:0));
+ smoothSet(sh.pitch.gain,depth*(mode==='pitch'?40:mode==='fusion'?22:0));
+}
+function dbTextureLive(){
+ dbTextureDisplay();if(!audioContext||dbGetMode()!=='off')return;
+ const state=dbTextureRead(),amount=getValue(noiseAmountSlider,0);
+ for(const note of activeNotes.values())if(note.oscillatorA)dbTextureApplyVoice(note,audioContext,state,amount);
+}
+
 function createNote(frequency) {
   const ctx = getAudioContext();
 
@@ -3278,20 +3348,23 @@ addUnisonOscillator(
   
   noiseSource.connect(textureCrossfadeGain);
 textureCrossfadeGain.connect(noiseGain);
-noiseGain.connect(filter);
+const dbTextureLayerGate=ctx.createGain();
+const dbTextureInitial=dbTextureRead();
+dbTextureLayerGate.gain.value=dbTextureInitial.dbTextureMode==='layer'?1:0;
+noiseGain.connect(dbTextureLayerGate);dbTextureLayerGate.connect(filter);
 
 // Living Texture Engine - Stardust Motion
 const textureType =
   noiseTypeSelect ? noiseTypeSelect.value : "white";
 
-const livingTextureNodes =
+const livingTextureNodes = dbTextureInitial.dbTextureMode==='layer'?
   createLivingTextureMotion(
     ctx,
     textureType,
     noiseGain,
     filter,
     stereoPanner
-  );
+  ):[];
   
 // ========================================
 // Synth Resonant Field — Harmonic / Modulation / Spatial Rings
@@ -3338,19 +3411,8 @@ stereoPanner.connect(delayNode);
     const update=spectralVoice.update.bind(spectralVoice);
     spectralVoice.update=(id,value)=>{update(id,value);if(id==='spectralLevel'&&!spectralVoice.releasing)spectralHeadroomGain.gain.setTargetAtTime(headroom(value),ctx.currentTime,.045);};
   }
-  oscillatorA.start();
-  oscillatorB.start();
-  subOscillator.start();
-  noiseSource.start(ctx.currentTime, Math.random()*noiseSource.buffer.duration);
-  // Give graph setup a short scheduling margin. Start at true zero, with
-  // a 3 ms floor ramp before the original exponential attack.
-  dbAmpEnvelope.onset=ctx.currentTime+.008;
-  dbAmpEnvelope.start=dbAmpEnvelope.onset+.003;
-  noteGain.gain.setValueAtTime(0,dbAmpEnvelope.onset);
-  noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.initial,dbAmpEnvelope.start);
-  noteGain.gain.exponentialRampToValueAtTime(dbAmpEnvelope.peak,dbAmpEnvelope.start+dbAmpEnvelope.attack);
-  noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.sustain,dbAmpEnvelope.start+dbAmpEnvelope.attack+dbAmpEnvelope.decay);
-  return {
+  const voice = {
+  dbTextureLayerGate,dbTextureAmpTarget:dbIndustrialDriveInput,
   spectralVoice,spectralHeadroomGain,dbAmpEnvelope,volumeLfo1,volumeLfo2,
   dbInternalNodes:[resonantFieldInput,resonantFieldOutput,dbIndustrialDriveInput,dbGateInput],
   oscillatorA,
@@ -3389,6 +3451,21 @@ stereoPanner.connect(delayNode);
   fmFrequency: frequency,
   fmRelease
 };
+  dbTextureApplyVoice(voice,ctx,dbTextureInitial,getValue(noiseAmountSlider,0),true);
+  oscillatorA.start();
+  oscillatorB.start();
+  subOscillator.start();
+  noiseSource.start(ctx.currentTime, Math.random()*noiseSource.buffer.duration);
+  // Give graph setup a short scheduling margin. Start at true zero, with
+  // a 3 ms floor ramp before the original exponential attack.
+  dbAmpEnvelope.onset=ctx.currentTime+.008;
+  dbAmpEnvelope.start=dbAmpEnvelope.onset+.003;
+  noteGain.gain.setValueAtTime(0,dbAmpEnvelope.onset);
+  noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.initial,dbAmpEnvelope.start);
+  noteGain.gain.exponentialRampToValueAtTime(dbAmpEnvelope.peak,dbAmpEnvelope.start+dbAmpEnvelope.attack);
+  noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.sustain,dbAmpEnvelope.start+dbAmpEnvelope.attack+dbAmpEnvelope.decay);
+  queueMicrotask(()=>dbTextureVizKick());
+  return voice;
 }
 
 
@@ -3840,7 +3917,7 @@ if (note.unisonOscillators) {
     note.polynomialRing?.dispose?.();
     const nodes=[note.oscillatorA,note.oscillatorB,note.oscAGain,note.oscBGain,note.filter,note.noteGain,note.stereoPanner,note.spectralHeadroomGain,note.volumeLfo1,note.volumeLfo2,note.fmModulator,note.fmEnvelope,note.fmDepth,
       ...(note.dbInternalNodes||[]),
-      note.subOscillator,note.subGain,note.noiseSource,note.noiseGain,note.textureCrossfadeGain,
+      note.subOscillator,note.subGain,note.noiseSource,note.noiseGain,note.textureCrossfadeGain,note.dbTextureLayerGate,...(note.dbTextureShaper?.nodes||[]),
       note.noiseSource?.textureLFO,note.noiseSource?.textureLFOGain,note.lfoNodes?.lfo,note.lfoNodes?.lfoGain,
       note.lfoNodes?.second,note.lfoNodes?.secondGain,note.genesisFilterEnv?.src,
       ...(note.genesisCoreGains||[]),...(note.livingTextureNodes||[]),...(note.dbReleaseCleanup||[]),
@@ -3850,6 +3927,7 @@ if (note.unisonOscillators) {
   };
   dbTrackSynthTail(note,ctx);
   activeNotes.delete(noteId);
+  queueMicrotask(()=>dbTextureVizKick());
 }
 
 function stopAllNotes() {
@@ -4319,7 +4397,9 @@ function updateActiveSynthNoise() {
             ctx.currentTime,
             0.05
         );
+        dbTextureApplyVoice(note,ctx,dbTextureRead(),getValue(noiseAmountSlider,0));
     });
+    dbTextureDisplay();
 }
 
 // Live Noise Amount slider control
@@ -4375,6 +4455,7 @@ function updateActiveSynthTexture() {
 
         newSource.connect(newCrossfadeGain);
         newCrossfadeGain.connect(note.noiseGain);
+        if(note.dbTextureShaper)newCrossfadeGain.connect(note.dbTextureShaper.input);
 
         newSource.start(now, Math.random()*newSource.buffer.duration);
 
@@ -4393,38 +4474,16 @@ function updateActiveSynthTexture() {
             0.05
         );
 
-        // Retire previous Living Texture motion
-        if (note.livingTextureNodes) {
-            for (
-                let i = 0;
-                i < note.livingTextureNodes.length;
-                i += 2
-            ) {
-                const oldLFO = note.livingTextureNodes[i];
-                const oldLFOGain = note.livingTextureNodes[i + 1];
-
-                oldLFO.stop(now + 0.25);
-
-                oldLFO.addEventListener("ended", () => {
-                    oldLFO.disconnect();
-                    oldLFOGain.disconnect();
-                }, { once: true });
-            }
-        }
-
-        // Activate new texture motion
-        note.livingTextureNodes = createLivingTextureMotion(
-            ctx,
-            selectedTextureType,
-            note.noiseGain,
-            note.filter,
-            note.stereoPanner
-        );
+        // Fade legacy motion before retiring it. Shaping modes need no extra LFOs.
+        dbTextureRetireMotion(note,ctx);
+        if(note.dbTextureSettings?.dbTextureMode==='layer')note.livingTextureNodes=createLivingTextureMotion(ctx,selectedTextureType,note.noiseGain,note.filter,note.stereoPanner);
 
         // Update the active Synth voice
         note.noiseSource = newSource;
         note.textureCrossfadeGain = newCrossfadeGain;
         note.textureType = selectedTextureType;
+        dbTextureApplyVoice(note,ctx,note.dbTextureSettings,getValue(noiseAmountSlider,0));
+        dbTextureVizKick();
 
         // Stop and disconnect the previous texture
         oldSource.stop(now + 0.25);
@@ -15438,7 +15497,7 @@ const dbReleasePatchDefaults = Object.freeze({
  waveform:'sine',waveformB:'sawtooth',origin:'pure',waveFusion:50,waveFusionCurve:'smooth',dreamMorphMotion:false,
  subWaveform:'sine',subLevel:0,oscBLevel:.35,voiceSpread:0,beatTrackingMode:'natural',beatRate:.5,beatTempo:120,beatDivision:1,
  attack:.05,decay:.2,sustain:.7,release:.5,filterType:'lowpass',cutoff:4000,resonance:1,lfoRate:2,lfoAmount:0,lfoDestination:'filter',
- noiseType:'white',noiseAmount:0,drift:0,stereoWidth:0,deepDreamOrbit:false,glideEnabled:false,glideTime:.12,presence:0,
+ ...dbTextureDefaults,noiseType:'white',noiseAmount:0,drift:0,stereoWidth:0,deepDreamOrbit:false,glideEnabled:false,glideTime:.12,presence:0,
  reverbMix:.25,reverbDecay:3,delayMix:0,delayTime:.55,delayFeedback:.22,masterVolume:.20,
  genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...genesisFilterDefaults,...gLfoDefaults,...dbSpectral.defaults,
  fmAmount:0,fmRatio:3.5,fmAttack:.01,fmDecay:.8,fmSustain:0,fmRelease:.3,coherence:0,decoherence:0,
@@ -17693,6 +17752,7 @@ function applyPresetSettings(preset) {
     dbSHApplyPreset(preset);
     dbGateApplyPreset(preset);
     if (!preset) return;
+    dbTextureLoad(preset);
     dbSpectral.load(preset);
     genesisSetControls(preset);
     if (dbBindingReady) dbExitBindingForPreset();
@@ -18219,6 +18279,7 @@ function getCurrentPresetSettings() {
   const get = (element, fallback = 0) => element ? Number(element.value) : fallback;
   return {
     ...dbSpectral.read(),
+    ...dbTextureRead(),
     genesisModFx: g7Read(),
     genesisFx: {...g8State},
     dbRingEnabled: dbRingState.enabled,
@@ -18823,7 +18884,7 @@ const dbBindingEditorIds = new Set([
  'subWaveform','subLevel','oscBLevel',...genesisTuningIds,'voiceSpread','genesisMode','genesisWidth','beatTrackingMode',
  'beatRate','beatTempo','beatDivision','attack','decay','sustain','release',
  ...gLfoIds,...genesisFilterIds,'filterType','cutoff','resonance','lfoRate','lfoAmount','lfoDestination',
- 'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
+ ...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
  'glideTime','presence','fmAmount','fmRatio','fmAttack','fmDecay','fmSustain','fmRelease',
  'coherence','decoherence','polynomialRingEnabled','polynomialRingAmount',
  'polynomialRingDegree','polynomialRingCharacter','krullDimension',
@@ -18844,7 +18905,8 @@ function dbBindingEditorLoad() {
  if (!patch || patch.engine==='evolution') {
    const leaf=patch?.evolution?.leaves?.find(x=>x.patch?.engine==='synth');
    if(leaf) {
-       const settings={...genesisTuningDefaults,...dbSpectral.defaults,...leaf.patch.settings,...dbBindingEdits[side]};
+       const settings={...dbTextureDefaults,...genesisTuningDefaults,...dbSpectral.defaults,...leaf.patch.settings,...dbBindingEdits[side]};
+       dbTextureLoad(settings);
        dbSpectral.load(settings);
        for(const id of genesisTuningIds) document.getElementById(id).value=settings[id];
        genesisRefreshDisplay();
@@ -18852,7 +18914,7 @@ function dbBindingEditorLoad() {
    } else dbSetStatus('No Synth leaf available for oscillator tuning in this source.');
    return;
  }
- const settings={genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...dbSpectral.defaults,...patch.settings,...dbBindingEdits[side]};
+ const settings={...dbTextureDefaults,genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...dbSpectral.defaults,...patch.settings,...dbBindingEdits[side]};
  dbSpectral.load(settings);
  // Display source parameters without mutating audio engine state or active voices.
  for(const id of dbBindingEditorIds) {
@@ -18861,7 +18923,7 @@ function dbBindingEditorLoad() {
    if(el.type==='checkbox') el.checked=Boolean(settings[id]);
    else el.value=settings[id];
  }
- genesisRefreshDisplay();
+ genesisRefreshDisplay();dbTextureDisplay();
 }
 function dbBindingRefreshHeld() {
  if(dbGetMode()==='off') return;
@@ -18902,6 +18964,12 @@ function dbBindingHandleEdit(event) {
  const value=el.type==='checkbox'?el.checked:(el.type==='range'?Number(el.value):el.value);
  const sides=dbBindingEditTarget==='both'?['A','B']:[dbBindingEditTarget];
  for(const side of sides) dbBindingEdits[side][id]=value;
+ if(dbTextureIds.includes(id)){
+   if(audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(layer.engine==='synth'&&sides.includes(layer.side)&&layer.voice?.dbTextureSettings){
+     dbTextureApplyVoice(layer.voice,audioContext,{...layer.voice.dbTextureSettings,[id]:value},layer.voice.dbTextureAmount);
+   }
+   dbTextureDisplay();return;
+ }
  if(dbSpectral.ids.includes(id)){
    for(const entry of dbHeldLayers.values()) for(const layer of entry.layers) if(layer.engine==='synth'&&sides.includes(layer.side)) layer.voice?.spectralVoice?.update(id,value);
    return; // structural changes only on next note
@@ -19180,6 +19248,7 @@ function dbStoreBinding() {
 // Audio parameters sampled at voice creation remain independent for the note.
 function dbApplySilently(settings, engine) {
     settings=dbReleaseCompletePatch(settings,engine);
+    Object.assign(settings,dbTextureState(settings));
     dbSpectral.load(settings);
     // Explicit defaults prevent Genesis settings leaking into Legacy Binding leaves.
     genesisSetControls(settings);
@@ -19192,7 +19261,7 @@ function dbApplySilently(settings, engine) {
       'subWaveform','subLevel','oscBLevel','oscBDetune','voiceSpread','beatTrackingMode',
       'beatRate','beatTempo','beatDivision','attack','decay','sustain','release',
       'filterType','cutoff','resonance','lfoRate','lfoAmount','lfoDestination',
-      'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
+      ...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
       'glideTime','presence','reverbMix','reverbDecay','delayMix','delayTime','delayFeedback'
     ];
     for (const id of ids) {
@@ -19920,6 +19989,8 @@ for(const id of dbSpectral.ids){
  });
 }
 
+for(const id of dbTextureIds){const e=document.getElementById(id);e?.addEventListener(e.type==='range'?'input':'change',dbTextureLive);}
+dbTextureDisplay();
 // Release 06: explicit startup snapshot and lightweight loaded-preset readout.
 const dbInitialPatch=structuredClone(getCurrentPresetSettings());
 const dbInitialGainMode=document.getElementById('g9GainMode')?.value||'legacy';
@@ -19943,3 +20014,51 @@ for(const eventName of ['input','change'])document.addEventListener(eventName,ev
  dbRefreshLoadedSound();
 });
 dbLoadedSound('Initialized','Startup patch','Original loading parameters');
+
+// Texture field monitor: one analyser, attached only to one visible held Synth voice.
+// No synthetic scope trace, no audio output connection, no AudioContext creation by UI.
+(()=>{
+ const canvas=document.getElementById('dbTextureFieldCanvas'),label=document.getElementById('dbTextureFieldReadout');
+ if(!canvas)return;
+ const pen=canvas.getContext('2d');if(!pen)return;
+ let visible=false,timer=0,analyser=null,attached=null,ctx=null,buffer=null;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const quality=()=>document.getElementById('dbVisualQuality')?.value||'balanced';
+ function detach(){if(attached&&analyser)try{attached.disconnect(analyser);}catch(_){}attached=null;}
+ function stop(){clearTimeout(timer);timer=0;detach();}
+ function selected(){
+  for(const n of activeNotes.values())if(n.dbTextureLayerGate)return n;
+  for(const entry of dbHeldLayers.values())for(const l of entry.layers)if(l.engine==='synth'&&l.voice?.dbTextureLayerGate)return l.voice;
+  return null;
+ }
+ function draw(){
+  timer=0;if(!visible||document.hidden){stop();return;}
+  const q=quality();const note=selected();const w=canvas.width,h=canvas.height;
+  pen.clearRect(0,0,w,h);pen.strokeStyle='rgba(159,133,210,.19)';pen.lineWidth=1;
+  for(let i=1;i<5;i++){pen.beginPath();pen.moveTo(0,h*i/5);pen.lineTo(w,h*i/5);pen.stroke();}
+  for(let i=1;i<10;i++){pen.beginPath();pen.moveTo(w*i/10,0);pen.lineTo(w*i/10,h);pen.stroke();}
+  const mode=note?.dbTextureSettings?.dbTextureMode||dbTextureRead().dbTextureMode;
+  const amount=note?.dbTextureAmount??Number(noiseAmountSlider?.value||0);
+  let source=mode==='layer'?note?.textureCrossfadeGain:note?.dbTextureShaper?.smooth;
+  if(!amount||(!note)||(mode!=='layer'&&!note.dbTextureSettings.dbTextureDepth)||reduced.matches)source=null;
+  if(source&&audioContext){
+   if(ctx!==audioContext){detach();ctx=audioContext;analyser=ctx.createAnalyser();analyser.fftSize=256;buffer=new Float32Array(256);}
+   if(attached!==source){detach();source.connect(analyser);attached=source;}
+   analyser.getFloatTimeDomainData(buffer);
+   const scale=mode==='layer'?Math.min(3,dbTextureScale(note.textureType)):1;
+   pen.beginPath();pen.lineWidth=2;pen.strokeStyle='#a8eaff';
+   for(let i=0;i<buffer.length;i++){const x=i/(buffer.length-1)*w,y=h/2-Math.max(-1,Math.min(1,buffer[i]*scale))*h*.43;i?pen.lineTo(x,y):pen.moveTo(x,y);}pen.stroke();
+   if(label)label.textContent=`${note.textureType.toUpperCase()} · ${mode==='layer'?'SOURCE SIGNAL':'MODULATION SIGNAL'} · ${Math.round(amount)}%`;
+  }else{
+   detach();pen.beginPath();pen.moveTo(0,h/2);pen.lineTo(w,h/2);pen.strokeStyle='#8068ad';pen.stroke();
+   if(label)label.textContent=note?'FIELD · '+(reduced.matches?'REDUCED MOTION':'BYPASS'):'FIELD · STANDBY';
+  }
+  if(source&&!reduced.matches)timer=setTimeout(draw,q==='eco'?200:q==='cinematic'?67:100);
+ }
+ dbTextureVizKick=()=>{if(!visible||document.hidden){stop();return;}if(!timer)timer=setTimeout(draw,0);};
+ if('IntersectionObserver'in window)new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible)dbTextureVizKick();else stop();},{threshold:.05}).observe(canvas);
+ else {visible=true;dbTextureVizKick();}
+ document.addEventListener('visibilitychange',()=>document.hidden?stop():dbTextureVizKick());
+ document.addEventListener('change',e=>{if(e.target.id==='dbVisualQuality'||e.target.id==='noiseType')dbTextureVizKick();});
+ reduced.addEventListener?.('change',()=>{stop();dbTextureVizKick();});
+})();
