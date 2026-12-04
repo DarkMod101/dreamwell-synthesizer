@@ -3188,9 +3188,9 @@ function sfOnInput(){sfDisplay();if(sfRead().sfEnabled)sfEnsureAudio(audioContex
 }
 // The chamber is a genuine WebP chassis; only its internal display is animated.
 let sfVisible=false,sfRaf=0,sfLastFrame=0,sfIsInViewport=false;
-function sfWaveSample(x,state,time){
- const z=2*Math.PI*x,travel=Math.sin(time*state.sfRate*2*Math.PI)*state.sfTravel/100*.48;
- const p=sfClamp(state.sfPosition/100+travel,0,1),c=state.sfTable;
+function sfWaveSample(x,state,time,depth=0){
+ const z=2*Math.PI*(x+depth*.07),travel=Math.sin(time*state.sfRate*2*Math.PI+depth*1.4)*state.sfTravel/100*.48;
+ const p=sfClamp(state.sfPosition/100+travel+depth*.25*state.sfTravel/100,0,1),c=state.sfTable;
  let v=0;
  if(c==='analog')v=.65*Math.sin(z)+(.15+p*.55)*Math.sin(2*z)+.25*Math.sin(3*z);
  else if(c==='glass')v=.45*Math.sin(z)+(.15+p*.65)*Math.sin(6*z)+.24*Math.sin(11*z);
@@ -3202,39 +3202,80 @@ function sfWaveSample(x,state,time){
  else v=.62*Math.sin(z)+.3*Math.sin(3*z+p*6)-.19*Math.sin(6*z);
  return Math.max(-1,Math.min(1,v*.75));
 }
-function sfDrawChamber(ms){
- const cvs=document.getElementById('sfCanvas');if(!cvs||!cvs.getContext)return;
- const c=cvs.getContext('2d');if(!c)return;
- const width=cvs.width,height=cvs.height,state=sfRead(),active=sfVoices.size>0;
- c.clearRect(0,0,width,height);
- c.strokeStyle='rgba(106,190,208,.12)';c.lineWidth=1;
- for(let x=0;x<width;x+=width/12){c.beginPath();c.moveTo(x,0);c.lineTo(x,height);c.stroke();}
- for(let y=0;y<height;y+=height/5){c.beginPath();c.moveTo(0,y);c.lineTo(width,y);c.stroke();}
- const now=ms*.001;const q=document.getElementById('dbVisualQuality')?.value||'balanced';
- const factor=q==='eco'?1:q==='cinematic'?2.2:1.5;
- for(let layer=0;layer<(q==='cinematic'?3:2);layer++){
-  c.beginPath();c.lineWidth=layer===0?2.6:1.1;
-  c.strokeStyle=layer===0?'rgba(116,238,243,.9)':`rgba(168,119,239,${.32/layer})`;
-  for(let x=0;x<=width;x+=q==='eco'?5:2){
-   const t=x/width;
-   const val=sfWaveSample(t*3,state,now);
-   const y=height*.5-val*height*.36 + layer*5;
-   x===0?c.moveTo(x,y):c.lineTo(x,y);
-  }c.stroke();
+// Release 10.0.2: each mesh curve is computed at runtime from the current
+// wavetable family, position and travel. Both canvases are genuine 3D
+// projections on top of an otherwise EMPTY, hardware-only WebP image.
+// The display is a lightweight model, not an audio FFT or oscilloscope.
+function sfDrawMesh(canvas,state,time,isMain,quality,active){
+ if(!canvas||!canvas.getContext)return;
+ const c=canvas.getContext('2d');if(!c)return;
+ const w=canvas.width,h=canvas.height;
+ c.clearRect(0,0,w,h);
+ const eco=quality==='eco',cinema=quality==='cinematic';
+ const depths=isMain?(eco?9:cinema?22:15):(eco?5:cinema?12:8);
+ const segments=eco?44:cinema?104:74;
+ // Spacious perspective: near rows are wider/lower, far rows are narrower/higher.
+ const project=(u,d)=>{
+  const back=d/(depths-1),spread=1-back*.19;
+  const x=w*(.5+(u-.5)*.91*spread);
+  const yBase=h*(isMain?.71:.75)-back*h*(isMain?.40:.45);
+  const motionDepth=state.sfTravel/100;
+  const drift=Math.sin(time*Math.PI*2*state.sfRate+back*5)*motionDepth*.18;
+  const f=sfWaveSample(u*2.05,state,time-back*.44,back)+drift*.18;
+  const amp=h*(isMain?.28:.24)*(1-back*.52);
+  return [x,yBase-f*amp];
+ };
+ // Perspective-floor guides are subtle and do not require a full 3D engine.
+ c.lineWidth=.8;c.strokeStyle='rgba(64,116,145,.13)';
+ for(let d=0;d<depths;d+=3){const p=project(0,d),q=project(1,d);c.beginPath();c.moveTo(p[0],p[1]+h*.085);c.lineTo(q[0],q[1]+h*.085);c.stroke();}
+ for(let k=0;k<9;k++){const u=k/8,a=project(u,0),b=project(u,depths-1);c.beginPath();c.moveTo(a[0],h*.91);c.lineTo(b[0],h*.12);c.stroke();}
+ // Translucent quad ribbons give the evolving lines actual surface depth.
+ // They are computed live; no waveform pixels are stored in the background art.
+ for(let d=depths-2;d>=0;d--){
+  c.beginPath();for(let j=0;j<=segments;j+=2){let pt=project(j/segments,d);j===0?c.moveTo(...pt):c.lineTo(...pt);}
+  for(let j=segments;j>=0;j-=2){let pt=project(j/segments,d+1);c.lineTo(...pt);}
+  c.closePath();c.fillStyle=`rgba(${40+d*2},${88+d*3},${166+d*2},${(cinema?.066:.048).toFixed(3)})`;c.fill();
  }
- if(active&&state.sfEnabled){
-  const rate=.23+state.sfRate*.15;
-  const x=(now*rate%1)*width;
-  const y=height*.5-sfWaveSample((x/width)*3,state,now)*height*.36;
-  const radius=7*factor;
-  const grad=c.createRadialGradient(x,y,0,x,y,radius*3);
-  grad.addColorStop(0,'rgba(255,255,230,.98)');grad.addColorStop(.23,'rgba(110,250,255,.92)');grad.addColorStop(1,'rgba(130,90,255,0)');
-  c.fillStyle=grad;c.beginPath();c.arc(x,y,radius*3,0,Math.PI*2);c.fill();
-  c.fillStyle='#f5fff9';c.beginPath();c.arc(x,y,Math.max(2,factor*2),0,Math.PI*2);c.fill();
+ // Cross-wires visibly connect individual wavetable frames along the Z axis.
+ c.strokeStyle=cinema?'rgba(89,196,239,.39)':'rgba(70,168,224,.30)';
+ for(let k=0;k<=segments;k+=eco?5:4){c.beginPath();const u=k/segments;
+  for(let d=0;d<depths;d++){const pt=project(u,d);if(d===0)c.moveTo(pt[0],pt[1]);else c.lineTo(pt[0],pt[1]);}c.stroke();}
+ // Draw far to near; color changes cyan to indigo as the wavetable recedes.
+ for(let d=depths-1;d>=0;d--){
+  const back=d/(depths-1);
+  c.beginPath();for(let j=0;j<=segments;j++){const pt=project(j/segments,d);if(j===0)c.moveTo(pt[0],pt[1]);else c.lineTo(pt[0],pt[1]);}
+  const a=(isMain?.68:.53)*(1-back*.57);
+  const r=Math.round(96+85*back),g=Math.round(216-108*back),bl=Math.round(238+9*back);
+  c.strokeStyle=`rgba(${r},${g},${bl},${a.toFixed(3)})`;
+  c.lineWidth=d===0?(eco?2.0:2.4):back>.65?1.0:1.3;
+  if(!eco&&d===0){c.shadowBlur=cinema?12:7;c.shadowColor='rgba(54,219,248,.50)';}
+  c.stroke();c.shadowBlur=0;
  }
- const readout=document.getElementById('sfChamberReadout');if(readout)
- readout.textContent=`${state.sfTable.toUpperCase()} · ${active&&state.sfEnabled?'LIVE SCAN':'TABLE MODEL'} · ${Math.round(state.sfPosition)}% POSITION`;
+ // A living scan light travels ALONG the foreground waveform; there is no
+ // image-based orb and no audio note retriggering.
+ if(isMain&&state.sfEnabled&&active){
+  const u=(time*(.15+state.sfRate*.24))%1,loc=project(u,0);
+  const size=eco?5:cinema?11:8;
+  c.save();
+  c.globalCompositeOperation='screen';
+  for(let j=8;j>=1;j--){const uu=Math.max(0,u-j*.006),pt=project(uu,0);const alpha=.07*(9-j)/8;
+   c.fillStyle=`rgba(66,222,245,${alpha})`;c.beginPath();c.arc(pt[0],pt[1],size*(.35+(9-j)/13),0,Math.PI*2);c.fill();}
+  const halo=c.createRadialGradient(loc[0],loc[1],0,loc[0],loc[1],size*3.2);
+  halo.addColorStop(0,'rgba(255,255,255,1)');halo.addColorStop(.18,'rgba(145,252,255,.96)');halo.addColorStop(.46,'rgba(122,172,255,.51)');halo.addColorStop(1,'rgba(114,76,242,0)');
+  c.fillStyle=halo;c.beginPath();c.arc(loc[0],loc[1],size*3.2,0,Math.PI*2);c.fill();
+  c.fillStyle='#edffff';c.beginPath();c.arc(loc[0],loc[1],Math.max(2.0,size*.40),0,Math.PI*2);c.fill();
+  c.restore();
+ }
 }
+function sfDrawChamber(ms){
+ const state=sfRead(),time=ms*.001,active=sfVoices.size>0;
+ const quality=document.getElementById('dbVisualQuality')?.value||'balanced';
+ sfDrawMesh(document.getElementById('sfCanvas'),state,time,true,quality,active);
+ sfDrawMesh(document.getElementById('sfMiniCanvas'),state,time,false,quality,active);
+ const readout=document.getElementById('sfChamberReadout');if(readout)
+  readout.textContent=`${state.sfTable.toUpperCase()} · ${active&&state.sfEnabled?'LIVE SCAN':'3D TABLE MODEL'} · ${Math.round(state.sfPosition)}% POSITION`;
+}
+
 function sfAnimate(ms){sfRaf=0;
  if(!sfIsInViewport||document.hidden)return;
  const q=document.getElementById('dbVisualQuality')?.value||'balanced',fps=q==='eco'?12:q==='cinematic'?30:20;
