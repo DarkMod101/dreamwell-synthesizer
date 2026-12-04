@@ -1215,7 +1215,7 @@ function updateActiveSynthWaveforms() {
         if (!note.oscillatorA || !note.oscillatorB) return;
 
         // Live Oscillator A Switching
-        applyWaveform(
+        if(!note.agPulseA)applyWaveform(
             note.oscillatorA,
             waveformSelect.value,
             audioContext
@@ -1327,8 +1327,8 @@ function genesisApplyNoteTuning(note,state,spread = note.genesisSpreadCents) {
     const now = audioContext.currentTime;
     note.genesisTuning = {...state};
     note.genesisSpreadCents = spread ?? 0;
-    note.oscillatorA.detune.setTargetAtTime(a+drift,now,.035);
-    note.oscillatorB.detune.setTargetAtTime(b-drift,now,.035);
+    note.oscillatorA.detune.setTargetAtTime(a+drift+(note.agOffsetA||0),now,.035);
+    note.oscillatorB.detune.setTargetAtTime(b-drift+(note.agOffsetB||0),now,.035);
     const targets=[a+drift-note.genesisSpreadCents,a+drift+note.genesisSpreadCents,b-drift-note.genesisSpreadCents,b-drift+note.genesisSpreadCents];
     note.unisonOscillators?.forEach(({osc},i)=>osc.detune.setTargetAtTime(targets[i],now,.035));
 }
@@ -1348,7 +1348,7 @@ function genesisFilterSettings(){return Object.fromEntries(genesisFilterIds.map(
 function genesisFilterDisplay(){for(const id of genesisFilterIds){const el=document.getElementById(id+'Value');if(el)el.textContent=String(Number(document.getElementById(id).value))+(id==='filterKeyTrack'?'%':id==='filterEnvAmount'?' st':id==='filterEnvSustain'?'':' s');}}
 function genesisFilterCreate(ctx,filter,frequency){const s=genesisFilterSettings();filter.detune.value=1200*Math.log2(frequency/261.6255653005986)*s.filterKeyTrack/100;const src=ctx.createConstantSource();src.offset.value=0;src.connect(filter.detune);if(s.filterEnvAmount!==0)dbStartSynthSource(src);const now=ctx.currentTime,peak=s.filterEnvAmount*100;src.offset.setValueAtTime(0,now);src.offset.linearRampToValueAtTime(peak,now+s.filterEnvAttack);src.offset.linearRampToValueAtTime(peak*s.filterEnvSustain,now+s.filterEnvAttack+s.filterEnvDecay);return {src,settings:s};}
 function genesisFilterRelease(note,ctx,ampRelease){const e=note.genesisFilterEnv;if(!e)return;const t=ctx.currentTime,p=e.src.offset;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{const v=p.value;p.cancelScheduledValues(t);p.setValueAtTime(v,t);}p.linearRampToValueAtTime(0,t+Math.min(e.settings.filterEnvRelease,ampRelease));dbStopSynthSource(e.src,t+ampRelease+.05);}
-function genesisFilterLive(note,id,value,ctx){const e=note?.genesisFilterEnv;if(!e)return;e.settings[id]=value;if(id==='filterKeyTrack'){note.filter.detune.setTargetAtTime(1200*Math.log2(note.fmFrequency/261.6255653005986)*value/100,ctx.currentTime,.035);return;}if(id==='filterEnvAmount'||id==='filterEnvSustain'){if(e.settings.filterEnvAmount!==0)dbStartSynthSource(e.src);const p=e.src.offset,t=ctx.currentTime;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else p.cancelScheduledValues(t);p.setTargetAtTime(e.settings.filterEnvAmount*100*e.settings.filterEnvSustain,t,.035);}}
+function genesisFilterLive(note,id,value,ctx){const e=note?.genesisFilterEnv;if(!e)return;e.settings[id]=value;if(id==='filterKeyTrack'){note.filter.detune.setTargetAtTime(1200*Math.log2(note.fmFrequency/261.6255653005986)*value/100,ctx.currentTime,.035);note.agSecond?.detune.setTargetAtTime(1200*Math.log2(note.fmFrequency/261.6255653005986)*value/100,ctx.currentTime,.035);return;}if(id==='filterEnvAmount'||id==='filterEnvSustain'){if(e.settings.filterEnvAmount!==0)dbStartSynthSource(e.src);const p=e.src.offset,t=ctx.currentTime;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else p.cancelScheduledValues(t);p.setTargetAtTime(e.settings.filterEnvAmount*100*e.settings.filterEnvSustain,t,.035);}}
 
 function genesisSetControls(settings = {}) {
  gLfoSet(settings);
@@ -3097,11 +3097,58 @@ function dbTextureLive(){
  for(const note of activeNotes.values())if(note.oscillatorA)dbTextureApplyVoice(note,audioContext,state,amount);
 }
 
+
+// Release 09.0 — Analog Genesis. Entirely optional, native Web Audio graph.
+const agDefaults=Object.freeze({agEnabled:false,agDrift:20,agVariation:25,agPulseWidth:50,agPwmDepth:0,agPwmRate:.32,agFilter:'classic',agSaturation:15});
+const agIds=Object.keys(agDefaults);
+function agState(p={}){
+ const n=(id,lo,hi)=>Number.isFinite(Number(p[id]))?Math.max(lo,Math.min(hi,Number(p[id]))):agDefaults[id];
+ return {agEnabled:p.agEnabled===true,agDrift:n('agDrift',0,100),agVariation:n('agVariation',0,100),agPulseWidth:n('agPulseWidth',15,85),agPwmDepth:n('agPwmDepth',0,100),agPwmRate:n('agPwmRate',.05,5),agFilter:['classic','velvet','ladder'].includes(p.agFilter)?p.agFilter:'classic',agSaturation:n('agSaturation',0,100)};
+}
+function agRead(){return agState(Object.fromEntries(agIds.map(id=>{const e=document.getElementById(id);return [id,e?(e.type==='checkbox'?e.checked:e.value):agDefaults[id]];})));}
+function agDisplay(){const s=agRead();for(const id of ['agDrift','agVariation','agPulseWidth','agPwmDepth','agPwmRate','agSaturation']){const e=document.getElementById(id+'Value');if(e)e.textContent=id==='agPwmRate'?s[id].toFixed(2)+' Hz':Math.round(s[id])+'%';}const e=document.getElementById('agStatus');if(e)e.textContent=s.agEnabled?'CIRCUIT ACTIVE · next note':'DIGITAL BYPASS';}
+function agLoad(p){const s=agState(p);for(const id of agIds){const e=document.getElementById(id);if(e){if(e.type==='checkbox')e.checked=s[id];else e.value=s[id];}}agDisplay();}
+const agBuffers=new WeakMap();
+function agWanderBuffer(ctx){let b=agBuffers.get(ctx);if(b)return b;const duration=16,length=8000*duration;b=ctx.createBuffer(3,length,8000);for(let ch=0;ch<3;ch++){const a=b.getChannelData(ch);for(let i=0;i<length;i++){const t=2*Math.PI*i/length;a[i]=.55*Math.sin(t*(3+ch*2)+ch*.8)+.28*Math.sin(t*(7+ch*2)+ch*1.7)+.12*Math.sin(t*(17+ch*4)+ch*2.1)+.05*Math.sin(t*(37+ch*6)+ch*.9);}}agBuffers.set(ctx,b);return b;}
+const agCurves=new Map();
+function agCurve(amount){const k=Math.round(amount/5)*5;if(!agCurves.has(k)){const d=.7+k*.031;agCurves.set(k,Float32Array.from({length:1025},(_,i)=>Math.tanh(d*(i/512-1))/Math.tanh(d)));}return agCurves.get(k);}
+// A single native saw and its delayed inverted copy form a variable-width pulse.
+// Delay is calibrated to note-on pitch. A highpass removes its duty-dependent DC.
+function agPulse(ctx,osc,destination,pitch,s,nodes,sources){
+ const mix=ctx.createGain(),delay=ctx.createDelay(.12),invert=ctx.createGain(),dc=ctx.createBiquadFilter();
+ const period=1/Math.max(10,pitch),width=s.agPulseWidth/100;
+ const depth=Math.min(width-.08,.92-width)*s.agPwmDepth/100;
+ mix.gain.value=.72;invert.gain.value=-1;delay.delayTime.value=period*width;dc.type='highpass';dc.frequency.value=8;dc.Q.value=.5;
+ osc.connect(mix);osc.connect(delay);delay.connect(invert);invert.connect(mix);mix.connect(dc);dc.connect(destination);
+ nodes.push(mix,delay,invert,dc);
+ if(depth>0){const lfo=ctx.createOscillator(),g=ctx.createGain();lfo.frequency.value=s.agPwmRate;g.gain.value=depth*period;lfo.connect(g);g.connect(delay.delayTime);lfo.start();nodes.push(lfo,g);sources.push(lfo);}
+}
+function agBuild(ctx,s,oscA,oscB,filter,field,env,nodes,sources){
+ let output=filter,second=null,amp=null;
+ // The optional cascade uses a second low-pass pole pair, not a transistor circuit model.
+ if(s.agFilter==='ladder'&&filter.type==='lowpass'){
+  second=ctx.createBiquadFilter();second.type='lowpass';second.Q.value=.55;second.frequency.value=Math.max(20,filter.frequency.value*1.18);second.detune.value=filter.detune.value;env.src.connect(second.detune);output.connect(second);output=second;nodes.push(second);
+ }
+ const color=s.agFilter==='velvet'?Math.max(10,s.agSaturation):s.agSaturation;
+ if(color>0){const sh=ctx.createWaveShaper();sh.curve=agCurve(color);sh.oversample='none';output.connect(sh);output=sh;nodes.push(sh);}
+ if(s.agDrift>0){
+  const src=ctx.createBufferSource(),split=ctx.createChannelSplitter(3),a=ctx.createGain(),b=ctx.createGain(),v=ctx.createGain();amp=ctx.createGain();amp.gain.value=1;
+  src.buffer=agWanderBuffer(ctx);src.loop=true;a.gain.value=s.agDrift*.14;b.gain.value=s.agDrift*.19;v.gain.value=s.agDrift*.00028;
+  src.connect(split);split.connect(a,0);split.connect(b,1);split.connect(v,2);a.connect(oscA.detune);b.connect(oscB.detune);v.connect(amp.gain);output.connect(amp);output=amp;
+  src.start(ctx.currentTime,Math.random()*src.buffer.duration);nodes.push(src,split,a,b,v,amp);sources.push(src);
+ }
+ output.connect(field);return second;
+}
+
 function createNote(frequency, compactBinding=false) {
   const ctx = getAudioContext();
 
-  const attack = getValue(attackSlider, 0.05);
-  const decay = getValue(decaySlider, 0.2);
+  const ag=agRead(),agNodes=[],agSources=[];
+  const variation=ag.agEnabled?ag.agVariation/100:0;
+  const agRandom=()=>variation?(Math.random()*2-1)*variation:0;
+  const agOffsetA=agRandom()*7,agOffsetB=agRandom()*7;
+  const attack = getValue(attackSlider, 0.05)*(1+agRandom()*.15);
+  const decay = getValue(decaySlider, 0.2)*(1+agRandom()*.12);
   const sustain = getValue(sustainSlider, 0.7);
 
   const oscillatorA = ctx.createOscillator();
@@ -3164,7 +3211,8 @@ if (genesisCoreGains) genesisCoreGains.forEach(node => node.gain.value = genesis
 const waveformB =
   waveformBSelect ? waveformBSelect.value : "sawtooth";
 
-applyWaveform(oscillatorA, waveformA, ctx);
+const agPulseA=ag.agEnabled && waveformA==='square';
+applyWaveform(oscillatorA, agPulseA?'sawtooth':waveformA, ctx);
 applyWaveform(oscillatorB, waveformB, ctx);
 
 const glideEnabled =
@@ -3244,8 +3292,8 @@ if (fmAmount > 0) dbStartSynthSource(fmModulator);
     
 const genesisTuning = genesisReadTuning();
 const [genesisAOffset, genesisBOffset] = genesisPitchOffsets(frequency,genesisTuning);
-oscillatorA.detune.value = genesisAOffset + driftCents;
-oscillatorB.detune.value = genesisBOffset - driftCents;
+oscillatorA.detune.value = genesisAOffset + driftCents+agOffsetA;
+oscillatorB.detune.value = genesisBOffset - driftCents+agOffsetB;
 
 oscillatorB.userDriftOffset = driftCents;
     
@@ -3282,6 +3330,7 @@ filter.frequency.value =
   getValue(resonanceSlider, 1) +
   originSettings.resonanceBoost;
 
+  if(variation){filter.frequency.value=Math.max(20,filter.frequency.value*(1+agRandom()*.12));filter.Q.value=Math.max(0,filter.Q.value+agRandom()*.35);}
   const noiseAmount =
     getValue(noiseAmountSlider, 0) +
     presenceAmount * 0.05;
@@ -3341,12 +3390,14 @@ addUnisonOscillator(
   const lfoNodes = createLFO(ctx, oscillatorA, oscillatorB, filter, noteGain,volumeLfo1,volumeLfo2);
 
   if (genesisCoreGains) {
-    oscillatorA.connect(genesisCoreGains[0]);
+    if(agPulseA)agPulse(ctx,oscillatorA,genesisCoreGains[0],frequency*Math.pow(2,(genesisAOffset+driftCents+agOffsetA)/1200),ag,agNodes,agSources);
+    else oscillatorA.connect(genesisCoreGains[0]);
     oscillatorB.connect(genesisCoreGains[1]);
     genesisCoreGains[0].connect(oscAGain);
     genesisCoreGains[1].connect(oscBGain);
   } else {
-    oscillatorA.connect(oscAGain);
+    if(agPulseA)agPulse(ctx,oscillatorA,oscAGain,frequency*Math.pow(2,(genesisAOffset+driftCents+agOffsetA)/1200),ag,agNodes,agSources);
+    else oscillatorA.connect(oscAGain);
     oscillatorB.connect(oscBGain);
   }
   subOscillator.connect(subGain);
@@ -3379,7 +3430,8 @@ const livingTextureNodes = dbTextureInitial.dbTextureMode==='layer'?
 // Synth Resonant Field — Harmonic / Modulation / Spatial Rings
 // ========================================
 
-filter.connect(resonantFieldInput);
+const agSecond=ag.agEnabled?agBuild(ctx,ag,oscillatorA,oscillatorB,filter,resonantFieldInput,genesisFilterEnv,agNodes,agSources):null;
+if(!ag.agEnabled)filter.connect(resonantFieldInput);
 
 // Binding structural edits revoice held keys. The neutral field therefore
 // needs no dormant filter/oscillator graph on mobile Binding voices.
@@ -3427,7 +3479,8 @@ stereoPanner.connect(delayNode);
   const voice = {
   dbTextureLayerGate,dbTextureAmpTarget:dbIndustrialDriveInput,dbTextureLayerTarget:dbGateInput,
   spectralVoice,spectralHeadroomGain,dbAmpEnvelope,volumeLfo1,volumeLfo2,
-  dbInternalNodes:[resonantFieldInput,resonantFieldOutput,dbIndustrialDriveInput,dbGateInput],
+  ag,agPulseA,agSecond,agOffsetA,agOffsetB,agSources,
+  dbInternalNodes:[resonantFieldInput,resonantFieldOutput,dbIndustrialDriveInput,dbGateInput,...agNodes],
   oscillatorA,
   oscillatorB,
   oscAGain,
@@ -3800,7 +3853,7 @@ function dbRetireSynthTail(note,ctx) {
   // this voice after the fade, including its modulation and routing nodes.
   const sources=[note.oscillatorA,note.oscillatorB,note.subOscillator,note.fmModulator,
     note.noiseSource,note.noiseSource?.textureLFO,note.lfoNodes?.lfo,note.lfoNodes?.second,
-    note.genesisFilterEnv?.src,...(note.livingTextureNodes||[]),...(note.unisonOscillators||[]).map(x=>x.osc)];
+    note.genesisFilterEnv?.src,...(note.agSources||[]),...(note.livingTextureNodes||[]),...(note.unisonOscillators||[]).map(x=>x.osc)];
   for(const source of sources)try{source?.stop?.(stop);}catch(_){}
   for(const effect of [note.resonantField,note.dbRing,note.dbSH,note.dbGate])effect?.shorten?.(.06);
   // V5 spectral voice has public parts and a release flag; stop its oscillators
@@ -3832,6 +3885,7 @@ if (note.release) {
 
   dbScheduleSynthRelease(note,ctx.currentTime,Math.max(.001,release));
 
+  for(const src of note.agSources||[])try{src.stop(ctx.currentTime+release+.05);}catch(_){}
   note.oscillatorA.stop(ctx.currentTime + release + 0.05);
   note.oscillatorB.stop(ctx.currentTime + release + 0.05);
 
@@ -4352,6 +4406,7 @@ if (filterTypeSelect) {
             0.05
         );
 
+        if(note.agSecond){note.agSecond.type=filterTypeSelect?.value==='lowpass'?'lowpass':'allpass';note.agSecond.frequency.setTargetAtTime(Math.max(20,cutoff*1.18),ctx.currentTime,.05);}
         note.filter.Q.setTargetAtTime(
             resonance,
             ctx.currentTime,
@@ -15510,7 +15565,7 @@ const dbReleasePatchDefaults = Object.freeze({
  waveform:'sine',waveformB:'sawtooth',origin:'pure',waveFusion:50,waveFusionCurve:'smooth',dreamMorphMotion:false,
  subWaveform:'sine',subLevel:0,oscBLevel:.35,voiceSpread:0,beatTrackingMode:'natural',beatRate:.5,beatTempo:120,beatDivision:1,
  attack:.05,decay:.2,sustain:.7,release:.5,filterType:'lowpass',cutoff:4000,resonance:1,lfoRate:2,lfoAmount:0,lfoDestination:'filter',
- ...dbTextureDefaults,noiseType:'white',noiseAmount:0,drift:0,stereoWidth:0,deepDreamOrbit:false,glideEnabled:false,glideTime:.12,presence:0,
+ ...agDefaults,...dbTextureDefaults,noiseType:'white',noiseAmount:0,drift:0,stereoWidth:0,deepDreamOrbit:false,glideEnabled:false,glideTime:.12,presence:0,
  reverbMix:.25,reverbDecay:3,delayMix:0,delayTime:.55,delayFeedback:.22,masterVolume:.20,
  genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...genesisFilterDefaults,...gLfoDefaults,...dbSpectral.defaults,
  fmAmount:0,fmRatio:3.5,fmAttack:.01,fmDecay:.8,fmSustain:0,fmRelease:.3,coherence:0,decoherence:0,
@@ -15556,6 +15611,21 @@ for (const [bank, entries] of Object.entries(dbDreamImprintVoicings)) {
   patch.description=[patch.description,design.scene].filter(Boolean).join(' · ');
  }
 }
+
+// Analog Genesis showcase — authored lightweight voices, not hardware sample copies.
+const agShowcase=[
+ ['analogMemories','Analog Memories','Atmosphere','Warm nostalgic analog pad',{waveform:'sawtooth',waveformB:'triangle',attack:.10,decay:.8,sustain:.72,release:.48,cutoff:2350,agFilter:'velvet',agDrift:35,agSaturation:20,oscBDetune:9,genesisModFx:{chorus:.18,phaser:0,flanger:0}}],
+ ['tangerineHorizon','Tangerine Horizon','Electronic','Bright moving pulse melody',{waveform:'square',waveformB:'sawtooth',agPulseWidth:40,agPwmDepth:65,agPwmRate:.47,agFilter:'classic',cutoff:3400,attack:.025,decay:.65,sustain:.65,release:.28,filterEnvAmount:8,filterEnvDecay:.45,oscBDetune:7,delayMix:.24,delayTime:.34}],
+ ['velvetStrings','Velvet Strings','Cinematic Soundtrack','Vintage ensemble strings',{waveform:'square',waveformB:'sawtooth',agPulseWidth:45,agPwmDepth:78,agPwmRate:.28,agDrift:45,agFilter:'ladder',agSaturation:18,cutoff:3150,attack:.46,decay:.65,sustain:.84,release:.65,oscBDetune:13,genesisModFx:{chorus:.27,phaser:0,flanger:0}}],
+ ['midnightCircuit','Midnight Circuit','Industrial','Dark saturated mono-style bass',{waveform:'sawtooth',waveformB:'square',oscBOctave:-1,subLevel:20,oscBDetune:3,agDrift:12,agFilter:'ladder',agSaturation:44,cutoff:1150,resonance:2.4,filterEnvAmount:22,filterEnvDecay:.18,filterEnvSustain:.12,attack:.012,decay:.27,sustain:.7,release:.12,reverbMix:.06,delayMix:0}],
+ ['filmReelKeys','Film Reel Keys','Hip Hop','Softly aging electric synth keys',{waveform:'triangle',waveformB:'sawtooth',oscBDetune:-7,agDrift:50,agVariation:45,agFilter:'velvet',agSaturation:22,cutoff:2800,attack:.014,decay:.95,sustain:.28,release:.28,filterEnvAmount:7,filterEnvDecay:.42,genesisModFx:{chorus:.13,phaser:0,flanger:0}}],
+ ['amberTransmission','Amber Transmission','Trance','Articulated analog lead',{waveform:'square',waveformB:'triangle',agPulseWidth:32,agPwmDepth:48,agPwmRate:.85,agDrift:25,agFilter:'classic',agSaturation:25,oscBDetune:6,cutoff:3900,resonance:1.7,attack:.025,decay:.4,sustain:.7,release:.24,delayMix:.22,delayTime:.29}],
+ ['clockworkSun','Clockwork Sun','Techno','Fast glowing analog sequence',{waveform:'square',waveformB:'sawtooth',agPulseWidth:42,agPwmDepth:35,agPwmRate:.57,agDrift:12,agFilter:'ladder',agSaturation:18,cutoff:1850,resonance:2.2,filterEnvAmount:16,filterEnvDecay:.12,filterEnvSustain:.08,attack:.008,decay:.10,sustain:.26,release:.045,arpEnabled:true,arpRate:3,arpTempo:116,arpGate:.64,arpMode:'updown',reverbMix:.12,delayMix:.20,delayTime:.26}],
+ ['dreamsOnTape','Dreams on Tape','Witch House','Slow unstable analog haze',{waveform:'sawtooth',waveformB:'triangle',agDrift:72,agVariation:62,agFilter:'velvet',agSaturation:32,oscBDetune:-12,cutoff:1750,attack:.25,decay:1.1,sustain:.74,release:.6,genesisModFx:{chorus:.20,phaser:0,flanger:0},reverbMix:.32,reverbDecay:4.2,delayMix:.17}]
+];
+presetBanks.analog={};
+for(const [id,name,genre,role,settings] of agShowcase){presetBanks.analog[id]={key:id,name,engine:'synth',category:'analog',collection:'Analog Genesis · Organic Circuit Character',genre,designRole:role,description:role,dbFactoryBank:'analog',dbFactoryId:'analog:'+id,recommendedOctave:0,settings:dbReleaseCompletePatch({agEnabled:true,agDrift:25,agVariation:30,agSaturation:18,origin:'pure',waveFusion:45,oscBLevel:.55,oscBDetune:6,voiceSpread:0,presence:0,genesisMode:'legacy',stereoWidth:35,subLevel:8,masterVolume:.17,cutoff:2500,resonance:.85,attack:.05,decay:.5,sustain:.7,release:.35,reverbMix:.17,reverbDecay:2.8,delayMix:.13,delayTime:.38,delayFeedback:.21,filterKeyTrack:28,...settings},'synth')};}
+
 function dbGenrePresets(genre) {
   return Object.entries(presetBanks).flatMap(([bank,items])=>Object.entries(items)
     .filter(([,p])=>genre==='all'||p.genre===genre)
@@ -17776,6 +17846,7 @@ function applyPresetSettings(preset) {
     dbSHApplyPreset(preset);
     dbGateApplyPreset(preset);
     if (!preset) return;
+    agLoad(preset);
     dbTextureLoad(preset);
     dbSpectral.load(preset);
     genesisSetControls(preset);
@@ -18303,6 +18374,7 @@ function getCurrentPresetSettings() {
   const get = (element, fallback = 0) => element ? Number(element.value) : fallback;
   return {
     ...dbSpectral.read(),
+    ...agRead(),
     ...dbTextureRead(),
     genesisModFx: g7Read(),
     genesisFx: {...g8State},
@@ -18908,7 +18980,7 @@ const dbBindingEditorIds = new Set([
  'subWaveform','subLevel','oscBLevel',...genesisTuningIds,'voiceSpread','genesisMode','genesisWidth','beatTrackingMode',
  'beatRate','beatTempo','beatDivision','attack','decay','sustain','release',
  ...gLfoIds,...genesisFilterIds,'filterType','cutoff','resonance','lfoRate','lfoAmount','lfoDestination',
- ...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
+ ...agIds,...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
  'glideTime','presence','fmAmount','fmRatio','fmAttack','fmDecay','fmSustain','fmRelease',
  'coherence','decoherence','polynomialRingEnabled','polynomialRingAmount',
  'polynomialRingDegree','polynomialRingCharacter','krullDimension',
@@ -18929,7 +19001,8 @@ function dbBindingEditorLoad() {
  if (!patch || patch.engine==='evolution') {
    const leaf=patch?.evolution?.leaves?.find(x=>x.patch?.engine==='synth');
    if(leaf) {
-       const settings={...dbTextureDefaults,...genesisTuningDefaults,...dbSpectral.defaults,...leaf.patch.settings,...dbBindingEdits[side]};
+       const settings={...agDefaults,...dbTextureDefaults,...genesisTuningDefaults,...dbSpectral.defaults,...leaf.patch.settings,...dbBindingEdits[side]};
+       agLoad(settings);
        dbTextureLoad(settings);
        dbSpectral.load(settings);
        for(const id of genesisTuningIds) document.getElementById(id).value=settings[id];
@@ -18938,7 +19011,7 @@ function dbBindingEditorLoad() {
    } else dbSetStatus('No Synth leaf available for oscillator tuning in this source.');
    return;
  }
- const settings={...dbTextureDefaults,genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...dbSpectral.defaults,...patch.settings,...dbBindingEdits[side]};
+ const settings={...agDefaults,...dbTextureDefaults,genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...dbSpectral.defaults,...patch.settings,...dbBindingEdits[side]};
  dbSpectral.load(settings);
  // Display source parameters without mutating audio engine state or active voices.
  for(const id of dbBindingEditorIds) {
@@ -18947,7 +19020,7 @@ function dbBindingEditorLoad() {
    if(el.type==='checkbox') el.checked=Boolean(settings[id]);
    else el.value=settings[id];
  }
- genesisRefreshDisplay();dbTextureDisplay();
+ genesisRefreshDisplay();dbTextureDisplay();agDisplay();
 }
 function dbBindingRefreshHeld() {
  if(dbGetMode()==='off') return;
@@ -19031,6 +19104,7 @@ function dbBindingHandleEdit(event) {
    }
    return;
  }
+ if(agIds.includes(id)){agDisplay();return;} // Analog structure changes apply to the next note.
  if(event.dbDreamMatrix) return; // Never retrigger held Binding voices for Matrix automation.
  dbBindingScheduleRefresh();
 }
@@ -19219,7 +19293,7 @@ function dbFillLayerSelectors() {
     const groups = [
       ['Signature', 'signature'],['Keys / Piano', 'keys'],['Pads', 'pads'],
       ['Leads', 'leads'],['Bass', 'bass'],['Choir', 'choir'],
-      ['Textures','textures'],['Industrial Electronic','industrial'],['Arpeggiator','arpeggiator']
+      ['Textures','textures'],['Industrial Electronic','industrial'],['Arpeggiator','arpeggiator'],['Analog Genesis','analog']
     ];
     const applyOptions = select => {
         if (!select) return;
@@ -19285,7 +19359,7 @@ function dbStoreBinding() {
 // Audio parameters sampled at voice creation remain independent for the note.
 function dbApplySilently(settings, engine) {
     settings=dbReleaseCompletePatch(settings,engine);
-    Object.assign(settings,dbTextureState(settings));
+    Object.assign(settings,dbTextureState(settings),agState(settings));
     dbSpectral.load(settings);
     // Explicit defaults prevent Genesis settings leaking into Legacy Binding leaves.
     genesisSetControls(settings);
@@ -19298,7 +19372,7 @@ function dbApplySilently(settings, engine) {
       'subWaveform','subLevel','oscBLevel','oscBDetune','voiceSpread','beatTrackingMode',
       'beatRate','beatTempo','beatDivision','attack','decay','sustain','release',
       'filterType','cutoff','resonance','lfoRate','lfoAmount','lfoDestination',
-      ...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
+      ...agIds,...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
       'glideTime','presence','reverbMix','reverbDecay','delayMix','delayTime','delayFeedback'
     ];
     for (const id of ids) {
@@ -20055,6 +20129,8 @@ for(const id of dbSpectral.ids){
 for(const id of dbTextureIds){const e=document.getElementById(id);e?.addEventListener(e.type==='range'?'input':'change',dbTextureLive);}
 dbTextureDisplay();
 // Release 06: explicit startup snapshot and lightweight loaded-preset readout.
+for(const id of agIds){const e=document.getElementById(id);e?.addEventListener(e.type==='range'?'input':'change',agDisplay);}
+agDisplay();
 const dbInitialPatch=structuredClone(getCurrentPresetSettings());
 const dbInitialGainMode=document.getElementById('g9GainMode')?.value||'legacy';
 function dbInitializeSound(){
