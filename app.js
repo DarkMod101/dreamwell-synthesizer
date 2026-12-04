@@ -3226,7 +3226,7 @@ function sfDrawMesh(canvas,state,time,isMain,quality,active){
   return [x,yBase-f*amp];
  };
  // Perspective-floor guides are subtle and do not require a full 3D engine.
- c.lineWidth=.8;c.strokeStyle=isMain?'rgba(145,48,55,.16)':'rgba(64,116,145,.13)';
+ c.lineWidth=.8;c.strokeStyle=isMain?'rgba(113,58,180,.16)':'rgba(64,116,145,.13)';
  for(let d=0;d<depths;d+=3){const p=project(0,d),q=project(1,d);c.beginPath();c.moveTo(p[0],p[1]+h*.085);c.lineTo(q[0],q[1]+h*.085);c.stroke();}
  for(let k=0;k<9;k++){const u=k/8,a=project(u,0),b=project(u,depths-1);c.beginPath();c.moveTo(a[0],h*.91);c.lineTo(b[0],h*.12);c.stroke();}
  // Translucent quad ribbons give the evolving lines actual surface depth.
@@ -3234,23 +3234,45 @@ function sfDrawMesh(canvas,state,time,isMain,quality,active){
  for(let d=depths-2;d>=0;d--){
   c.beginPath();for(let j=0;j<=segments;j+=2){let pt=project(j/segments,d);j===0?c.moveTo(...pt):c.lineTo(...pt);}
   for(let j=segments;j>=0;j-=2){let pt=project(j/segments,d+1);c.lineTo(...pt);}
-  c.closePath();c.fillStyle=isMain?`rgba(${165+d*2},${27+d},${36+d},${(cinema?.066:.048).toFixed(3)})`:`rgba(${40+d*2},${88+d*3},${166+d*2},${(cinema?.066:.048).toFixed(3)})`;c.fill();
+  c.closePath();c.fillStyle=isMain?`rgba(${102+d*2},${35+d},${208+d*2},${(cinema?.066:.048).toFixed(3)})`:`rgba(${40+d*2},${88+d*3},${166+d*2},${(cinema?.066:.048).toFixed(3)})`;c.fill();
  }
  // Cross-wires visibly connect individual wavetable frames along the Z axis.
- c.strokeStyle=isMain?(cinema?'rgba(255,87,92,.39)':'rgba(225,54,62,.30)'):(cinema?'rgba(89,196,239,.39)':'rgba(70,168,224,.30)');
+ c.strokeStyle=isMain?(cinema?'rgba(194,118,255,.39)':'rgba(155,76,244,.30)'):(cinema?'rgba(89,196,239,.39)':'rgba(70,168,224,.30)');
  for(let k=0;k<=segments;k+=eco?5:4){c.beginPath();const u=k/segments;
   for(let d=0;d<depths;d++){const pt=project(u,d);if(d===0)c.moveTo(pt[0],pt[1]);else c.lineTo(pt[0],pt[1]);}c.stroke();}
- // Draw far to near; main field fades from luminous red to deep crimson.
+ // Draw far to near; main field fades from luminous violet to deep purple.
  // Upper topology retains the original cyan/indigo palette.
  for(let d=depths-1;d>=0;d--){
   const back=d/(depths-1);
   c.beginPath();for(let j=0;j<=segments;j++){const pt=project(j/segments,d);if(j===0)c.moveTo(pt[0],pt[1]);else c.lineTo(pt[0],pt[1]);}
   const a=(isMain?.68:.53)*(1-back*.57);
-  const r=Math.round(isMain?255-91*back:96+85*back),g=Math.round(isMain?91-60*back:216-108*back),bl=Math.round(isMain?99-53*back:238+9*back);
+  const r=Math.round(isMain?213-101*back:96+85*back),g=Math.round(isMain?133-89*back:216-108*back),bl=Math.round(isMain?255-55*back:238+9*back);
   c.strokeStyle=`rgba(${r},${g},${bl},${a.toFixed(3)})`;
   c.lineWidth=d===0?(eco?2.0:2.4):back>.65?1.0:1.3;
-  if(!eco&&d===0){c.shadowBlur=cinema?12:7;c.shadowColor=isMain?'rgba(255,37,49,.65)':'rgba(54,219,248,.50)';}
+  if(!eco&&d===0){c.shadowBlur=cinema?12:7;c.shadowColor=isMain?'rgba(173,74,255,.70)':'rgba(54,219,248,.50)';}
   c.stroke();c.shadowBlur=0;
+ }
+ // Release 10.0.9: tiny violet sparks drift across the main mesh only.
+ // Deterministic phase, bounded count, two small circles per spark. No extra RAF,
+ // timers, particle objects, per-particle gradients, or audio processing.
+ if(isMain){
+  const count=eco?8:cinema?24:16;
+  c.save();c.globalCompositeOperation='screen';
+  for(let i=0;i<count;i++){
+   const seed=(i*.61803398875)%1;
+   const u=(seed+time*(.028+(i%5)*.006))%1;
+   const d=(.08+((i*.38196601125)%1)*.86)*(depths-1);
+   const p=project(u,d),back=d/(depths-1);
+   const lift=h*(.009+.013*(.5+.5*Math.sin(time*.9+i*2.4)));
+   const twinkle=.48+.52*(.5+.5*Math.sin(time*(1.1+(i%4)*.23)+i*2.1));
+   const fade=Math.min(1,u*14,(1-u)*14);
+   const alpha=fade*twinkle*(1-back*.40),r=(.85+(i%3)*.33)*(1-back*.24);
+   c.globalAlpha=alpha*.30;c.fillStyle='#9d4dff';
+   c.beginPath();c.arc(p[0],p[1]-lift,r*2.6,0,Math.PI*2);c.fill();
+   c.globalAlpha=alpha*.95;c.fillStyle='#eed8ff';
+   c.beginPath();c.arc(p[0],p[1]-lift,r,0,Math.PI*2);c.fill();
+  }
+  c.restore();
  }
  // A living scan light travels ALONG the foreground waveform; there is no
  // image-based orb and no audio note retriggering.
@@ -3260,11 +3282,11 @@ function sfDrawMesh(canvas,state,time,isMain,quality,active){
   c.save();
   c.globalCompositeOperation='screen';
   for(let j=8;j>=1;j--){const uu=Math.max(0,u-j*.006),pt=project(uu,0);const alpha=.07*(9-j)/8;
-   c.fillStyle=`rgba(255,58,66,${alpha})`;c.beginPath();c.arc(pt[0],pt[1],size*(.35+(9-j)/13),0,Math.PI*2);c.fill();}
+   c.fillStyle=`rgba(190,95,255,${alpha})`;c.beginPath();c.arc(pt[0],pt[1],size*(.35+(9-j)/13),0,Math.PI*2);c.fill();}
   const halo=c.createRadialGradient(loc[0],loc[1],0,loc[0],loc[1],size*3.2);
-  halo.addColorStop(0,'rgba(255,255,255,1)');halo.addColorStop(.18,'rgba(255,137,142,.96)');halo.addColorStop(.46,'rgba(255,37,48,.51)');halo.addColorStop(1,'rgba(175,0,25,0)');
+  halo.addColorStop(0,'rgba(255,255,255,1)');halo.addColorStop(.18,'rgba(224,174,255,.96)');halo.addColorStop(.46,'rgba(163,63,255,.51)');halo.addColorStop(1,'rgba(95,0,190,0)');
   c.fillStyle=halo;c.beginPath();c.arc(loc[0],loc[1],size*3.2,0,Math.PI*2);c.fill();
-  c.fillStyle='#fff0f0';c.beginPath();c.arc(loc[0],loc[1],Math.max(2.0,size*.40),0,Math.PI*2);c.fill();
+  c.fillStyle='#f9efff';c.beginPath();c.arc(loc[0],loc[1],Math.max(2.0,size*.40),0,Math.PI*2);c.fill();
   c.restore();
  }
 }
