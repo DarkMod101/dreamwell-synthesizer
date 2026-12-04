@@ -949,7 +949,7 @@ function renderPresetBrowser(bankName) {
   const theme = document.getElementById("dreamAtlasRealmTheme");
   if (theme && bankName === "atlas") {
     theme.textContent = dreamAtlasRealms.find(r => r.id === atlasRealm)?.theme ||
-      "Choose a dream environment or explore all thirteen realms.";
+      "Choose a dream environment or explore all fourteen realms.";
   }
 
   if (!presets.length) {
@@ -8700,7 +8700,7 @@ textures: {
 
 
 // ========================================
-// DREAM BINDER — DREAM ATLAS · 13 realms · 104 hand-voiced Synth patches.
+// DREAM BINDER — DREAM ATLAS · 14 realms · 116 sound entries (including one shared Analog Genesis patch).
 // Additive factory bank registration only. Existing sounds remain byte-identical.
 // All 104 settings are complete; loading one cannot inherit preceding controls.
 // ========================================
@@ -8769,7 +8769,8 @@ const dreamAtlasRealms = [
     "id": "sensualExperience",
     "title": "Sensual Experience",
     "theme": "Intimate warmth, closeness, tenderness and embodied dream sensation."
-  }
+  },
+  {"id":"forgottenRooms","title":"Forgotten Rooms","theme":"Every doorway leads somewhere. None lead home."}
 ];
 const dreamAtlasPatches = [
   {
@@ -15626,6 +15627,30 @@ const agShowcase=[
 presetBanks.analog={};
 for(const [id,name,genre,role,settings] of agShowcase){presetBanks.analog[id]={key:id,name,engine:'synth',category:'analog',collection:'Analog Genesis · Organic Circuit Character',genre,designRole:role,description:role,dbFactoryBank:'analog',dbFactoryId:'analog:'+id,recommendedOctave:0,settings:dbReleaseCompletePatch({agEnabled:true,agDrift:25,agVariation:30,agSaturation:18,origin:'pure',waveFusion:45,oscBLevel:.55,oscBDetune:6,voiceSpread:0,presence:0,genesisMode:'legacy',stereoWidth:35,subLevel:8,masterVolume:.17,cutoff:2500,resonance:.85,attack:.05,decay:.5,sustain:.7,release:.35,reverbMix:.17,reverbDecay:2.8,delayMix:.13,delayTime:.38,delayFeedback:.21,filterKeyTrack:28,...settings},'synth')};}
 
+// Release 09.2 — Forgotten Rooms. New factory patches, no DSP changes.
+// Use the same factory identity and settings for Dreams on Tape in both views.
+const dbForgottenRooms = [
+ ['doorBehindMe','The Door Behind Me','keys','Witch House','A warped electric key sounds familiar until its echo returns a little wrong.','0 / +1',{agEnabled:true,agDrift:52,agVariation:38,agFilter:'velvet',agSaturation:21,waveform:'sine',waveformB:'triangle',oscBLevel:.42,waveFusion:26,oscBOctave:1,oscBDetune:-9,cutoff:2100,resonance:.9,attack:.012,decay:.55,sustain:.15,release:.38,fmAmount:16,fmRatio:2.01,fmDecay:.22,fmRelease:.13,lfoRate:3.7,lfoAmount:2,lfoDestination:'pitch',noiseType:'dust',noiseAmount:18,dbTextureMode:'layer',dbTextureDepth:55,genesisModFx:{chorus:.16,phaser:0,flanger:0},reverbMix:.22,reverbDecay:2.7,delayMix:.32,delayTime:.48,delayFeedback:.37,masterVolume:.22}],
+ ['corridorsWithoutEnd','Corridors Without End','pads','Atmosphere','A wide repeating hallway unfolds in slow waves, each reflection farther away.','-1 / 0',{waveform:'triangle',waveformB:'sawtooth',waveFusion:36,oscBLevel:.48,oscBSemitone:7,oscBDetune:9,attack:1.1,decay:1.6,sustain:.8,release:1.35,cutoff:1650,resonance:1.2,filterEnvAmount:7,filterEnvAttack:1.5,filterEnvDecay:2.1,filterEnvSustain:.45,filterEnvRelease:1.2,deepDreamOrbit:true,stereoWidth:75,lfoRate:.19,lfoAmount:250,lfoDestination:'filter',noiseType:'air',noiseAmount:25,dbTextureMode:'filter',dbTextureDepth:63,dbTextureSmooth:84,reverbMix:.48,reverbDecay:6.8,delayMix:.32,delayTime:.81,delayFeedback:.53,masterVolume:.14}],
+ ['fluorescentHum','Fluorescent Hum','textures','Industrial','Electrical ballast buzz, intermittent flicker and an oppressive narrow room.','-2 / -1',{waveform:'square',waveformB:'sine',waveFusion:12,oscBLevel:.24,oscAOctave:-1,oscBOctave:-1,subLevel:10,filterType:'bandpass',cutoff:460,resonance:3.8,attack:.08,decay:.3,sustain:.88,release:.25,dbRingEnabled:true,dbRingFrequency:60,dbRingMode:'fixed',dbRingDepth:45,noiseType:'machine',noiseAmount:60,dbTextureMode:'harmonic',dbTextureDepth:88,dbTextureSmooth:24,gLfo2Wave:'triangle',gLfo2Rate:6.1,gLfo2Amount:550,gLfo2Dest:'volume',stereoWidth:4,reverbMix:.10,reverbDecay:.8,delayMix:0,masterVolume:.23}],
+ ['someoneWasHere','Someone Was Here','textures','Cinematic Soundtrack','An inharmonic distant shimmer hangs in the air like an absent presence.','0 / +1',{waveform:'sine',waveformB:'sine',waveFusion:20,oscBLevel:.12,oscBDetune:3,attack:.65,decay:1.2,sustain:.48,release:.8,filterType:'highpass',cutoff:240,resonance:.6,spectralEnabled:true,spectralQuality:'eco',spectralLevel:54,spectralMorph:78,spectralDensity:52,spectralTilt:-12,spectralStretch:64,spectralBlur:35,spectralShift:17,spectralDispersion:38,spectralMotion:52,spectralChaos:25,spectralFocus:67,spectralStereo:82,stereoWidth:42,reverbMix:.50,reverbDecay:7.2,delayMix:.16,delayTime:.71,delayFeedback:.32,masterVolume:.13}],
+ ['roomsWithinRooms','Rooms Within Rooms','arpeggiator','Electronic','A precise pulse pattern repeats like opening identical doors, with receding reflections.','0 / +1',{agEnabled:true,agDrift:14,agVariation:18,agFilter:'classic',agSaturation:14,agPulseWidth:27,agPwmDepth:24,agPwmRate:.33,waveform:'square',waveformB:'triangle',waveFusion:18,oscBLevel:.23,oscBOctave:1,cutoff:1300,resonance:2.1,filterEnvAmount:20,filterEnvAttack:.01,filterEnvDecay:.09,filterEnvSustain:0,filterEnvRelease:.06,attack:.01,decay:.10,sustain:.23,release:.055,arpEnabled:true,arpRate:3,arpTempo:102,arpGate:.56,arpMode:'updown',delayMix:.33,delayTime:.441,delayFeedback:.49,reverbMix:.18,reverbDecay:2.2,masterVolume:.22}],
+ ['ceilingDescends','The Ceiling Descends','bass','Industrial','A compressed low growl closes in as a downward filter envelope constricts the room.','-1 / 0',{waveform:'sawtooth',waveformB:'square',waveFusion:23,oscBLevel:.36,oscAOctave:-1,oscBOctave:-1,subLevel:27,cutoff:450,resonance:3.2,filterEnvAmount:25,filterEnvAttack:.03,filterEnvDecay:1.2,filterEnvSustain:0,filterEnvRelease:.22,attack:.025,decay:.6,sustain:.77,release:.23,dbDriveEnabled:true,dbDriveAmount:44,dbDriveMix:39,dbDriveTone:1600,dbDriveCharacter:'soft',noiseType:'dark',noiseAmount:34,dbTextureMode:'fusion',dbTextureDepth:52,dbTextureSmooth:66,stereoWidth:0,reverbMix:.04,reverbDecay:.65,delayMix:0,masterVolume:.16}],
+ ['submergedHallways','Submerged Hallways','keys','Cinematic Soundtrack','Blue water-like bell tones ripple into a vast tiled chamber.','0 / +1',{waveform:'sine',waveformB:'triangle',oscBLevel:.22,waveFusion:18,oscBOctave:1,oscBDetune:7,attack:.025,decay:1.1,sustain:.18,release:.65,cutoff:2900,resonance:.8,fmAmount:29,fmRatio:2.76,fmAttack:.02,fmDecay:.64,fmSustain:.05,fmRelease:.24,lfoRate:.48,lfoAmount:2,lfoDestination:'pitch',stereoWidth:62,genesisModFx:{chorus:.18,phaser:0,flanger:0},reverbMix:.52,reverbDecay:6.1,delayMix:.24,delayTime:.64,delayFeedback:.39,masterVolume:.20}],
+ ['anEchoOfHome','An Echo of Home','keys','Hip Hop','A tender plucked analog tone, briefly comforting, with a worn and distant reply.','0 / +1',{agEnabled:true,agDrift:27,agVariation:28,agFilter:'velvet',agSaturation:12,agPulseWidth:41,agPwmDepth:0,waveform:'square',waveformB:'sine',waveFusion:20,oscBLevel:.42,oscBDetune:-4,cutoff:1150,resonance:.9,filterEnvAmount:17,filterEnvAttack:.005,filterEnvDecay:.18,filterEnvSustain:0,filterEnvRelease:.15,attack:.01,decay:.32,sustain:.06,release:.25,noiseType:'dust',noiseAmount:12,dbTextureMode:'layer',dbTextureDepth:60,reverbMix:.24,reverbDecay:3.4,delayMix:.28,delayTime:.57,delayFeedback:.29,masterVolume:.23}],
+ ['impossibleStairwell','Impossible Stairwell','arpeggiator','Techno','A jagged ascending and descending pattern with displaced octave reflections. Not a literal Shepard tone.','-1 / 0',{waveform:'sawtooth',waveformB:'triangle',waveFusion:45,oscBLevel:.34,oscBOctave:1,oscBSemitone:7,cutoff:1100,resonance:3.9,filterEnvAmount:30,filterEnvAttack:.005,filterEnvDecay:.08,filterEnvSustain:0,filterEnvRelease:.045,attack:.01,decay:.08,sustain:.13,release:.045,dbSHEnabled:true,dbSHRate:5,dbSHDepth:70,dbSHDestination:'filter',arpEnabled:true,arpRate:3,arpTempo:124,arpGate:.6,arpMode:'updown',delayMix:.27,delayTime:.363,delayFeedback:.35,reverbMix:.20,reverbDecay:3,masterVolume:.28}],
+ ['lastExit','The Last Exit','leads','Cinematic Soundtrack','A fragile high lead calls across the maze, rising into bright crystalline overtones before fading.','0 / +1',{waveform:'triangle',waveformB:'sine',waveFusion:20,oscBLevel:.28,oscBOctave:1,oscBDetune:4,attack:.16,decay:.65,sustain:.62,release:.52,cutoff:3000,resonance:1.6,filterEnvAmount:-12,filterEnvAttack:.45,filterEnvDecay:.8,filterEnvSustain:.6,filterEnvRelease:.35,polynomialRingEnabled:true,polynomialRingAmount:22,polynomialRingDegree:3,polynomialRingCharacter:'odd',krullDimension:1,lfoRate:4.6,lfoAmount:2,lfoDestination:'pitch',stereoWidth:36,reverbMix:.38,reverbDecay:4.2,delayMix:.23,delayTime:.44,delayFeedback:.33,masterVolume:.17}],
+ ['noWayBack','No Way Back','pads','Witch House','Low analog minor-second tension slowly destabilizes, with echoes receding into darkness.','-1 / 0',{agEnabled:true,agDrift:72,agVariation:48,agFilter:'ladder',agSaturation:31,waveform:'triangle',waveformB:'sawtooth',waveFusion:48,oscBLevel:.44,oscAOctave:-1,oscBOctave:-1,oscBSemitone:1,oscBDetune:-6,subLevel:8,cutoff:860,resonance:1.5,attack:.95,decay:1.4,sustain:.75,release:1.1,filterEnvAmount:-8,filterEnvAttack:1.2,filterEnvDecay:2.2,filterEnvSustain:.6,filterEnvRelease:.9,noiseType:'dark',noiseAmount:31,dbTextureMode:'pitch',dbTextureDepth:55,dbTextureSmooth:88,stereoWidth:50,reverbMix:.42,reverbDecay:5.9,delayMix:.20,delayTime:.72,delayFeedback:.38,masterVolume:.17}]
+];
+const dbTapeReference = presetBanks.analog.dreamsOnTape;
+dreamAtlasPatches.push({...dbTapeReference,atlasRealm:'forgottenRooms',collection:'Forgotten Rooms',category:'textures',description:'A deteriorating memory of the world you left behind. · '+dbTapeReference.description});
+for(const [id,name,category,genre,description,recommendedOctave,settings] of dbForgottenRooms){
+ const key='atlas_forgottenRooms_'+id;
+ if(Object.hasOwn(presetBanks[category],key))throw Error('Forgotten Rooms collision: '+key);
+ const patch={key,name,category,genre,description,designRole:description,recommendedOctave,engine:'synth',atlasRealm:'forgottenRooms',collection:'Forgotten Rooms',dbFactoryBank:category,dbFactoryId:category+':'+key,settings:dbReleaseCompletePatch({origin:'pure',presence:0,voiceSpread:0,genesisMode:'legacy',...settings},'synth')};
+ presetBanks[category][key]=patch;dreamAtlasPatches.push(patch);
+}
+
 function dbGenrePresets(genre) {
   return Object.entries(presetBanks).flatMap(([bank,items])=>Object.entries(items)
     .filter(([,p])=>genre==='all'||p.genre===genre)
@@ -19312,7 +19337,7 @@ function dbFillLayerSelectors() {
             for (const [id,patch] of Object.entries(bank)) group.append(new Option(patch.name, `${key}:${id}`));
             select.add(group);
         }
-        const atlas = document.createElement('optgroup'); atlas.label = 'Dream Atlas · 104 Sounds';
+        const atlas = document.createElement('optgroup'); atlas.label = 'Dream Atlas · '+dreamAtlasPatches.length+' Sounds';
         for (const patch of dreamAtlasPatches) atlas.append(new Option(`${patch.collection} · ${patch.name}`, `atlas:${patch.key}`));
         select.add(atlas);
         const factoryGroup=document.createElement('optgroup');factoryGroup.label='∞ Factory Evolution Showcase';
@@ -19748,7 +19773,8 @@ const dbRealmArt = {
   "infiniteCarRide": "infinite-car-ride.webp",
   "dreamDistortions": "dream-distortions.webp",
   "theVoid": "the-void.webp",
-  "sensualExperience": "sensual-experience.webp"
+  "sensualExperience": "sensual-experience.webp",
+  "forgottenRooms": "forgotten-rooms.webp"
 };
 function dbRenderGallery() {
   const target=document.getElementById('dbRealmGallery');
