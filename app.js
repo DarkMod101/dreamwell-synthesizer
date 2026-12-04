@@ -3097,7 +3097,7 @@ function dbTextureLive(){
  for(const note of activeNotes.values())if(note.oscillatorA)dbTextureApplyVoice(note,audioContext,state,amount);
 }
 
-function createNote(frequency) {
+function createNote(frequency, compactBinding=false) {
   const ctx = getAudioContext();
 
   const attack = getValue(attackSlider, 0.05);
@@ -3381,7 +3381,11 @@ const livingTextureNodes = dbTextureInitial.dbTextureMode==='layer'?
 
 filter.connect(resonantFieldInput);
 
-const resonantField = createSynthResonantField(
+// Binding structural edits revoice held keys. The neutral field therefore
+// needs no dormant filter/oscillator graph on mobile Binding voices.
+const neutralBindingField=compactBinding && currentCoherence===0 && currentDecoherence===0;
+if(neutralBindingField)resonantFieldInput.connect(resonantFieldOutput);
+const resonantField = neutralBindingField ? null : createSynthResonantField(
     ctx, frequency, resonantFieldInput, resonantFieldOutput,
     stereoPanner, filter
 );
@@ -19049,6 +19053,14 @@ function dbFactorySource(selection){
   if(!patch)throw Error(`Factory source ${selection} is missing.`);
   return {name:patch.name,engine:patch.engine||patch.settings?.engine||'synth',settings:{...patch.settings}};
 }
+// Release 08.4: mobile showcase voicings, never change the 242 standalone patches.
+const dbMobileEvolutionProfiles={
+  celestialMachinery:{'Dream Pad':{presence:0,voiceSpread:0,release:1.0,gLfo2Amount:0},'Cooling Reactor':{release:.85,gLfo2Amount:0}},
+  echoesEternity:{'Dream Choir':{release:1.15},'Dead Channel':{dbTextureMode:'filter'},'Astral Keys':{presence:0,voiceSpread:0,release:.85}},
+  fracturedChildhood:{'Iron Pulse':{dbTextureMode:'harmonic'},'Music Box Toy Piano':{presence:0,voiceSpread:0,release:.65}},
+  ghostMachine:{'Dream Pad':{presence:0,voiceSpread:0,release:.85,gLfo2Amount:0},'Cooling Reactor':{release:.7,gLfo2Amount:0},'Static Corridor':{release:.55,dbTextureMode:'filter'}},
+  cityNeverWas:{'Empty Boulevard':{presence:0,voiceSpread:0,release:.85,gLfo2Amount:0},'Black Circuit':{dbTextureMode:'harmonic'},'Night Caller':{presence:0,voiceSpread:0,release:.65}}
+};
 const dbFactoryEvolutionCache=new Map();
 function dbFactoryEvolution(id){
   if(dbFactoryEvolutionCache.has(id))return dbFactoryEvolutionCache.get(id);
@@ -19062,6 +19074,8 @@ function dbFactoryEvolution(id){
   }else{
     leaves=recipe.sources.map((source,i)=>({patch:structuredClone(dbFactorySource(source)),weight:recipe.weights[i]}));
   }
+  const profile=/Android/i.test(navigator.userAgent)?dbMobileEvolutionProfiles[id]:null;
+  if(profile)leaves=leaves.map(leaf=>({ ...leaf,patch:{...leaf.patch,settings:{...leaf.patch.settings,...(profile[leaf.patch.name]||{})}} }));
   const evolution={name:recipe.name,depth:recipe.depth,leaves,factory:true};
   dbFactoryEvolutionCache.set(id,evolution);
   return evolution;
@@ -19344,6 +19358,7 @@ function dbLayerWeight(side) {
     if (dbGetMode() === 'split') return .82;
     const t = Math.max(0,Math.min(1,Number(dbUI.balance?.value ?? 50)/100));
     // Equal-power mix, bounded to protect headroom when sounds correlate.
+    if((side==='A'&&t===1)||(side==='B'&&t===0))return 0;
     return .72 * (side === 'A' ? Math.cos(t * Math.PI / 2) : Math.sin(t * Math.PI / 2));
 }
 function dbInsertGain(ctx, outputNode, gainAmount, processingNodes) {
@@ -19399,7 +19414,7 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafInd
             dbAttachEcho(ctx,entry,patch);
             return entry;
         }
-        const voice = createNote(frequency);
+        const voice = createNote(frequency,/Android/i.test(navigator.userAgent));
         voice.dbBindingReleaseSeconds=getValue(releaseSlider,.5);
         const gain = dbInsertGain(ctx, voice.stereoPanner,dbLayerWeight(side)*evolutionWeight);
         const entry={engine:'synth',voice,gain,side,evolutionWeight};
@@ -19408,7 +19423,7 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafInd
         return entry;
     });
 }
-function dbStopBindingEntry(frequency, entry) {
+function dbStopBindingEntry(frequency, entry, stolen=false) {
     if (!entry) return;
     for (const layer of entry.layers) {
         const voice = layer?.voice;
@@ -19419,9 +19434,10 @@ function dbStopBindingEntry(frequency, entry) {
             const id = String(frequency);
             const old = activeNotes.get(id);
             activeNotes.set(id, voice);
+            if(stolen)voice.dbBindingReleaseSeconds=Math.min(.04,voice.dbBindingReleaseSeconds??.04);
             stopNote(frequency);
             if (old && old !== voice) activeNotes.set(id,old);
-        } else if (layer.engine === 'choir') voice.release?.();
+        } else if (layer.engine === 'choir') {if(stolen&&voice.steal)voice.steal();else voice.release?.();}
         // Piano intentionally uses its original natural tail, just like normal
         // Piano playback. Do not turn the piano into a gated synth.
     }
@@ -19432,17 +19448,36 @@ function dbReleaseAllBindings() {
         dbStopBindingEntry(Number(key),entry);
     }
 }
-function dbCreateVoiceWithAsyncChoir(frequency, patch, side, entry, evolutionWeight=1, leafIndex=0) {
+function dbCreateVoiceWithAsyncChoir(frequency, patch, side, entry, evolutionWeight=1, leafIndex=0, fadeIn=false) {
+    const add=voice=>{
+        if(!voice||voice.engine==='choir-pending')return;
+        if(fadeIn&&voice.gain&&audioContext){
+            const now=audioContext.currentTime;
+            voice.gain.gain.cancelScheduledValues(now);
+            voice.gain.gain.setValueAtTime(0,now);
+            voice.gain.gain.setTargetAtTime(dbLayerWeight(side)*evolutionWeight,now,.024);
+        }
+        entry.layers.push(voice);
+    };
     if (patch?.engine === 'choir' && !choirAhC3Buffer) {
         loadChoirAhC3Sample().then(buffer => {
             if (!buffer || dbHeldLayers.get(String(frequency)) !== entry) return;
             const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex);
-            if (voice && voice.engine !== 'choir-pending') entry.layers.push(voice);
+            add(voice);
         }).catch(()=>dbSetStatus('Choir sample unavailable. Keep the audio asset in your project.'));
         return;
     }
     const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex);
-    if (voice && voice.engine !== 'choir-pending') entry.layers.push(voice);
+    add(voice);
+}
+function dbActivateBindingSide(frequency,side,entry,fadeIn=false) {
+    const patch=dbSettingsForLayer(dbUI[side]?.value);
+    if(patch?.engine==='evolution') {
+        for(const [leafIndex,leaf] of patch.evolution.leaves.entries()) {
+            if(!(leaf.weight>1e-8))continue;
+            dbCreateVoiceWithAsyncChoir(frequency,leaf.patch,side,entry,leaf.weight,leafIndex,fadeIn);
+        }
+    } else dbCreateVoiceWithAsyncChoir(frequency,patch,side,entry,1,0,fadeIn);
 }
 function dbBindingPress(frequency) {
     if (dbGetMode() === 'off') return false;
@@ -19463,18 +19498,19 @@ function dbBindingPress(frequency) {
     const voiceLimit = dbGetMode() === 'layer' ? (android ? 3 : 5) : (android ? 5 : 8);
     if (dbHeldLayers.size >= voiceLimit) {
         const [oldKey, oldEntry] = dbHeldLayers.entries().next().value;
-        dbHeldLayers.delete(oldKey); dbStopBindingEntry(Number(oldKey),oldEntry);
+        dbHeldLayers.delete(oldKey); dbStopBindingEntry(Number(oldKey),oldEntry,true);
+        setKeyActive(Number(oldKey),false);setKeyLatched(Number(oldKey),false);
     }
-    const entry = {layers:[],latched:false}; dbHeldLayers.set(key,entry);
+    const entry = {layers:[],latched:false,deferredSides:new Set()}; dbHeldLayers.set(key,entry);
     const note = Math.round(69 + 12 * Math.log2(Math.max(.01,frequency) / 440));
     const targets = dbGetMode() === 'layer' ? ['A','B'] :
         [note < Number(dbUI.split?.value || 60) ? 'A' : 'B'];
     try {
         for (const side of targets) {
-            const patch = dbSettingsForLayer(dbUI[side]?.value);
-            if(patch?.engine==='evolution') {
-                for(const [leafIndex,leaf] of patch.evolution.leaves.entries()) dbCreateVoiceWithAsyncChoir(frequency,leaf.patch,side,entry,leaf.weight,leafIndex);
-            } else dbCreateVoiceWithAsyncChoir(frequency,patch,side,entry);
+            // At a blend endpoint a silent side must not allocate any voices.
+            // If the musician moves the blend later, wake just that side.
+            if(dbGetMode()==='layer'&&dbLayerWeight(side)===0)entry.deferredSides.add(side);
+            else dbActivateBindingSide(frequency,side,entry);
         }
     } catch (error) {
         console.error('Binding of Dreams voice error:',error);
@@ -19544,9 +19580,13 @@ function dbUpdateBlend() {
     const n = Number(dbUI.balance?.value ?? 50);
     const label = document.getElementById('dbBlendValue');
     if (label) label.textContent = `${100-n} / ${n}`;
-    for (const entry of dbHeldLayers.values()) {
+    for (const [key,entry] of dbHeldLayers) {
         for (const layer of entry.layers) {
             if (layer?.gain && audioContext) layer.gain.gain.setTargetAtTime(dbLayerWeight(layer.side)*(layer.evolutionWeight??1),audioContext.currentTime,.024);
+        }
+        for(const side of entry.deferredSides||[])if(dbLayerWeight(side)>0){
+            entry.deferredSides.delete(side);
+            try{dbActivateBindingSide(Number(key),side,entry,true);}catch(error){console.error('Binding blend activation:',error);dbSetStatus('Binding error: could not activate source.');}
         }
     }
     dbStoreBinding();
