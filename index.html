@@ -199,6 +199,72 @@
   #sfPanel .sf-scope-label {font-size:7px!important;letter-spacing:.015em!important;}
 }
 </style>
+
+<style id="dbSonicFoundationsFullPanel10_0_2">
+/* Release 10.0.2 — Integrated dark-metal chassis with real, live 3D wavetable geometry.
+   The WebP contains ONLY metal, vents, empty glass and empty knob sockets. */
+#sfPanel { min-width:0!important; }
+#sfPanel > .db-module-content.sf-sculpt-content {
+  display:flex!important; flex-direction:column!important; align-items:center!important;
+  width:100%!important; max-width:100%!important; padding:clamp(5px,.9vw,12px)!important;
+  gap:5px!important; grid-template-columns:none!important; box-sizing:border-box!important;
+}
+#sfPanel .sf-hardware {
+  position:relative!important; display:block!important; box-sizing:border-box!important;
+  flex:none!important; width:100%!important; max-width:660px!important;
+  aspect-ratio:941 / 1672!important; height:auto!important; isolation:isolate;
+  background:#080910 url('assets/interface/sonic-foundations-full-panel.webp') center / 100% 100% no-repeat!important;
+  box-shadow:0 10px 28px #000a!important; border:0!important; border-radius:3px!important;
+  overflow:hidden!important; color:#dbe6ed!important;
+}
+#sfPanel .sf-hardware * {box-sizing:border-box;}
+#sfPanel .sf-title-window {position:absolute; left:6%; top:4.7%; width:88%; height:6.1%; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:clamp(2px,.65vw,7px); text-align:center; pointer-events:none;}
+#sfPanel .sf-title-window>strong {font:700 clamp(11px,2.55vw,23px)/1.2 system-ui,sans-serif; letter-spacing:.18em!important; color:#e6e2e8!important; text-shadow:0 1px 6px #000,0 0 10px #41b7c444;}
+#sfPanel .sf-title-window .sf-status {font:600 clamp(6px,1.35vw,12px)/1.25 system-ui,sans-serif!important; letter-spacing:.09em!important; color:#a4bdc9!important; padding:0!important; margin:0!important; max-width:96%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+#sfPanel .sf-history-window, #sfPanel .sf-main-window {position:absolute!important; overflow:hidden!important; border:0!important; box-shadow:none!important; background:transparent!important; min-width:0!important;}
+#sfPanel .sf-history-window {left:5.4%;top:13.5%;width:89.2%;height:13.6%;border-radius:7px;}
+#sfPanel .sf-main-window {left:7.1%;top:35.1%;width:85.8%;height:21.3%;border-radius:9px;}
+#sfPanel .sf-history-window canvas, #sfPanel .sf-main-window canvas {position:absolute!important; inset:0!important;width:100%!important;height:100%!important; display:block!important;background:transparent!important;}
+#sfPanel .sf-history-legend {position:absolute;bottom:5%;left:4%;font:600 clamp(5px,1.1vw,9px)/1.2 system-ui,sans-serif;letter-spacing:.12em;color:#93c1cfdd;text-shadow:0 0 7px #000;pointer-events:none;}
+#sfPanel .sf-viewport-legend,#sfPanel .sf-scope-label {position:absolute!important;left:5%!important;right:5%!important;font:600 clamp(6px,1.35vw,11px)/1.2 system-ui,sans-serif!important;letter-spacing:.09em!important;color:#8ab3c5!important;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;}
+#sfPanel .sf-viewport-legend {top:4.2%!important;bottom:auto!important;}
+#sfPanel .sf-scope-label {top:auto!important;bottom:3.4%!important;color:#bfadda!important;text-align:right;}
+#sfPanel .sf-switch-slot {position:absolute!important;left:11.6%;top:58.2%;width:12%;height:5.5%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2%;cursor:pointer;z-index:2;}
+#sfPanel .sf-switch-slot input {appearance:none!important;-webkit-appearance:none!important; flex:none;width:47%!important;height:46%!important;min-height:0!important;min-width:0!important;margin:6% 0 0!important;padding:0!important;opacity:.88!important;cursor:pointer;border:1px solid #2c91a8!important;border-radius:3px!important;background:#030b15!important;box-shadow:inset 0 1px 5px #000!important;}
+#sfPanel .sf-switch-slot input:checked {background:linear-gradient(135deg,#073d4c,#0d6d78)!important;box-shadow:inset 0 0 5px #7af8ff,0 0 8px #40d7f955!important;}
+#sfPanel .sf-switch-slot input:checked::after {content:'✓';position:absolute; transform:translate(14%, -8%);font:700 clamp(9px,2.4vw,21px)/1 sans-serif;color:#c2ffff;}
+#sfPanel .sf-switch-name {color:#9ad5df!important;font:700 clamp(5px,1.05vw,9px)/1 system-ui,sans-serif;letter-spacing:.03em;white-space:nowrap;pointer-events:none;}
+#sfPanel .sf-table-slot {position:absolute!important;left:32.5%;top:58.45%;width:57%;height:4.45%;margin:0!important;min-width:0!important;z-index:2;}
+#sfPanel .sf-table-name {position:absolute;top:-21%;left:0;width:100%;color:#b4c6d4;font:700 clamp(6px,1.17vw,11px)/1 system-ui,sans-serif;letter-spacing:.1em;text-align:center;white-space:nowrap;pointer-events:none;}
+#sfPanel .sf-table-slot select {position:absolute!important;left:7%;top:4%;width:86%!important;height:85%!important;min-width:0!important;padding:0 2%!important;margin:0!important;text-align:center;text-align-last:center;appearance:none;-webkit-appearance:none;overflow:hidden;text-overflow:ellipsis;font:500 clamp(8px,1.8vw,17px)/1.1 system-ui,sans-serif!important;color:#d4e2ed!important;border:0!important;box-shadow:none!important;background:transparent!important;cursor:pointer;outline-offset:1px;}
+/* Original six functional range inputs sit directly on the image's empty metal knob wells. */
+#sfPanel .sf-knob-slot {position:absolute!important;width:19.8%;height:12.4%; min-width:0!important; display:block!important; margin:0!important; padding:0!important; border:0!important; background:transparent!important; z-index:2; }
+#sfPanel .sf-knob-1 {left:6.2%;top:63.55%;}
+#sfPanel .sf-knob-2 {left:28.2%;top:63.55%;}
+#sfPanel .sf-knob-3 {left:50.2%;top:63.55%;}
+#sfPanel .sf-knob-4 {left:72.2%;top:63.55%;}
+#sfPanel .sf-knob-5 {left:20.4%;top:76.05%;width:19.8%;}
+#sfPanel .sf-knob-6 {left:60.4%;top:76.05%;width:19.8%;}
+#sfPanel .sf-knob-name {display:block!important;position:absolute!important;top:0!important;left:-10%;width:120%;margin:0!important;padding:0!important;color:#bfccd9!important;text-align:center!important;white-space:nowrap!important;text-overflow:ellipsis;overflow:hidden;font:600 clamp(6px,1.16vw,10px)/1.2 system-ui,sans-serif!important;letter-spacing:0!important;pointer-events:none;}
+#sfPanel .sf-knob-value {position:absolute!important;left:4%;width:92%;top:49.5%;transform:translateY(-50%);display:block!important;text-align:center!important;font:700 clamp(9px,2.1vw,20px)/1.1 system-ui,sans-serif!important;color:#ddf3f8!important;text-shadow:0 1px 4px #000,0 0 9px #1eefff44!important;pointer-events:none;}
+#sfPanel .sf-knob-slot input[type=range] {position:absolute!important;left:5%!important;top:21%!important;width:90%!important;height:65%!important;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;appearance:none!important;-webkit-appearance:none!important;opacity:0!important;cursor:ew-resize;touch-action:pan-x;z-index:5;}
+#sfPanel .sf-knob-slot input::-webkit-slider-runnable-track {background:transparent!important;border:0!important;box-shadow:none!important;}
+#sfPanel .sf-knob-slot input::-webkit-slider-thumb {background:transparent!important;border:0!important;box-shadow:none!important;}
+#sfPanel input:focus-visible,#sfPanel select:focus-visible {outline:2px solid #71d8ec!important;outline-offset:1px!important;}
+#sfPanel .sf-help {width:100%;max-width:660px!important;margin:0 auto!important;padding:5px 4px!important;font-size:11px!important;line-height:1.45!important;color:#aeabbf!important;}
+@media (orientation:landscape) and (max-height:550px){#sfPanel .sf-hardware {max-width:550px!important;}}
+@media (max-width:480px){#sfPanel .sf-title-window>strong{letter-spacing:.10em!important;}#sfPanel .sf-knob-name{font-size:6.4px!important;}#sfPanel .sf-knob-value{font-size:11px!important;}#sfPanel .sf-table-slot select{font-size:9px!important;}}
+
+/* Override legacy Dream Binder min-height rules; hardware cutouts must retain
+   their image-relative size instead of expanding into adjacent controls. */
+#sfPanel .sf-hardware label,
+#sfPanel .sf-hardware .sf-knob-slot,
+#sfPanel .sf-hardware .sf-table-slot,
+#sfPanel .sf-hardware .sf-switch-slot {min-height:0!important;max-height:none!important;padding:0!important;}
+#sfPanel .sf-hardware span,#sfPanel .sf-hardware strong {min-height:0!important;max-height:none!important;padding:0!important;}
+#sfPanel .sf-hardware .sf-table-slot select {min-height:0!important;max-height:none!important;height:94%!important;padding:0 4%!important;}
+#sfPanel .sf-hardware .sf-switch-slot input {min-height:0!important;max-height:none!important;}
+</style>
 </head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -277,20 +343,21 @@
 </select>
 </label></div></details><details class="panel db-module db-workstation-module sf-module" id="sfPanel" open>
 <summary>SONIC FOUNDATIONS · EVOLVING WAVETABLE</summary>
-<div class="db-module-content">
-<p id="sfStatus" class="sf-status">BYPASS · ORIGINAL SOUND PRESERVED</p>
-<div class="sf-chassis" id="sfChassis" aria-label="Sonic Foundations wavetable monitor">
- <div class="sf-glass"><canvas id="sfCanvas" width="720" height="330" role="img" aria-label="Animated wavetable waveform with traveling activation light"></canvas><span class="sf-viewport-legend">SONIC FOUNDATIONS / WAVETABLE CHAMBER</span><span id="sfChamberReadout" class="sf-scope-label">ANALOG · TABLE MODEL · 35% POSITION</span></div>
+<div class="db-module-content sf-sculpt-content">
+<div class="sf-hardware" id="sfChassis" aria-label="Sonic Foundations integrated metal hardware interface">
+ <div class="sf-title-window"><strong>SONIC FOUNDATIONS</strong><span id="sfStatus" class="sf-status">BYPASS · ORIGINAL SOUND PRESERVED</span></div>
+ <div class="sf-history-window"><canvas id="sfMiniCanvas" width="720" height="200" role="img" aria-label="Three-dimensional wavetable frame history"></canvas><span class="sf-history-legend">HARMONIC TOPOLOGY · LIVE MODEL</span></div>
+ <div class="sf-main-window"><canvas id="sfCanvas" width="720" height="320" role="img" aria-label="Live three-dimensional wavetable mesh and traveling source light"></canvas><span class="sf-viewport-legend">EVOLVING WAVETABLE · 3D FIELD</span><span id="sfChamberReadout" class="sf-scope-label">ANALOG · TABLE MODEL · 35% POSITION</span></div>
+ <label class="sf-switch-slot" for="sfEnabled" title="Enable or bypass Sonic Foundations"><input type="checkbox" id="sfEnabled" aria-label="Enable Sonic Foundations (Synth only)"><span class="sf-switch-name">WAVETABLE</span></label>
+ <label class="sf-table-slot" for="sfTable"><span class="sf-table-name">FOUNDATION TABLE</span><select id="sfTable" aria-label="Foundation Table"><option value="analog">Analog · Living Circuit</option><option value="glass">Glass · Crystal Harmonics</option><option value="vocal">Vocal · Shifting Formants</option><option value="metal">Metal · Resonant Edges</option><option value="hollow">Hollow · Lost Resonances</option><option value="circuit">Circuit · Electric Pulse</option><option value="celestial">Celestial · Spectral Light</option><option value="shadow">Shadow · Obscured Harmonics</option></select></label>
+ <label class="sf-knob-slot sf-knob-1" for="sfPosition"><span class="sf-knob-name">Wave Position</span><strong id="sfPositionValue" class="sf-knob-value">35%</strong><input id="sfPosition" type="range" min="0" max="100" step="1" value="35" aria-label="Wave Position" title="Swipe left or right to change Wave Position" /></label>
+<label class="sf-knob-slot sf-knob-2" for="sfTravel"><span class="sf-knob-name">Travel Depth</span><strong id="sfTravelValue" class="sf-knob-value">35%</strong><input id="sfTravel" type="range" min="0" max="100" step="1" value="35" aria-label="Travel Depth" title="Swipe left or right to change Travel Depth" /></label>
+<label class="sf-knob-slot sf-knob-3" for="sfRate"><span class="sf-knob-name">Travel Speed</span><strong id="sfRateValue" class="sf-knob-value">0.28 Hz</strong><input id="sfRate" type="range" min="0.05" max="5" step="0.01" value="0.28" aria-label="Travel Speed" title="Swipe left or right to change Travel Speed" /></label>
+<label class="sf-knob-slot sf-knob-4" for="sfBlend"><span class="sf-knob-name">Wavetable Blend</span><strong id="sfBlendValue" class="sf-knob-value">65%</strong><input id="sfBlend" type="range" min="0" max="100" step="1" value="65" aria-label="Wavetable Blend" title="Swipe left or right to change Wavetable Blend" /></label>
+<label class="sf-knob-slot sf-knob-5" for="sfBrightness"><span class="sf-knob-name">Brightness</span><strong id="sfBrightnessValue" class="sf-knob-value">80%</strong><input id="sfBrightness" type="range" min="0" max="100" step="1" value="80" aria-label="Brightness" title="Swipe left or right to change Brightness" /></label>
+<label class="sf-knob-slot sf-knob-6" for="sfEdge"><span class="sf-knob-name">Harmonic Edge</span><strong id="sfEdgeValue" class="sf-knob-value">10%</strong><input id="sfEdge" type="range" min="0" max="100" step="1" value="10" aria-label="Harmonic Edge" title="Swipe left or right to change Harmonic Edge" /></label>
 </div>
-<label class="checkbox-row sf-enable-control"><input type="checkbox" id="sfEnabled"/> Enable Sonic Foundations (Synth only)</label>
-<label class="sf-table-control">Foundation Table<select id="sfTable"><option value="analog">Analog · Living Circuit</option><option value="glass">Glass · Crystal Harmonics</option><option value="vocal">Vocal · Shifting Formants</option><option value="metal">Metal · Resonant Edges</option><option value="hollow">Hollow · Lost Resonances</option><option value="circuit">Circuit · Electric Pulse</option><option value="celestial">Celestial · Spectral Light</option><option value="shadow">Shadow · Obscured Harmonics</option></select></label>
-<label><span>Wave Position <strong id="sfPositionValue">35%</strong></span><input id="sfPosition" type="range" min="0" max="100" step="1" value="35" /></label>
-<label><span>Travel Depth <strong id="sfTravelValue">35%</strong></span><input id="sfTravel" type="range" min="0" max="100" step="1" value="35" /></label>
-<label><span>Travel Speed <strong id="sfRateValue">0.28 Hz</strong></span><input id="sfRate" type="range" min="0.05" max="5" step="0.01" value="0.28" /></label>
-<label><span>Wavetable Blend <strong id="sfBlendValue">65%</strong></span><input id="sfBlend" type="range" min="0" max="100" step="1" value="65" /></label>
-<label><span>Brightness <strong id="sfBrightnessValue">80%</strong></span><input id="sfBrightness" type="range" min="0" max="100" step="1" value="80" /></label>
-<label><span>Harmonic Edge <strong id="sfEdgeValue">10%</strong></span><input id="sfEdge" type="range" min="0" max="100" step="1" value="10" /></label>
-<p class="db-pane-note">Live position, travel, table selection, brightness and blend reshape held/latched notes without restarting. Enabling the source for the first time loads its audio engine; the first note may use the original oscillators until ready. Use Chrome/Android over HTTPS for AudioWorklet support.</p>
+<p class="db-pane-note sf-help">Swipe horizontally over a knob to adjust. Position, table, travel, brightness and blend reshape held and latched Synth notes without retriggering. The 3D waveform is rendered live and is not part of the WebP artwork. HTTPS is required for AudioWorklet.</p>
 </div></details><details class="panel db-module db-workstation-module" id="agPanel"><summary>ANALOG GENESIS · ORGANIC CIRCUIT</summary><div class="db-module-content"><p id="agStatus">DIGITAL BYPASS</p><label class="checkbox-row"><input type="checkbox" id="agEnabled"/> Enable Analog Genesis</label><p>Continuous drift, voice variation and circuit color. For pulse width and PWM, choose Square on Oscillator A. Analog controls apply to new notes (release and replay held keys). Synth only.</p><label><span>Living Drift <strong id="agDriftValue">20%</strong></span><input type="range" id="agDrift" min="0" max="100" step="1" value="20"/></label><label><span>Voice Variation <strong id="agVariationValue">25%</strong></span><input type="range" id="agVariation" min="0" max="100" step="1" value="25"/></label><label><span>A · Pulse Width <strong id="agPulseWidthValue">50%</strong></span><input type="range" id="agPulseWidth" min="15" max="85" step="1" value="50"/></label><label><span>A · PWM Depth <strong id="agPwmDepthValue">0%</strong></span><input type="range" id="agPwmDepth" min="0" max="100" step="1" value="0"/></label><label><span>A · PWM Rate <strong id="agPwmRateValue">0.32 Hz</strong></span><input type="range" id="agPwmRate" min="0.05" max="5" step="0.01" value="0.32"/></label><label><span>Circuit Saturation <strong id="agSaturationValue">15%</strong></span><input type="range" id="agSaturation" min="0" max="100" step="1" value="15"/></label><label>Filter Character<select id="agFilter"><option value="classic">Classic · original filter</option><option value="velvet">Velvet · warm saturation</option><option value="ladder">Ladder inspired · cascaded low-pass</option></select></label><p>Pulse width tracks note-on pitch; filter character is analog inspired, not circuit emulation. For best mobile performance keep unison and Spectral modest.</p></div></details><details class="panel db-module db-workstation-module db-genesis-tuning" open><summary>GENESIS · OSCILLATOR TUNING</summary><div class="db-module-content"><label class="db-genesis-knob-label"><span>A · Octave <strong id="oscAOctaveValue">+0 oct</strong></span><input id="oscAOctave" min="-2" max="2" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>A · Semitone <strong id="oscASemitoneValue">+0 st</strong></span><input id="oscASemitone" min="-12" max="12" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>A · Fine <strong id="oscAFineValue">+0 cents</strong></span><input id="oscAFine" min="-50" max="50" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>B · Octave <strong id="oscBOctaveValue">+0 oct</strong></span><input id="oscBOctave" min="-2" max="2" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>B · Semitone <strong id="oscBSemitoneValue">+0 st</strong></span><input id="oscBSemitone" min="-12" max="12" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>B · Fine <strong id="oscBDetuneValue">+7 cents</strong></span><input id="oscBDetune" min="-50" max="50" step="1" type="range" value="7"/></label><p>Independent pitch for A and B, including their unison voices. B Fine retains the original Detune parameter. Sub remains tied to the played note.</p></div></details><details class="panel db-module db-workstation-module db-tone-sub" open=""><summary>SUB OSCILLATOR</summary><div class="db-module-content"><label>
 <span>Sub Waveform</span>
 <select id="subWaveform">
@@ -781,7 +848,7 @@
 <dialog id="dbEvolutionLibraryDialog" class="db-evolution-dialog db-evolution-library-dialog" aria-labelledby="dbEvolutionLibraryHeading"><h2 id="dbEvolutionLibraryHeading">∞ MY RESONANCE EVOLUTIONS</h2><p>Choose a saved Evolution and load it into Source A or B to create another Binding.</p><div id="dbEvolutionLibraryList" class="db-evolution-library-list"></div><div class="db-evolution-dialog-actions"><button type="button" id="dbEvolutionLibraryClose" aria-label="Close Evolution library">CLOSE</button></div></dialog>
 <dialog id="dbEvolutionDialog" class="db-evolution-dialog" aria-labelledby="dbEvolutionHeading"><form method="dialog" id="dbEvolutionForm"><h2 id="dbEvolutionHeading">∞ RESONANCE EVOLUTION</h2><p>Name your discovery. The original sounds remain untouched.</p><label>EVOLUTION NAME<input id="dbEvolutionName" maxlength="64" required autocomplete="off" placeholder="Name your new resonance"/></label><button type="button" id="dbSuggestEvolutionName">✧ SUGGEST A NAME</button><p id="dbEvolutionDialogStatus" role="status"></p><div class="db-evolution-dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dbConfirmEvolution" value="save">SAVE EVOLUTION</button></div></form></dialog>
 <script src="spectral-engine.js?v=5"></script>
-<script src="app.js?v=release-10-0-sonic-foundations"></script>
+<script src="app.js?v=release-10-0-2-3d-chassis"></script>
 <script src="dream-matrix.js?v=spectral-2v" defer></script>
 <script src="nexus-ui.js?v=atlas-entry-clean-1"></script>
 <script src="atlas-static.js?v=1" defer></script>
