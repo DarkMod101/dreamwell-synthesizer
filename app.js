@@ -8770,7 +8770,7 @@ const dreamAtlasRealms = [
     "title": "Sensual Experience",
     "theme": "Intimate warmth, closeness, tenderness and embodied dream sensation."
   },
-  {"id":"forgottenRooms","title":"Forgotten Rooms","theme":"Every doorway leads somewhere. None lead home."}
+  {"id":"forgottenRooms","title":"Hollowverse","theme":"Every doorway leads somewhere. None lead home."}
 ];
 const dreamAtlasPatches = [
   {
@@ -15627,7 +15627,7 @@ const agShowcase=[
 presetBanks.analog={};
 for(const [id,name,genre,role,settings] of agShowcase){presetBanks.analog[id]={key:id,name,engine:'synth',category:'analog',collection:'Analog Genesis · Organic Circuit Character',genre,designRole:role,description:role,dbFactoryBank:'analog',dbFactoryId:'analog:'+id,recommendedOctave:0,settings:dbReleaseCompletePatch({agEnabled:true,agDrift:25,agVariation:30,agSaturation:18,origin:'pure',waveFusion:45,oscBLevel:.55,oscBDetune:6,voiceSpread:0,presence:0,genesisMode:'legacy',stereoWidth:35,subLevel:8,masterVolume:.17,cutoff:2500,resonance:.85,attack:.05,decay:.5,sustain:.7,release:.35,reverbMix:.17,reverbDecay:2.8,delayMix:.13,delayTime:.38,delayFeedback:.21,filterKeyTrack:28,...settings},'synth')};}
 
-// Release 09.2 — Forgotten Rooms. New factory patches, no DSP changes.
+// Release 09.2 — Hollowverse. New factory patches, no DSP changes.
 // Use the same factory identity and settings for Dreams on Tape in both views.
 const dbForgottenRooms = [
  ['doorBehindMe','The Door Behind Me','keys','Witch House','A warped electric key sounds familiar until its echo returns a little wrong.','0 / +1',{agEnabled:true,agDrift:52,agVariation:38,agFilter:'velvet',agSaturation:21,waveform:'sine',waveformB:'triangle',oscBLevel:.42,waveFusion:26,oscBOctave:1,oscBDetune:-9,cutoff:2100,resonance:.9,attack:.012,decay:.55,sustain:.15,release:.38,fmAmount:16,fmRatio:2.01,fmDecay:.22,fmRelease:.13,lfoRate:3.7,lfoAmount:2,lfoDestination:'pitch',noiseType:'dust',noiseAmount:18,dbTextureMode:'layer',dbTextureDepth:55,genesisModFx:{chorus:.16,phaser:0,flanger:0},reverbMix:.22,reverbDecay:2.7,delayMix:.32,delayTime:.48,delayFeedback:.37,masterVolume:.22}],
@@ -15643,11 +15643,11 @@ const dbForgottenRooms = [
  ['noWayBack','No Way Back','pads','Witch House','Low analog minor-second tension slowly destabilizes, with echoes receding into darkness.','-1 / 0',{agEnabled:true,agDrift:72,agVariation:48,agFilter:'ladder',agSaturation:31,waveform:'triangle',waveformB:'sawtooth',waveFusion:48,oscBLevel:.44,oscAOctave:-1,oscBOctave:-1,oscBSemitone:1,oscBDetune:-6,subLevel:8,cutoff:860,resonance:1.5,attack:.95,decay:1.4,sustain:.75,release:1.1,filterEnvAmount:-8,filterEnvAttack:1.2,filterEnvDecay:2.2,filterEnvSustain:.6,filterEnvRelease:.9,noiseType:'dark',noiseAmount:31,dbTextureMode:'pitch',dbTextureDepth:55,dbTextureSmooth:88,stereoWidth:50,reverbMix:.42,reverbDecay:5.9,delayMix:.20,delayTime:.72,delayFeedback:.38,masterVolume:.17}]
 ];
 const dbTapeReference = presetBanks.analog.dreamsOnTape;
-dreamAtlasPatches.push({...dbTapeReference,atlasRealm:'forgottenRooms',collection:'Forgotten Rooms',category:'textures',description:'A deteriorating memory of the world you left behind. · '+dbTapeReference.description});
+dreamAtlasPatches.push({...dbTapeReference,atlasRealm:'forgottenRooms',collection:'Hollowverse',category:'textures',description:'A deteriorating memory of the world you left behind. · '+dbTapeReference.description});
 for(const [id,name,category,genre,description,recommendedOctave,settings] of dbForgottenRooms){
  const key='atlas_forgottenRooms_'+id;
- if(Object.hasOwn(presetBanks[category],key))throw Error('Forgotten Rooms collision: '+key);
- const patch={key,name,category,genre,description,designRole:description,recommendedOctave,engine:'synth',atlasRealm:'forgottenRooms',collection:'Forgotten Rooms',dbFactoryBank:category,dbFactoryId:category+':'+key,settings:dbReleaseCompletePatch({origin:'pure',presence:0,voiceSpread:0,genesisMode:'legacy',...settings},'synth')};
+ if(Object.hasOwn(presetBanks[category],key))throw Error('Hollowverse collision: '+key);
+ const patch={key,name,category,genre,description,designRole:description,recommendedOctave,engine:'synth',atlasRealm:'forgottenRooms',collection:'Hollowverse',dbFactoryBank:category,dbFactoryId:category+':'+key,settings:dbReleaseCompletePatch({origin:'pure',presence:0,voiceSpread:0,genesisMode:'legacy',...settings},'synth')};
  presetBanks[category][key]=patch;dreamAtlasPatches.push(patch);
 }
 
@@ -19774,7 +19774,7 @@ const dbRealmArt = {
   "dreamDistortions": "dream-distortions.webp",
   "theVoid": "the-void.webp",
   "sensualExperience": "sensual-experience.webp",
-  "forgottenRooms": "forgotten-rooms.webp"
+  "forgottenRooms": "hollowverse.webp"
 };
 function dbRenderGallery() {
   const target=document.getElementById('dbRealmGallery');
