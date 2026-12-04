@@ -287,8 +287,8 @@
 #sfPanel .sf-knob-5 {left:21.70%!important; top:76.10%!important;}
 #sfPanel .sf-knob-6 {left:59.35%!important; top:76.10%!important;}
 #sfPanel .sf-knob-name {
-  position:absolute!important; top:0!important; left:-13%!important;
-  width:126%!important; height:auto!important; margin:0!important;
+  position:absolute!important; top:1.5%!important; left:-10%!important;
+  width:120%!important; height:auto!important; margin:0!important;
   font:600 clamp(7px,1.85cqw,12px)/1.15 system-ui,sans-serif!important;
   letter-spacing:0!important; text-align:center!important; color:#cbdbe2!important;
   text-shadow:0 1px 3px #000,0 0 5px #000!important;
@@ -298,37 +298,56 @@
 /* Only one numeric readout, centered over the dark recessed metal socket. */
 #sfPanel .sf-knob-value {
   position:absolute!important; display:block!important; left:0!important;
-  width:100%!important; top:53.55%!important; transform:translateY(-50%)!important;
+  width:100%!important; top:54.25%!important; transform:translateY(-50%)!important;
   font:750 clamp(9px,2.1cqw,16px)/1.1 system-ui,sans-serif!important;
   text-align:center!important; white-space:nowrap!important;
   color:#e2f8ff!important; text-shadow:0 1px 5px #000,0 0 9px #83cddd45!important;
   pointer-events:none!important; z-index:5;
 }
 #sfPanel .sf-knob-slot .db-neon-control {
-  position:absolute!important; left:6%!important; top:23%!important;
-  width:88%!important; height:70%!important; min-width:0!important; min-height:0!important;
-  display:block!important; background:none!important;
+  position:absolute!important; left:8.5%!important; top:25%!important;
+  width:83%!important; height:66%!important; min-width:0!important; min-height:0!important;
+  display:grid!important; place-items:center!important; background:none!important;
   border:0!important; border-radius:50%!important; box-shadow:none!important;
-  opacity:0!important; cursor:ns-resize!important;
+  opacity:1!important; cursor:ns-resize!important;
   pointer-events:auto!important; touch-action:none!important;
-  z-index:6!important;
+  z-index:4!important;
 }
-/* The Nexus wrapper still owns pointer dragging and the genuine range input.
-   We hide ONLY duplicate SVG/ring/readout, not the functional wrapper. */
-#sfPanel .sf-knob-slot .db-neon-control svg,
-#sfPanel .sf-knob-slot .db-neon-control .db-neon-value {visibility:hidden!important;}
+/* Show a precise live arc + pointer INSIDE the metal socket, while keeping the
+   decorative WebP socket visible. Hide the generic duplicate well/track/fallback number. */
+#sfPanel .sf-knob-slot .db-neon-control svg {
+  visibility:visible!important; width:100%!important; height:100%!important;
+  overflow:visible!important; filter:none!important;
+}
+#sfPanel .sf-knob-slot .db-neon-control .db-knob-well,
+#sfPanel .sf-knob-slot .db-neon-control .db-knob-track {
+  fill:transparent!important; stroke:transparent!important;
+}
+#sfPanel .sf-knob-slot .db-neon-control .db-knob-progress {
+  fill:none!important; stroke:#8af2ff!important; stroke-width:6.25!important;
+  stroke-linecap:round!important; filter:drop-shadow(0 0 3px #6be7ff) drop-shadow(0 0 8px #1dcfffcc)!important;
+  opacity:.98!important;
+}
+#sfPanel .sf-knob-slot .db-neon-control.db-violet .db-knob-progress {
+  stroke:#7eefff!important;
+}
+#sfPanel .sf-knob-slot .db-neon-control .db-knob-pointer {
+  fill:#d8fbff!important; r:3.1!important;
+  filter:drop-shadow(0 0 3px #c8ffff) drop-shadow(0 0 8px #4de5ff)!important;
+}
+#sfPanel .sf-knob-slot .db-neon-control .db-neon-value {visibility:hidden!important; opacity:0!important;}
 #sfPanel .sf-knob-slot:focus-within::after {
-  content:''; position:absolute; left:6%; top:23%; width:88%; height:70%;
-  border-radius:50%; box-shadow:0 0 0 2px #78e6f9aa; pointer-events:none; z-index:7;
+  content:''; position:absolute; left:8.5%; top:25%; width:83%; height:66%;
+  border-radius:50%; box-shadow:0 0 0 2px #78e6f9aa, 0 0 10px #5ce4ff55; pointer-events:none; z-index:7;
 }
 /* Table readout belongs INSIDE the recessed selector, never over the top knob row. */
 #sfPanel .sf-table-slot {
-  position:absolute!important;left:32.5%!important;top:59.40%!important;
+  position:absolute!important;left:32.5%!important;top:58.90%!important;
   width:58%!important;height:3.45%!important;margin:0!important;
   display:block!important;min-height:0!important;z-index:4!important;
 }
 #sfPanel .sf-table-name {
-  position:absolute!important;top:-48%!important;left:0!important;width:100%!important;
+  position:absolute!important;top:-56%!important;left:0!important;width:100%!important;
   font:600 clamp(7px,1.55cqw,11px)/1 system-ui,sans-serif!important;
   letter-spacing:.08em!important; text-align:center!important;
   color:#c6d5e0!important;white-space:nowrap!important;pointer-events:none!important;
