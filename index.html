@@ -116,7 +116,90 @@
 .sf-viewport-legend,.sf-scope-label{position:absolute;left:4%;right:4%;font:600 clamp(6px,.78vw,11px)/1.2 system-ui,sans-serif;letter-spacing:.12em;color:rgba(152,223,236,.88);text-shadow:0 0 7px #0ff6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;}
 .sf-viewport-legend{top:7%;}.sf-scope-label{bottom:7%;color:#bfadda;}
 @media(max-width:650px){.sf-viewport-legend,.sf-scope-label{font-size:6px;letter-spacing:.04em;}.sf-chassis{border-radius:4px;}}
-</style></head>
+</style>
+<style id="dbSonicFoundationsFullWidthFix10_0_1">
+/* Release 10.0.1: the WebP chamber is a full-width source monitor, never a knob tile.
+   Scoped to Sonic Foundations; no changes to the AudioWorklet or synth engine. */
+.db-edit-console .db-pane-modules > #sfPanel,
+.db-chassis .db-pane-modules > #sfPanel {
+  grid-column:1/-1!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  box-sizing:border-box!important;
+}
+#sfPanel > .db-module-content {
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:8px!important;
+  align-items:start!important;
+  min-width:0!important;
+  padding:clamp(7px,1.2vw,14px)!important;
+}
+#sfPanel .sf-status,
+#sfPanel .sf-chassis,
+#sfPanel .db-pane-note {
+  grid-column:1/-1!important;
+  min-width:0!important;
+  margin:0!important;
+}
+#sfPanel .sf-status {
+  min-height:0;
+  padding:2px 5px 1px;
+  letter-spacing:.09em;
+}
+/* The same 4K WebP displays at the actual width of the Origin editor. */
+#sfPanel .sf-chassis {
+  width:100%!important;
+  max-width:none!important;
+  aspect-ratio:16/9;
+  height:auto!important;
+  background-color:#020309!important;
+  background-image:url('assets/interface/sonic-foundations-chassis.webp')!important;
+  background-size:100% 100%!important;
+  background-position:center!important;
+  background-repeat:no-repeat!important;
+  border:0!important;
+  border-radius:8px!important;
+  box-shadow:0 5px 16px #000c!important;
+  overflow:hidden!important;
+}
+#sfPanel .sf-glass {
+  left:9.4%!important;
+  top:18.1%!important;
+  width:81.3%!important;
+  height:63.5%!important;
+  border-radius:6px;
+}
+#sfPanel .sf-glass canvas {display:block!important;width:100%!important;height:100%!important;}
+#sfPanel .sf-viewport-legend,
+#sfPanel .sf-scope-label {
+  font-size:clamp(7px,1.3vw,12px)!important;
+  line-height:1.3!important;
+  letter-spacing:.07em!important;
+}
+#sfPanel .sf-enable-control {grid-column:span 1!important;min-width:0!important;}
+#sfPanel .sf-table-control {grid-column:span 2!important;min-width:0!important;}
+#sfPanel .db-module-content > label {min-width:0!important;box-sizing:border-box!important;}
+#sfPanel .db-module-content > label input,
+#sfPanel .db-module-content > label select {min-width:0;max-width:100%;}
+@media (min-width:1000px) and (orientation:landscape) {
+  #sfPanel > .db-module-content {grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:9px!important;}
+  #sfPanel .sf-enable-control {grid-column:span 2!important;}
+  #sfPanel .sf-table-control {grid-column:span 4!important;}
+  /* Wider but still a large, readable hardware display on mobile landscape. */
+  #sfPanel .sf-chassis {aspect-ratio:2.55/1;}
+}
+@media (min-width:600px) and (max-width:999px) and (orientation:landscape) {
+  #sfPanel .sf-chassis {aspect-ratio:2.2/1;}
+}
+@media (max-width:460px) {
+  #sfPanel .sf-chassis {aspect-ratio:16/9;}
+  #sfPanel .sf-viewport-legend,
+  #sfPanel .sf-scope-label {font-size:7px!important;letter-spacing:.015em!important;}
+}
+</style>
+</head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
   <img src="assets/splash/dream-binder-splash.webp" alt="Dream Binder — Resonant Doorways" fetchpriority="high" />
@@ -196,11 +279,11 @@
 <summary>SONIC FOUNDATIONS · EVOLVING WAVETABLE</summary>
 <div class="db-module-content">
 <p id="sfStatus" class="sf-status">BYPASS · ORIGINAL SOUND PRESERVED</p>
-<label class="checkbox-row"><input type="checkbox" id="sfEnabled"/> Enable Sonic Foundations (Synth only)</label>
 <div class="sf-chassis" id="sfChassis" aria-label="Sonic Foundations wavetable monitor">
  <div class="sf-glass"><canvas id="sfCanvas" width="720" height="330" role="img" aria-label="Animated wavetable waveform with traveling activation light"></canvas><span class="sf-viewport-legend">SONIC FOUNDATIONS / WAVETABLE CHAMBER</span><span id="sfChamberReadout" class="sf-scope-label">ANALOG · TABLE MODEL · 35% POSITION</span></div>
 </div>
-<label>Foundation Table<select id="sfTable"><option value="analog">Analog · Living Circuit</option><option value="glass">Glass · Crystal Harmonics</option><option value="vocal">Vocal · Shifting Formants</option><option value="metal">Metal · Resonant Edges</option><option value="hollow">Hollow · Lost Resonances</option><option value="circuit">Circuit · Electric Pulse</option><option value="celestial">Celestial · Spectral Light</option><option value="shadow">Shadow · Obscured Harmonics</option></select></label>
+<label class="checkbox-row sf-enable-control"><input type="checkbox" id="sfEnabled"/> Enable Sonic Foundations (Synth only)</label>
+<label class="sf-table-control">Foundation Table<select id="sfTable"><option value="analog">Analog · Living Circuit</option><option value="glass">Glass · Crystal Harmonics</option><option value="vocal">Vocal · Shifting Formants</option><option value="metal">Metal · Resonant Edges</option><option value="hollow">Hollow · Lost Resonances</option><option value="circuit">Circuit · Electric Pulse</option><option value="celestial">Celestial · Spectral Light</option><option value="shadow">Shadow · Obscured Harmonics</option></select></label>
 <label><span>Wave Position <strong id="sfPositionValue">35%</strong></span><input id="sfPosition" type="range" min="0" max="100" step="1" value="35" /></label>
 <label><span>Travel Depth <strong id="sfTravelValue">35%</strong></span><input id="sfTravel" type="range" min="0" max="100" step="1" value="35" /></label>
 <label><span>Travel Speed <strong id="sfRateValue">0.28 Hz</strong></span><input id="sfRate" type="range" min="0.05" max="5" step="0.01" value="0.28" /></label>
