@@ -361,6 +361,88 @@
 #sfPanel .sf-knob-slot:focus-within .sf-knob-name {color:#b6f7fc!important;}
 #sfPanel .sf-knob-slot * {box-sizing:border-box!important;}
 </style>
+
+<style id="dbSonicFoundationsUpperControls10_0_7">
+/* Precise artwork registration for the only two upper controls.
+   Background is a single 3840×6820 WebP scaled uniformly to #sfChassis.
+   Switch recess = x 11.45-20.05%, y 61.02-65.69%.
+   Table recess  = x 31.82-90.92%, y 61.04-65.76%.
+   All interactive elements are placed inside these same coordinates. */
+#sfPanel .sf-hardware label.sf-switch-slot {
+  position:absolute!important;display:block!important;box-sizing:border-box!important;
+  left:11.45%!important;top:61.02%!important;width:8.62%!important;height:4.72%!important;
+  padding:0!important;margin:0!important;min-height:0!important;min-width:0!important;
+  border:0!important;border-radius:4px!important;
+  background:transparent!important;box-shadow:none!important;
+  overflow:visible!important;cursor:pointer!important;z-index:9!important;
+  gap:0!important;align-items:initial!important;justify-content:initial!important;
+}
+#sfPanel .sf-switch-slot #sfEnabled {
+  appearance:none!important;-webkit-appearance:none!important;
+  position:absolute!important;left:0!important;top:0!important;
+  width:100%!important;height:100%!important;
+  min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;
+  margin:0!important;padding:0!important;border:0!important;
+  opacity:0!important;background:transparent!important;box-shadow:none!important;
+  cursor:pointer!important;z-index:6!important;
+}
+#sfPanel .sf-switch-slot #sfEnabled::after {content:none!important;display:none!important;}
+#sfPanel .sf-switch-slot .sf-switch-visual {
+  position:absolute!important;display:block!important;
+  left:25%!important;top:10%!important;width:50%!important;height:45%!important;
+  min-height:0!important;padding:0!important;margin:0!important;
+  border:1px solid #44899b!important;border-radius:3px!important;
+  background:#030912!important;box-shadow:inset 0 1px 4px #000!important;
+  pointer-events:none!important;z-index:2!important;
+}
+#sfPanel .sf-switch-slot .sf-switch-visual::after {
+  content:'✓';position:absolute;inset:0;display:grid;place-items:center;
+  color:#c5ffff;font:800 clamp(9px,2.6cqw,17px)/1 system-ui,sans-serif;
+  text-shadow:0 0 5px #6aeeff;opacity:0;
+}
+#sfPanel .sf-switch-slot:has(#sfEnabled:checked) .sf-switch-visual {
+  border-color:#68edff!important;background:#083c4a!important;
+  box-shadow:inset 0 0 6px #4fd4ee,0 0 6px #49cfff66!important;
+}
+#sfPanel .sf-switch-slot:has(#sfEnabled:checked) .sf-switch-visual::after {opacity:1;}
+#sfPanel .sf-switch-slot:has(#sfEnabled:focus-visible) .sf-switch-visual {outline:2px solid #95ecff;outline-offset:2px;}
+#sfPanel .sf-switch-slot .sf-switch-name {
+  display:block!important;position:absolute!important;
+  left:-12%!important;top:68%!important;width:124%!important;height:auto!important;min-height:0!important;
+  margin:0!important;padding:0!important;
+  color:#a9d8e2!important;font:700 clamp(7px,1.48cqw,10px)/1 system-ui,sans-serif!important;
+  text-align:center!important;letter-spacing:.015em!important;
+  white-space:nowrap!important;overflow:visible!important;
+  text-shadow:0 1px 3px #000!important;
+  pointer-events:none!important;z-index:2!important;
+}
+#sfPanel .sf-hardware label.sf-table-slot {
+  position:absolute!important;display:block!important;box-sizing:border-box!important;
+  left:31.80%!important;top:61.09%!important;width:59.12%!important;height:4.63%!important;
+  padding:0!important;margin:0!important;min-width:0!important;min-height:0!important;
+  background:transparent!important;border:0!important;border-radius:20px!important;box-shadow:none!important;
+  gap:0!important;align-items:initial!important;justify-content:initial!important;z-index:8!important;
+}
+#sfPanel .sf-table-slot .sf-table-name {
+  position:absolute!important;display:block!important;
+  left:0!important;top:5%!important;width:100%!important;height:auto!important;min-height:0!important;
+  margin:0!important;padding:0!important;
+  font:700 clamp(8px,1.56cqw,11px)/1 system-ui,sans-serif!important;
+  color:#c4d5de!important;letter-spacing:.07em!important;text-shadow:0 1px 3px #000!important;
+  text-align:center!important;white-space:nowrap!important;pointer-events:none!important;
+}
+#sfPanel .sf-table-slot #sfTable {
+  position:absolute!important;display:block!important;left:3%!important;top:42%!important;
+  width:94%!important;height:52%!important;min-width:0!important;min-height:0!important;
+  margin:0!important;padding:0 5%!important;
+  border:0!important;border-radius:15px!important;background:transparent!important;box-shadow:none!important;
+  appearance:none!important;-webkit-appearance:none!important;
+  font:600 clamp(10px,2.35cqw,17px)/1.1 system-ui,sans-serif!important;
+  color:#e0e8ee!important;text-align:center!important;text-align-last:center!important;
+  white-space:nowrap!important;cursor:pointer!important;
+}
+#sfPanel .sf-table-slot #sfTable:focus-visible {outline:1px solid #75e8f5!important;outline-offset:-2px!important;}
+</style>
 </head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -444,7 +526,7 @@
  <div class="sf-title-window"><strong>SONIC FOUNDATIONS</strong><span id="sfStatus" class="sf-status">BYPASS · ORIGINAL SOUND PRESERVED</span></div>
  <div class="sf-history-window"><canvas id="sfMiniCanvas" width="720" height="200" role="img" aria-label="Three-dimensional wavetable frame history"></canvas><span class="sf-history-legend">HARMONIC TOPOLOGY · LIVE MODEL</span></div>
  <div class="sf-main-window"><canvas id="sfCanvas" width="720" height="320" role="img" aria-label="Live three-dimensional wavetable mesh and traveling source light"></canvas><span class="sf-viewport-legend">EVOLVING WAVETABLE · 3D FIELD</span><span id="sfChamberReadout" class="sf-scope-label">ANALOG · TABLE MODEL · 35% POSITION</span></div>
-<label class="sf-switch-slot" for="sfEnabled" title="Enable or bypass Sonic Foundations"><input type="checkbox" id="sfEnabled" aria-label="Enable Sonic Foundations (Synth only)"><span class="sf-switch-name">WAVETABLE</span></label>
+<label class="sf-switch-slot" for="sfEnabled" title="Enable or bypass Sonic Foundations"><input type="checkbox" id="sfEnabled" aria-label="Enable Sonic Foundations (Synth only)"><span class="sf-switch-visual" aria-hidden="true"></span><span class="sf-switch-name">WAVETABLE</span></label>
  <label class="sf-table-slot" for="sfTable"><span class="sf-table-name">FOUNDATION TABLE</span><select id="sfTable" aria-label="Foundation Table"><option value="analog">Analog · Living Circuit</option><option value="glass">Glass · Crystal Harmonics</option><option value="vocal">Vocal · Shifting Formants</option><option value="metal">Metal · Resonant Edges</option><option value="hollow">Hollow · Lost Resonances</option><option value="circuit">Circuit · Electric Pulse</option><option value="celestial">Celestial · Spectral Light</option><option value="shadow">Shadow · Obscured Harmonics</option></select></label>
  <label class="sf-knob-slot sf-knob-1" for="sfPosition"><span class="sf-knob-name">Wave Position</span><svg class="sf-real-knob" viewBox="0 0 100 100" role="presentation" aria-hidden="true" focusable="false"><defs><radialGradient id="sfCapGradient1" cx="38%" cy="27%"><stop offset="0" stop-color="#1a2433"/><stop offset="0.64" stop-color="#0a101b"/><stop offset="1" stop-color="#03050b"/></radialGradient></defs><circle class="sf-dial-metal" cx="50" cy="50" r="47"/><circle class="sf-dial-rim" cx="50" cy="50" r="44.5"/><circle class="sf-dial-inner" cx="50" cy="50" r="42"/><circle class="sf-dial-face" cx="50" cy="50" r="34.3" fill="url(#sfCapGradient1)"/><circle class="sf-dial-track" cx="50" cy="50" r="39"/><circle class="sf-dial-progress" cx="50" cy="50" r="39" transform="rotate(-90 50 50)"/><circle class="sf-dial-tip" cx="50" cy="11" r="3.1"/></svg><strong id="sfPositionValue" class="sf-knob-value">35%</strong><input id="sfPosition" type="range" min="0" max="100" step="1" value="35" aria-label="Wave Position" title="Swipe left or right to change Wave Position" /></label>
 <label class="sf-knob-slot sf-knob-2" for="sfTravel"><span class="sf-knob-name">Travel Depth</span><svg class="sf-real-knob" viewBox="0 0 100 100" role="presentation" aria-hidden="true" focusable="false"><defs><radialGradient id="sfCapGradient2" cx="38%" cy="27%"><stop offset="0" stop-color="#1a2433"/><stop offset="0.64" stop-color="#0a101b"/><stop offset="1" stop-color="#03050b"/></radialGradient></defs><circle class="sf-dial-metal" cx="50" cy="50" r="47"/><circle class="sf-dial-rim" cx="50" cy="50" r="44.5"/><circle class="sf-dial-inner" cx="50" cy="50" r="42"/><circle class="sf-dial-face" cx="50" cy="50" r="34.3" fill="url(#sfCapGradient2)"/><circle class="sf-dial-track" cx="50" cy="50" r="39"/><circle class="sf-dial-progress" cx="50" cy="50" r="39" transform="rotate(-90 50 50)"/><circle class="sf-dial-tip" cx="50" cy="11" r="3.1"/></svg><strong id="sfTravelValue" class="sf-knob-value">35%</strong><input id="sfTravel" type="range" min="0" max="100" step="1" value="35" aria-label="Travel Depth" title="Swipe left or right to change Travel Depth" /></label>
