@@ -453,7 +453,15 @@
 #sfPanel .sf-envelope label strong{color:#d0b3ff;font-variant-numeric:tabular-nums;}
 #sfPanel .sf-envelope input[type=range]{width:100%;min-width:0;min-height:36px;accent-color:#b28af7;touch-action:pan-y;}
 </style>
-</head>
+<style id="dbVisualResonance1052">
+/* Quality affects the marker decoration only, never the pad hit area or position. */
+:root[data-db-visual-effective="eco"] .dm-orb{box-shadow:none!important}
+:root[data-db-visual-effective="eco"] .dm-trace{box-shadow:none!important;opacity:0}
+:root[data-db-visual-effective="balanced"] .dm-orb{box-shadow:0 0 10px #b398ff!important}
+:root[data-db-visual-effective="balanced"] .dm-trace{box-shadow:0 0 10px #8a66f333!important}
+:root[data-db-visual-effective="cinematic"] .dm-orb{box-shadow:0 0 12px #b398ff,0 0 25px #7757e7!important}
+:root[data-db-visual-effective="cinematic"] .dm-trace{box-shadow:0 0 18px #8a66f355!important}
+</style></head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
   <img src="assets/splash/dream-binder-splash.webp" alt="Dream Binder — Resonant Doorways" fetchpriority="high" />
@@ -1045,10 +1053,10 @@
 </div><!-- /preset-browser-overlay -->
 <dialog id="dbEvolutionLibraryDialog" class="db-evolution-dialog db-evolution-library-dialog" aria-labelledby="dbEvolutionLibraryHeading"><h2 id="dbEvolutionLibraryHeading">∞ MY RESONANCE EVOLUTIONS</h2><p>Choose a saved Evolution and load it into Source A or B to create another Binding.</p><div id="dbEvolutionLibraryList" class="db-evolution-library-list"></div><div class="db-evolution-dialog-actions"><button type="button" id="dbEvolutionLibraryClose" aria-label="Close Evolution library">CLOSE</button></div></dialog>
 <dialog id="dbEvolutionDialog" class="db-evolution-dialog" aria-labelledby="dbEvolutionHeading"><form method="dialog" id="dbEvolutionForm"><h2 id="dbEvolutionHeading">∞ RESONANCE EVOLUTION</h2><p>Name your discovery. The original sounds remain untouched.</p><label>EVOLUTION NAME<input id="dbEvolutionName" maxlength="64" required autocomplete="off" placeholder="Name your new resonance"/></label><button type="button" id="dbSuggestEvolutionName">✧ SUGGEST A NAME</button><p id="dbEvolutionDialogStatus" role="status"></p><div class="db-evolution-dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dbConfirmEvolution" value="save">SAVE EVOLUTION</button></div></form></dialog>
-<script src="visual-quality.js?v=release-10-5-1"></script>
-<script src="spectral-engine.js?v=5"></script>
+<script src="visual-quality.js?v=release-10-5-2"></script>
+<script src="spectral-engine.js?v=release-10-5-2"></script>
 <script src="app.js?v=release-10-5-1-visual-resonance"></script>
-<script src="dream-matrix.js?v=release-10-2-1b-xyz-recall" defer></script>
+<script src="dream-matrix.js?v=release-10-5-2" defer></script>
 <script src="nexus-ui.js?v=release-10-5-0-visual-quality"></script>
 <script src="atlas-static.js?v=1" defer></script>
 <script>
