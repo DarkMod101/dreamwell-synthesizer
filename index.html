@@ -436,6 +436,11 @@
 }
 #sfPanel .sf-table-slot #sfTable:focus-visible {outline:1px solid #75e8f5!important;outline-offset:-2px!important;}
 </style>
+<style id="dbDreamMatrixRandomize10_2_1a">
+#dm-randomize{grid-column:1/-1;min-width:0;min-height:44px;width:100%;padding:9px 10px;font-size:11px;letter-spacing:.12em;font-weight:700;touch-action:manipulation;background:linear-gradient(170deg,#424354,#1e1c2b 55%,#353044)!important;border-color:#9b87bf!important;color:#eee6ff!important}
+#dm-randomize:focus-visible{outline:2px solid #c6a6ff;outline-offset:2px}
+#dm-randomize:disabled{opacity:.45;cursor:not-allowed}
+</style>
 </head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -877,7 +882,7 @@
     <div id="dm-pad" class="dm-pad" role="slider" tabindex="0" aria-label="Dream Matrix XY performance pad" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><div class="dm-grid"></div><div id="dm-trace" class="dm-trace"></div><div id="dm-orb" class="dm-orb"></div><span class="dm-corner dm-tl">Y + / X −</span><span class="dm-corner dm-br">X + / Y −</span></div>
    </div>
    <div class="dm-side">
-    <div class="dm-mappings"><label>X AXIS<select id="dm-x"></select></label><label>Y AXIS<select id="dm-y"></select></label><label>Z AXIS<select id="dm-z"></select></label></div>
+    <div class="dm-mappings"><label>X AXIS<select id="dm-x"></select></label><label>Y AXIS<select id="dm-y"></select></label><label>Z AXIS<select id="dm-z"></select></label><button type="button" id="dm-randomize" title="Choose three different Dream Matrix destinations" aria-label="Randomize X, Y and Z parameter assignments">⤨ RANDOMIZE XYZ</button></div>
     <label class="dm-field">TRAJECTORY<select id="dm-path"><option value="orbit">Orbit</option><option value="ellipse">Ellipse</option><option value="eight">Figure Eight</option><option value="spiral">Spiral</option><option value="helix">Helix</option><option value="trefoil">Trefoil</option><option value="lorenz">Lorenz Attractor</option></select></label>
     <label class="dm-field">INTERACTION<select id="dm-interaction"><option value="rotate">Rotate Geometry</option><option value="perform">Perform XYZ</option></select></label>
     <label class="dm-field">Z DEPTH <output id="dm-z-value">50%</output><input type="range" id="dm-z-depth" min="0" max="100" value="50"></label>
@@ -1022,7 +1027,7 @@
 <dialog id="dbEvolutionDialog" class="db-evolution-dialog" aria-labelledby="dbEvolutionHeading"><form method="dialog" id="dbEvolutionForm"><h2 id="dbEvolutionHeading">∞ RESONANCE EVOLUTION</h2><p>Name your discovery. The original sounds remain untouched.</p><label>EVOLUTION NAME<input id="dbEvolutionName" maxlength="64" required autocomplete="off" placeholder="Name your new resonance"/></label><button type="button" id="dbSuggestEvolutionName">✧ SUGGEST A NAME</button><p id="dbEvolutionDialogStatus" role="status"></p><div class="db-evolution-dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dbConfirmEvolution" value="save">SAVE EVOLUTION</button></div></form></dialog>
 <script src="spectral-engine.js?v=5"></script>
 <script src="app.js?v=release-10-2-1-sf-matrix"></script>
-<script src="dream-matrix.js?v=release-10-2-1-sf-matrix" defer></script>
+<script src="dream-matrix.js?v=release-10-2-1a-xyz-randomizer" defer></script>
 <script src="nexus-ui.js?v=sonic-knobs-10-0-6"></script>
 <script src="atlas-static.js?v=1" defer></script>
 <script>
