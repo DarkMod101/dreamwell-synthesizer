@@ -3081,7 +3081,7 @@ function sfDisplay(){
  if(status){const ready=audioContext&&sfContexts.get(audioContext)?.ready;
   status.textContent=x.sfEnabled?(ready?'ACTIVE · AUDIO-RATE TABLE SCAN':'ENABLED · LOADING ENGINE / NEXT NOTE'):'BYPASS · ORIGINAL SOUND PRESERVED';
  }
- sfDrawChamber(performance.now());
+ sfScheduleVisual();
 }
 function sfLoad(p){const state=sfState(p);for(const id of sfIds){const e=document.getElementById(id);if(e){if(e.type==='checkbox')e.checked=state[id];else e.value=state[id];}}sfDisplay();}
 function sfEnsureAudio(ctx){
@@ -3308,28 +3308,29 @@ function sfDrawMesh(canvas,state,time,isMain,quality,active){
  }
 }
 function sfDrawChamber(ms){
- const state=sfRead(),time=ms*.001,active=sfVoices.size>0;
- const quality=document.getElementById('dbVisualQuality')?.value||'balanced';
+ const state=sfRead(),time=window.dbVisualQuality.isReducedMotion()?0:ms*.001,active=sfVoices.size>0;
+ const quality=window.dbVisualQuality.getEffectiveMode();
  sfDrawMesh(document.getElementById('sfCanvas'),state,time,true,quality,active);
  sfDrawMesh(document.getElementById('sfMiniCanvas'),state,time,false,quality,active);
  const readout=document.getElementById('sfChamberReadout');if(readout)
   readout.textContent=`${state.sfTable.toUpperCase()} · ${active&&state.sfEnabled?'LIVE SCAN':'3D TABLE MODEL'} · ${Math.round(state.sfPosition)}% POSITION`;
 }
 
+function sfScheduleVisual(){
+ if(sfIsInViewport&&!document.hidden&&!sfRaf)sfRaf=requestAnimationFrame(sfAnimate);
+}
+function sfSuspendVisual(){if(sfRaf)cancelAnimationFrame(sfRaf);sfRaf=0;}
 function sfAnimate(ms){sfRaf=0;
  if(!sfIsInViewport||document.hidden)return;
- const q=document.getElementById('dbVisualQuality')?.value||'balanced',fps=q==='eco'?12:q==='cinematic'?30:20;
- if(ms-sfLastFrame>=1000/fps){sfDrawChamber(ms);sfLastFrame=ms;}
- sfRaf=requestAnimationFrame(sfAnimate);
+ const fps=window.dbVisualQuality.getProfile().sfFps;
+ if(!sfLastFrame||ms-sfLastFrame>=1000/fps){sfDrawChamber(ms);sfLastFrame=ms;}
+ sfScheduleVisual();
 }
 function sfInitUI(){
  const host=document.getElementById('sfChassis');
- if(host&&typeof IntersectionObserver!=='undefined'){
-  const io=new IntersectionObserver(entries=>{sfIsInViewport=!!entries[0]?.isIntersecting;
-   if(sfIsInViewport&&!sfRaf)sfRaf=requestAnimationFrame(sfAnimate);
-   else if(!sfIsInViewport&&sfRaf){cancelAnimationFrame(sfRaf);sfRaf=0;}
-  },{threshold:.05});io.observe(host);
- }else if(host){sfIsInViewport=true;sfRaf=requestAnimationFrame(sfAnimate);}
+ window.dbVisualQuality.observeVisible(host,visible=>{sfIsInViewport=visible;if(visible){sfLastFrame=0;sfScheduleVisual();}else sfSuspendVisual();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)sfSuspendVisual();else {sfLastFrame=0;sfScheduleVisual();}});
+ document.addEventListener(window.dbVisualQuality.event,()=>{sfLastFrame=0;sfScheduleVisual();});
  for(const id of sfIds){const el=document.getElementById(id);el?.addEventListener(el.type==='range'?'input':'change',sfOnInput);}
  sfDisplay();
 }
@@ -19561,7 +19562,7 @@ function dbEvolutionStore(data){localStorage.setItem(DB_EVOLUTION_STORAGE,JSON.s
 
 const dbCapture = { A: null, B: null };
 let dbAudioAnalyser = null;
-let dbSpectrumFrame = 0;
+let dbSpectrumFrame = 0, dbSpectrumTimer = 0, dbSpectrumVisible = false;
 let dbSpectrumLastAt = 0;
 const dbPresetReadout={name:'Initialized',section:'Startup patch',role:'',edited:false,id:null,lastMode:'off'};
 function dbRefreshLoadedSound(){
@@ -20186,15 +20187,20 @@ function dbUpdateAlgebraStatus() {
       `Polynomial ring active · degree ${s.degree} · dimension ${s.dimension}` :
       `Polynomial field bypassed · dimension ${s.dimension}`;
 }
+function dbStopSpectrum(){clearTimeout(dbSpectrumTimer);dbSpectrumTimer=0;if(dbSpectrumFrame)cancelAnimationFrame(dbSpectrumFrame);dbSpectrumFrame=0;}
+function dbStartSpectrum(){if(dbSpectrumVisible&&!document.hidden&&!dbSpectrumFrame&&!dbSpectrumTimer)dbSpectrumFrame=requestAnimationFrame(dbDrawSpectrum);}
+function dbInitSpectrumVisual(){
+ window.dbVisualQuality.observeVisible(document.getElementById('dbSpectrumCanvas'),visible=>{dbSpectrumVisible=visible;if(visible)dbStartSpectrum();else dbStopSpectrum();});
+ document.addEventListener('visibilitychange',()=>document.hidden?dbStopSpectrum():dbStartSpectrum());
+ document.addEventListener(window.dbVisualQuality.event,()=>{dbStopSpectrum();dbStartSpectrum();});
+}
 function dbDrawSpectrum(time) {
-    // Only ~4 frames per second at rest, about 23 when voices are active.
+    dbSpectrumFrame=0;
+    if(document.hidden||!dbSpectrumVisible)return;
     const playing=Boolean(audioContext && audioContext.state==='running' &&
         (activeNotes.size || activePianoNodes.length || activeChoirNodes.length || dbHeldLayers.size));
-    const quality=document.getElementById('dbVisualQuality')?.value || 'balanced';
-    const canvasNode=document.getElementById('dbSpectrumCanvas');
-    const visible=Boolean(canvasNode?.getClientRects().length);
-    dbSpectrumFrame=setTimeout(() => requestAnimationFrame(dbDrawSpectrum),document.hidden||!visible?600:playing?(quality==='eco'?125:quality==='cinematic'?43:65):250);
-    if (document.hidden || !visible) return;
+    const profile=window.dbVisualQuality.getProfile();
+    dbSpectrumTimer=setTimeout(()=>{dbSpectrumTimer=0;dbStartSpectrum();},playing?profile.spectrumActiveMs:profile.spectrumIdleMs);
     dbSpectrumLastAt=time;
     const canvas=document.getElementById('dbSpectrumCanvas');
     const context=canvas?.getContext('2d');
@@ -20399,7 +20405,7 @@ dbRenderGallery();
 dbSyncMode();
 dbUpdateBlend();
 dbUpdateAlgebraStatus();
-dbSpectrumFrame=requestAnimationFrame(dbDrawSpectrum);
+dbInitSpectrumVisual();
 for(const id of ['dbLayerA','dbLayerB','dbSplitNote']) document.getElementById(id)?.addEventListener('change',dbSyncMode);
 dbUI.mode?.addEventListener('change',dbSyncMode);
 document.getElementById('dbBindingToggle')?.addEventListener('click',dbToggleBinding);
@@ -20524,7 +20530,7 @@ dbLoadedSound('Initialized','Startup patch','Original loading parameters');
  const pen=canvas.getContext('2d');if(!pen)return;
  let visible=false,timer=0,analyser=null,attached=null,ctx=null,buffer=null;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const quality=()=>document.getElementById('dbVisualQuality')?.value||'balanced';
+ const quality=()=>window.dbVisualQuality.getProfile();
  function detach(){if(attached&&analyser)try{attached.disconnect(analyser);}catch(_){}attached=null;}
  function stop(){clearTimeout(timer);timer=0;detach();}
  function selected(){
@@ -20554,12 +20560,13 @@ dbLoadedSound('Initialized','Startup patch','Original loading parameters');
    detach();pen.beginPath();pen.moveTo(0,h/2);pen.lineTo(w,h/2);pen.strokeStyle='#8068ad';pen.stroke();
    if(label)label.textContent=note?'FIELD · '+(reduced.matches?'REDUCED MOTION':'BYPASS'):'FIELD · STANDBY';
   }
-  if(source&&!reduced.matches)timer=setTimeout(draw,q==='eco'?200:q==='cinematic'?67:100);
+  if(source&&!reduced.matches)timer=setTimeout(draw,q.textureMs);
  }
  dbTextureVizKick=()=>{if(!visible||document.hidden){stop();return;}if(!timer)timer=setTimeout(draw,0);};
  if('IntersectionObserver'in window)new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible)dbTextureVizKick();else stop();},{threshold:.05}).observe(canvas);
  else {visible=true;dbTextureVizKick();}
  document.addEventListener('visibilitychange',()=>document.hidden?stop():dbTextureVizKick());
- document.addEventListener('change',e=>{if(e.target.id==='dbVisualQuality'||e.target.id==='noiseType')dbTextureVizKick();});
+ document.addEventListener('change',e=>{if(e.target.id==='noiseType')dbTextureVizKick();});
+ document.addEventListener(window.dbVisualQuality.event,()=>{stop();dbTextureVizKick();});
  reduced.addEventListener?.('change',()=>{stop();dbTextureVizKick();});
 })();
