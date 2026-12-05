@@ -3052,7 +3052,7 @@ function dbTextureLive(){
 // Optional one-worklet-per-Synth-voice evolving oscillator. Legacy voices run
 // unchanged because the source and dry gate are never allocated when bypassed.
 // ============================================================================
-const sfDefaults=Object.freeze({sfEnabled:false,sfTable:'analog',sfPosition:35,sfTravel:35,sfRate:.28,sfBlend:65,sfBrightness:80,sfEdge:10});
+const sfDefaults=Object.freeze({sfEnabled:false,sfTable:'analog',sfPosition:35,sfTravel:35,sfRate:.28,sfBlend:65,sfBrightness:80,sfEdge:10,sfEnvPosition:0,sfEnvBrightness:0,sfEnvEdge:0});
 const sfFamilies=Object.freeze(['analog','glass','vocal','metal','hollow','circuit','celestial','shadow']);
 const sfIds=Object.keys(sfDefaults);
 const sfContexts=new WeakMap();
@@ -3063,7 +3063,8 @@ function sfState(p={}){
   sfTable:sfFamilies.includes(p.sfTable)?p.sfTable:'analog',
   sfPosition:sfClamp(p.sfPosition??35,0,100),sfTravel:sfClamp(p.sfTravel??35,0,100),
   sfRate:sfClamp(p.sfRate??.28,.05,5),sfBlend:sfClamp(p.sfBlend??65,0,100),
-  sfBrightness:sfClamp(p.sfBrightness??80,0,100),sfEdge:sfClamp(p.sfEdge??10,0,100)};
+  sfBrightness:sfClamp(p.sfBrightness??80,0,100),sfEdge:sfClamp(p.sfEdge??10,0,100),
+  sfEnvPosition:sfClamp(p.sfEnvPosition??0,-100,100),sfEnvBrightness:sfClamp(p.sfEnvBrightness??0,-100,100),sfEnvEdge:sfClamp(p.sfEnvEdge??0,-100,100)};
 }
 function sfRead(){return sfState(Object.fromEntries(sfIds.map(id=>{
  const el=document.getElementById(id);return [id,el?(el.type==='checkbox'?el.checked:el.value):sfDefaults[id]];
@@ -3073,6 +3074,7 @@ function sfDisplay(){
  for(const id of ['sfPosition','sfTravel','sfRate','sfBlend','sfBrightness','sfEdge']){
   const el=document.getElementById(id+'Value');if(el)el.textContent=id==='sfRate'?x[id].toFixed(2)+' Hz':Math.round(x[id])+'%';
  }
+ for(const id of ['sfEnvPosition','sfEnvBrightness','sfEnvEdge']){const el=document.getElementById(id+'Value');if(el)el.textContent=(x[id]>0?'+':'')+Math.round(x[id])+'%';}
  const status=document.getElementById('sfStatus');
  if(status){const ready=audioContext&&sfContexts.get(audioContext)?.ready;
   status.textContent=x.sfEnabled?(ready?'ACTIVE · AUDIO-RATE TABLE SCAN':'ENABLED · LOADING ENGINE / NEXT NOTE'):'BYPASS · ORIGINAL SOUND PRESERVED';
@@ -3084,7 +3086,7 @@ function sfEnsureAudio(ctx){
  if(!ctx?.audioWorklet||typeof AudioWorkletNode==='undefined')return Promise.resolve(false);
  let state=sfContexts.get(ctx);if(state)return state.promise;
  state={ready:false,promise:null};sfContexts.set(ctx,state);
- state.promise=ctx.audioWorklet.addModule('sonic-foundations-processor.js?v=10-0-core').then(()=>{
+ state.promise=ctx.audioWorklet.addModule('sonic-foundations-processor.js?v=10-2-2-envelope').then(()=>{
   state.ready=true;sfDisplay();return true;
  }).catch(error=>{state.error=String(error);sfDisplay();return false;});
  return state.promise;
@@ -3096,6 +3098,7 @@ function sfApplyVoice(voice,s,ctx){
  const set=(key,val)=>{const param=w.node.parameters.get(key);param?.setTargetAtTime(val,t,.025);};
  set('position',s.sfPosition/100);set('travel',s.sfTravel/100);set('speed',s.sfRate);
  set('brightness',s.sfBrightness/100);set('edge',s.sfEdge/100);
+ set('envPosition',s.sfEnvPosition/100);set('envBrightness',s.sfEnvBrightness/100);set('envEdge',s.sfEnvEdge/100);
  if(w.family!==s.sfTable){w.node.port.postMessage({type:'family',value:s.sfTable});w.family=s.sfTable;}
  // The original A/B sound retains its source when this feature is bypassed.
  const amt=s.sfEnabled?s.sfBlend/100:0;
@@ -3130,7 +3133,8 @@ function sfCreateVoice(ctx,freq,filter,settings,fromFrequency=freq,glideSeconds=
   numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
   processorOptions:{family:settings.sfTable},
   parameterData:{frequency:sfClamp(freq,8,15000),position:settings.sfPosition/100,
-   travel:settings.sfTravel/100,speed:settings.sfRate,brightness:settings.sfBrightness/100,edge:settings.sfEdge/100}
+   travel:settings.sfTravel/100,speed:settings.sfRate,brightness:settings.sfBrightness/100,edge:settings.sfEdge/100,
+   envelope:0,envPosition:settings.sfEnvPosition/100,envBrightness:settings.sfEnvBrightness/100,envEdge:settings.sfEnvEdge/100}
  });}catch(error){console.warn('Sonic Foundations voice unavailable:',error);return null;}
  const freqParam=node.parameters.get('frequency');
  const tuning=Math.pow(2,aCents/1200);
@@ -3141,6 +3145,31 @@ function sfCreateVoice(ctx,freq,filter,settings,fromFrequency=freq,glideSeconds=
  node.connect(wet);wet.connect(filter);
  const voice={node,wet,dry,settings,family:settings.sfTable};sfVoices.add(voice);
  return voice;
+}
+// Release 10.2.2: per-voice linear modulation envelope, synchronized to the
+// existing amplitude ADSR timing. It never writes the editor/base parameters.
+function sfStartEnvelope(note){
+ const w=note?.sfVoice,e=note?.dbAmpEnvelope,p=w?.node.parameters.get('envelope');
+ if(!p||!e)return;
+ const start=e.start,attack=e.attack,decay=e.decay,sustain=sfClamp(e.sustain/e.peak,0,1);
+ w.envelope={start,attack,decay,sustain,release:null};
+ p.setValueAtTime(0,start);p.linearRampToValueAtTime(1,start+attack);
+ p.linearRampToValueAtTime(sustain,start+attack+decay);
+}
+function sfEnvelopeAt(e,t){
+ if(e.release){const r=e.release;return r.held*(1-sfClamp((t-r.start)/(r.end-r.start),0,1));}
+ const elapsed=t-e.start;
+ if(elapsed<=0)return 0;
+ if(elapsed<e.attack)return elapsed/e.attack;
+ if(elapsed<e.attack+e.decay)return 1+(e.sustain-1)*(elapsed-e.attack)/e.decay;
+ return e.sustain;
+}
+function sfReleaseEnvelope(note,now,seconds){
+ const w=note?.sfVoice,e=w?.envelope,p=w?.node.parameters.get('envelope');
+ if(!p||!e)return;
+ const held=sfEnvelopeAt(e,now),end=now+Math.max(.001,seconds);
+ p.cancelScheduledValues(now);p.setValueAtTime(held,now);p.linearRampToValueAtTime(0,end);
+ e.release={start:now,end,held};
 }
 function sfReleaseVoice(note,seconds){const w=note?.sfVoice;if(!w)return;
  try{w.node.port.postMessage({type:'stop',seconds:sfClamp(seconds,.02,15)});}catch(_){}
@@ -3733,6 +3762,7 @@ stereoPanner.connect(delayNode);
   noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.initial,dbAmpEnvelope.start);
   noteGain.gain.exponentialRampToValueAtTime(dbAmpEnvelope.peak,dbAmpEnvelope.start+dbAmpEnvelope.attack);
   noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.sustain,dbAmpEnvelope.start+dbAmpEnvelope.attack+dbAmpEnvelope.decay);
+  sfStartEnvelope(voice);
   queueMicrotask(()=>dbTextureVizKick());
   return voice;
 }
@@ -4019,6 +4049,7 @@ function dbSynthEnvelopeAt(e, t) {
   return e.sustain;
 }
 function dbScheduleSynthRelease(note, now, seconds) {
+  sfReleaseEnvelope(note,now,seconds);
   const gain=note.noteGain.gain;
   const held=Math.max(0,note.dbAmpEnvelope?dbSynthEnvelopeAt(note.dbAmpEnvelope,now):gain.value);
   const end=now+seconds;
@@ -4058,6 +4089,7 @@ function dbRetireSynthTail(note,ctx) {
     note.noiseSource,note.noiseSource?.textureLFO,note.lfoNodes?.lfo,note.lfoNodes?.second,
     note.genesisFilterEnv?.src,...(note.agSources||[]),...(note.livingTextureNodes||[]),...(note.unisonOscillators||[]).map(x=>x.osc)];
   for(const source of sources)try{source?.stop?.(stop);}catch(_){}
+  sfReleaseEnvelope(note,now,.04);
   sfReleaseVoice(note,.06);
   for(const effect of [note.resonantField,note.dbRing,note.dbSH,note.dbGate])effect?.shorten?.(.06);
   // V5 spectral voice has public parts and a release flag; stop its oscillators
