@@ -13,7 +13,8 @@ for(const sel of axes){
 axes.forEach((s,i)=>s.value=available.find(v=>v[0]===(['cutoff','reverbMix','delayMix'][i]))?.[0]||available[Math.min(i,available.length-1)][0]);
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));let v=[.5,.5,.5],angleX=.3,angleY=-.4,run=false,phase=0,raf=0,last=0,lastAudio=0,lastVisual=0,drag=null,priorFocus=null;
 const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)return;
-function apply(id,p,force=false){const e=$(id);if(!e||e.type!=='range')return;const min=Number(e.min),max=Number(e.max),step=Number(e.step);let val=min+(max-min)*clamp(p);if(Number.isFinite(step)&&step>0)val=min+Math.round((val-min)/step)*step;val=clamp(val,min,max);if(!force&&Math.abs(Number(e.value)-val)<1e-8)return;e.value=String(val);const ev=new Event('input',{bubbles:true});ev.dbDreamMatrix=true;e.dispatchEvent(ev)}
+function apply(id,p,force=false){const e=$(id);if(!e||e.type!=='range')return;const min=Number(e.min),max=Number(e.max),step=Number(e.step);let val=min+(max-min)*clamp(p);if(Number.isFinite(step)&&step>0)val=min+Math.round((val-min)/step)*step;val=clamp(val,min,max);writeValue(id,val,force)}
+function writeValue(id,val,force=false){const e=$(id);if(!e||e.type!=='range'||!Number.isFinite(val))return;val=clamp(val,Number(e.min),Number(e.max));if(!force&&Math.abs(Number(e.value)-val)<1e-8)return;e.value=String(val);const ev=new Event('input',{bubbles:true});ev.dbDreamMatrix=true;e.dispatchEvent(ev)}
 function update(n,send=true,forceId=null){v=n.map(q=>clamp(q));$('dm-values').textContent=v.map((q,i)=>'XYZ'[i]+' '+Math.round(q*100)+'%').join(' · ');$('dm-z-depth').value=Math.round(v[2]*100);$('dm-z-value').textContent=Math.round(v[2]*100)+'%';$('dm-orb').style.left=$('dm-trace').style.left=v[0]*100+'%';$('dm-orb').style.top=$('dm-trace').style.top=(1-v[1])*100+'%';pad.setAttribute('aria-valuenow',Math.round(v[0]*100));if(send){const used=new Set();axes.forEach((s,i)=>{if(!used.has(s.value)){apply(s.value,v[i],(forceId instanceof Set?forceId.has(s.value):s.value===forceId));used.add(s.value)}})}}
 function path(t,type){const a=t*2*Math.PI;let x=0,y=0,z=0;switch(type){case 'orbit':x=Math.cos(a);y=Math.sin(a);z=Math.sin(a);break;case 'ellipse':x=Math.cos(a);y=.55*Math.sin(a);z=Math.sin(a+.8);break;case 'eight':x=Math.sin(a);y=Math.sin(2*a)/2;z=Math.cos(a);break;case 'spiral':{let r=.15+.85*(.5+.5*Math.sin(a/3));x=r*Math.cos(a);y=r*Math.sin(a);z=Math.sin(a/2);break}case 'helix':x=Math.cos(a);y=Math.sin(a);z=(2*((t%1+1)%1)-1);break;case 'trefoil':x=(Math.sin(a)+2*Math.sin(2*a))/3;y=(Math.cos(a)-2*Math.cos(2*a))/3;z=-Math.sin(3*a);break;case 'lorenz':{const f=lorenz[Math.floor(((t%1+1)%1)*(lorenz.length-1))];return f}default:x=Math.sin(3*a+.2);y=Math.sin(2*a);z=Math.sin(5*a+.5)}return [x,y,z]}
 // Precomputed, bounded Lorenz trajectory; normalized independently to [-1,1].
@@ -45,27 +46,67 @@ $('dm-run').addEventListener('click',()=>setRunning(!run));$('dm-center').addEve
 $('dm-path').addEventListener('change',()=>{$('dm-shape-label').textContent=$('dm-path').selectedOptions[0].textContent.toUpperCase();phase=0;paint()});
 $('dm-speed').addEventListener('input',()=>{$('dm-speed-value').textContent=Number($('dm-speed').value).toFixed(2)+' Hz'});
 $('dm-scale').addEventListener('input',()=>{$('dm-scale-value').textContent=$('dm-scale').value+'%';paint()});
-// Release 10.2.1a: shuffle destinations, not trajectory settings or coordinates.
-const randomizeButton=$('dm-randomize');
+// Release 10.2.1b: two-slot XYZ recall. Keep only the affected range controls.
+const randomizeButton=$('dm-randomize'),previousButton=$('dm-previous'),currentButton=$('dm-current');
+let recall=null;
+const readAxes=()=>axes.map(s=>s.value);
+const contextKey=()=>JSON.stringify([
+ typeof dbPresetReadout!=='undefined'?dbPresetReadout.id:null,
+ typeof dbPresetReadout!=='undefined'?dbPresetReadout.name:$('dbLoadedPresetName')?.textContent,
+ typeof currentResonanceSource!=='undefined'?currentResonanceSource:null,
+ ...['dbPerformanceMode','dbLayerA','dbLayerB','dbBindingEditTarget'].map(id=>$(id)?.value??null)
+]);
+function snapshot(ids){return {axes:readAxes(),coords:[...v],values:Object.fromEntries(ids.map(id=>[id,Number($(id).value)]))}}
+function refreshRecall(){
+ if(!previousButton||!currentButton)return;
+ previousButton.disabled=!recall||recall.active==='previous';
+ currentButton.disabled=!recall||recall.active==='current';
+ previousButton.setAttribute('aria-pressed',String(recall?.active==='previous'));
+ currentButton.setAttribute('aria-pressed',String(recall?.active==='current'));
+}
+function clearRecall(){recall=null;refreshRecall()}
+function checkRecallContext(){if(recall&&recall.context!==contextKey())clearRecall()}
+function recallSlot(slot){
+ checkRecallContext();if(!recall||recall.active===slot)return;
+ // Capture the departing side, so manual XY movement while auditioning is retained.
+ recall[recall.active]=snapshot(recall.ids);
+ const target=recall[slot],mapped=new Set(target.axes);
+ axes.forEach((s,i)=>{s.value=target.axes[i]});
+ // Restore controls that the other combination left behind. When paused,
+ // restore exact saved control values and coordinates, including pre-randomize values.
+ // When running, preserve phase and let the active trajectory drive the recalled axes.
+ for(const id of recall.ids)if(!run||!mapped.has(id))writeValue(id,target.values[id],sfMappingIds.has(id));
+ if(run)update(v,true,new Set(target.axes.filter(id=>sfMappingIds.has(id))));
+ else update(target.coords,false);
+ recall.active=slot;refreshRecall();paint();
+}
 if(randomizeButton){
  randomizeButton.disabled=available.length<axes.length;
  randomizeButton.addEventListener('click',()=>{
   if(available.length<axes.length)return;
-  const previous=axes.map(s=>s.value),oldSet=new Set(previous),pool=available.map(([id])=>id);
-  // Partial Fisher-Yates: choose three distinct, compatible destinations.
-  for(let i=0;i<axes.length;i++){const j=i+Math.floor(Math.random()*(pool.length-i));[pool[i],pool[j]]=[pool[j],pool[i]]}
+  checkRecallContext();
+  const previous=readAxes(),oldSet=new Set(previous),pool=available.map(([id])=>id);
+  for(let i=0;i<axes.length;i++){const k=i+Math.floor(Math.random()*(pool.length-i));[pool[i],pool[k]]=[pool[k],pool[i]]}
   const next=pool.slice(0,axes.length);
-  // Prefer a genuinely new trio, not merely a rearrangement of the old one.
   if(next.every(id=>oldSet.has(id))){
    if(pool.length>axes.length)next[Math.floor(Math.random()*axes.length)]=pool[axes.length];
    else if(next.every((id,i)=>id===previous[i]))next.push(next.shift());
   }
-  // Commit all three assignments before dispatching a single Matrix update.
+  const ids=[...new Set([...previous,...next])];
+  const before=snapshot(ids),context=contextKey();
   axes.forEach((s,i)=>{s.value=next[i]});
   update(v,true,new Set(next.filter(id=>sfMappingIds.has(id))));
-  paint();
+  recall={ids,context,previous:before,current:snapshot(ids),active:'current'};
+  refreshRecall();paint();
  });
 }
-for(const s of axes)s.addEventListener('change',()=>update(v,true,sfMappingIds.has(s.value)?s.value:null));
+previousButton?.addEventListener('click',()=>recallSlot('previous'));
+currentButton?.addEventListener('click',()=>recallSlot('current'));
+// Manual destination changes start a new comparison; no stale sound/source recall.
+for(const s of axes)s.addEventListener('change',()=>{clearRecall();update(v,true,sfMappingIds.has(s.value)?s.value:null)});
+for(const id of ['dbPerformanceMode','dbLayerA','dbLayerB','dbBindingEditTarget'])$(id)?.addEventListener('change',clearRecall);
+for(const id of ['dbInitializeSound','openPresetBrowser','dbAtlasHero'])$(id)?.addEventListener('click',clearRecall);
+$('dm-launch').addEventListener('click',checkRecallContext);
+refreshRecall();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else ensure()});window.addEventListener('resize',()=>{if(!modal.hidden)paint()});
 })();
