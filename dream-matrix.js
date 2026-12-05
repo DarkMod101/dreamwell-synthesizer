@@ -20,32 +20,42 @@ function path(t,type){const a=t*2*Math.PI;let x=0,y=0,z=0;switch(type){case 'orb
 // Precomputed, bounded Lorenz trajectory; normalized independently to [-1,1].
 const lorenz=[];{let x=.1,y=0,z=0;for(let i=0;i<3400;i++){const dt=.006,dx=10*(y-x),dy=x*(28-z)-y,dz=x*y-(8/3)*z;x+=dt*dx;y+=dt*dy;z+=dt*dz;if(i>400&&i%2===0)lorenz.push([x/25,y/30,(z-25)/27].map(q=>clamp(q,-1,1)))}}
 function trajectory(t){const p=path(t,$('dm-path').value),scale=Number($('dm-scale').value)/100;return p.map(q=>clamp(.5+q*.49*scale))}
-function projected(p,w,h){let x=p[0],y=p[1],z=p[2];let ca=Math.cos(angleY),sa=Math.sin(angleY);let X=x*ca-z*sa,Z=x*sa+z*ca;ca=Math.cos(angleX);sa=Math.sin(angleX);let Y=y*ca-Z*sa;Z=y*sa+Z*ca;let perspective=2.8/(2.8+Z*.38),r=Math.min(w,h)*.31;return [w/2+X*r*perspective,h/2-Y*r*perspective]}
-function paint(){let w=canvas.clientWidth,h=canvas.clientHeight;if(w<1||h<1)return;const dpr=Math.min(window.devicePixelRatio||1,1.5),pw=Math.round(w*dpr),ph=Math.round(h*dpr);if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#080d18';ctx.fillRect(0,0,w,h);
-ctx.lineWidth=1;for(let k=-5;k<=5;k++){ctx.strokeStyle='#56617e26';for(let axis=0;axis<2;axis++){let a=axis===0?[k/5,-1,-1]:[-1,k/5,-1],b=axis===0?[k/5,1,-1]:[1,k/5,-1];let p=projected(a,w,h),q=projected(b,w,h);ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke()}}
-for(let axis=0;axis<3;axis++){let a=[0,0,0],b=[0,0,0];a[axis]=-1.25;b[axis]=1.25;let p=projected(a,w,h),q=projected(b,w,h);ctx.strokeStyle=['#b8a1ff','#8fe4df','#efc58c'][axis];ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke();ctx.font='bold 12px sans-serif';ctx.fillText('XYZ'[axis],q[0]+5,q[1]-4)}
-// Actual mathematical trajectory, not a decorative unrelated animation.
-const steps=220,scale=Number($('dm-scale').value)/100;ctx.beginPath();for(let i=0;i<=steps;i++){let q=path(i/steps,$('dm-path').value).map(n=>n*scale),p=projected(q,w,h);if(i===0)ctx.moveTo(...p);else ctx.lineTo(...p)}ctx.strokeStyle='#9bb8f6';ctx.lineWidth=1.7;ctx.shadowColor='#758bf8';ctx.shadowBlur=9;ctx.stroke();ctx.shadowBlur=0;
-let marker=projected(v.map(n=>(n-.5)*2),w,h);ctx.beginPath();ctx.arc(...marker,5,0,Math.PI*2);ctx.fillStyle='#e9f4ff';ctx.shadowColor='#8acaff';ctx.shadowBlur=16;ctx.fill();ctx.shadowBlur=0;
+// 10.5.2 — drawing cadence and geometry budgets are independent of modulation.
+const quality=()=>window.dbVisualQuality.getProfile().matrixVisual;
+let visible=false,dirty=true,cache=null,history=[];
+function projector(w,h){const cy=Math.cos(angleY),sy=Math.sin(angleY),cx=Math.cos(angleX),sx=Math.sin(angleX),r=Math.min(w,h)*.31;return p=>{let [x,y,z]=p;const X=x*cy-z*sy,Z=x*sy+z*cy,Y=y*cx-Z*sx,depth=y*sx+Z*cx,k=2.8/(2.8+depth*.38);return [w/2+X*r*k,h/2-Y*r*k]}}
+function paint(){const w=canvas.clientWidth,h=canvas.clientHeight;if(w<1||h<1)return;const q=quality(),dpr=Math.min(window.devicePixelRatio||1,q.dpr),pw=Math.round(w*dpr),ph=Math.round(h*dpr);if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph}ctx.setTransform(pw/w,0,0,ph/h,0,0);ctx.fillStyle='#080d18';ctx.fillRect(0,0,w,h);
+const project=projector(w,h),scale=Number($('dm-scale').value)/100,type=$('dm-path').value;
+if(q.glow===2){const bg=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*.6);bg.addColorStop(0,'#192740');bg.addColorStop(1,'#080d18');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h)}
+ctx.lineWidth=1;ctx.strokeStyle='#56617e26';ctx.beginPath();for(let k=-q.grid;k<=q.grid;k++){for(let axis=0;axis<2;axis++){const a=axis===0?[k/q.grid,-1,-1]:[-1,k/q.grid,-1],b=axis===0?[k/q.grid,1,-1]:[1,k/q.grid,-1];ctx.moveTo(...project(a));ctx.lineTo(...project(b))}}ctx.stroke();
+for(let axis=0;axis<3;axis++){const a=[0,0,0],b=[0,0,0];a[axis]=-1.25;b[axis]=1.25;const p=project(a),r=project(b);ctx.strokeStyle=ctx.fillStyle=['#b8a1ff','#8fe4df','#efc58c'][axis];ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...r);ctx.stroke();ctx.font='bold 12px sans-serif';ctx.fillText('XYZ'[axis],r[0]+5,r[1]-4)}
+const key=[w,h,angleX,angleY,type,scale,q.steps].join('|');if(cache?.key!==key){const points=[];for(let i=0;i<=q.steps;i++)points.push(project(path(i/q.steps,type).map(n=>n*scale)));cache={key,points}}
+ctx.beginPath();cache.points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.lineJoin='round';ctx.lineCap='round';if(q.glow===2){ctx.strokeStyle='#687fea19';ctx.lineWidth=8;ctx.stroke()}if(q.glow){ctx.strokeStyle='#758bf835';ctx.lineWidth=4;ctx.stroke()}ctx.strokeStyle='#9bb8f6';ctx.lineWidth=1.5;ctx.stroke();
+// Decorative samples remain on the actual path; the trail records real XYZ positions.
+for(let i=0;i<q.sparks;i++){const p=cache.points[Math.floor((i+.5)/q.sparks*q.steps)];ctx.beginPath();ctx.arc(...p,3,0,Math.PI*2);ctx.fillStyle='#8bbdff25';ctx.fill();ctx.beginPath();ctx.arc(...p,1,0,Math.PI*2);ctx.fillStyle='#b6cfff';ctx.fill()}
+if(run&&q.trail){history.push([...v]);if(history.length>q.trail)history.shift()}else history=[];
+for(let i=1;i<history.length;i++){const a=project(history[i-1].map(n=>(n-.5)*2)),b=project(history[i].map(n=>(n-.5)*2));ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle=`rgba(171,157,255,${.15+.65*i/history.length})`;ctx.lineWidth=q.glow===2?2.8:1.8;ctx.stroke()}
+const marker=project(v.map(n=>(n-.5)*2));if(q.glow){for(const r of (q.glow===2?[13,8]:[7])){ctx.beginPath();ctx.arc(...marker,r,0,Math.PI*2);ctx.fillStyle='#8acaff26';ctx.fill()}}ctx.beginPath();ctx.arc(...marker,4,0,Math.PI*2);ctx.fillStyle='#e9f4ff';ctx.fill();
 }
-function stop(){if(raf)cancelAnimationFrame(raf);raf=0;last=0;lastAudio=0;lastVisual=0}
-function tick(now){if(modal.hidden||document.hidden){stop();return}if(!last)last=now;let dt=Math.min(.06,(now-last)/1000);last=now;if(run){phase+=dt*Number($('dm-speed').value);if(now-lastAudio>30){update(trajectory(phase));lastAudio=now}}if(now-lastVisual>33){paint();lastVisual=now}raf=requestAnimationFrame(tick)}
-function ensure(){if(!raf&&!modal.hidden&&!document.hidden)raf=requestAnimationFrame(tick)}
-function setRunning(b){run=b;$('dm-run').textContent=b?'Ⅱ PAUSE PATH':'▶ START PATH';$('dm-run').setAttribute('aria-pressed',String(b));ensure()}
-function open(){priorFocus=document.activeElement;modal.hidden=false;modal.setAttribute('aria-hidden','false');$('dm-close').focus();ensure()}
+function stop(){if(raf)cancelAnimationFrame(raf);raf=0;last=0;lastAudio=0;lastVisual=0;history=[];dirty=true}
+function tick(now){raf=0;if(modal.hidden||document.hidden){stop();return}if(!last)last=now;let dt=Math.min(.06,(now-last)/1000);last=now;if(run){phase+=dt*Number($('dm-speed').value);if(now-lastAudio>30){update(trajectory(phase));lastAudio=now;dirty=true}}if(visible&&dirty&&now-lastVisual>=1000/quality().fps-.5){paint();lastVisual=now;dirty=false}if(run||(visible&&dirty))raf=requestAnimationFrame(tick);else last=0}
+function ensure(){if(!raf&&!modal.hidden&&!document.hidden&&(run||(visible&&dirty)))raf=requestAnimationFrame(tick)}
+function requestPaint(){dirty=true;history=[];ensure()}
+function setRunning(b){run=b;requestPaint();$('dm-run').textContent=b?'Ⅱ PAUSE PATH':'▶ START PATH';$('dm-run').setAttribute('aria-pressed',String(b));ensure()}
+function open(){priorFocus=document.activeElement;modal.hidden=false;modal.setAttribute('aria-hidden','false');$('dm-close').focus();requestPaint()}
 function close(){stop();modal.hidden=true;modal.setAttribute('aria-hidden','true');priorFocus?.focus?.()}
 function xy(e,el){let r=el.getBoundingClientRect();return [clamp((e.clientX-r.left)/r.width),clamp(1-(e.clientY-r.top)/r.height)]}
-function down(e,kind){if(drag)return;drag={id:e.pointerId,kind,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);if(kind==='pad'||$('dm-interaction').value==='perform'){setRunning(false);let p=xy(e,e.currentTarget);update([p[0],p[1],v[2]]);paint()}}
-function moving(e){if(!drag||e.pointerId!==drag.id)return;if(drag.kind==='geometry'&&$('dm-interaction').value==='rotate'){angleY+=(e.clientX-drag.x)*.009;angleX+=(e.clientY-drag.y)*.009;angleX=clamp(angleX,-1.5,1.5);paint()}else{let p=xy(e,e.currentTarget);update([p[0],p[1],v[2]]);paint()}drag.x=e.clientX;drag.y=e.clientY}
-function up(e){if(!drag||e.pointerId!==drag.id)return;drag=null;if(!run&&!$('dm-hold').checked){update([.5,.5,.5]);paint()}}
+function down(e,kind){if(drag)return;drag={id:e.pointerId,kind,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);if(kind==='pad'||$('dm-interaction').value==='perform'){setRunning(false);let p=xy(e,e.currentTarget);update([p[0],p[1],v[2]]);requestPaint()}}
+function moving(e){if(!drag||e.pointerId!==drag.id)return;if(drag.kind==='geometry'&&$('dm-interaction').value==='rotate'){angleY+=(e.clientX-drag.x)*.009;angleX+=(e.clientY-drag.y)*.009;angleX=clamp(angleX,-1.5,1.5);requestPaint()}else{let p=xy(e,e.currentTarget);update([p[0],p[1],v[2]]);requestPaint()}drag.x=e.clientX;drag.y=e.clientY}
+function up(e){if(!drag||e.pointerId!==drag.id)return;drag=null;if(!run&&!$('dm-hold').checked){update([.5,.5,.5]);requestPaint()}}
 for(const [el,kind] of [[pad,'pad'],[canvas,'geometry']]){el.addEventListener('pointerdown',e=>down(e,kind));el.addEventListener('pointermove',moving);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)}
 $('dm-launch').addEventListener('click',open);$('dm-close').addEventListener('click',close);modal.addEventListener('pointerdown',e=>{if(e.target===modal)close()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)close()});
-pad.addEventListener('keydown',e=>{let delta=e.shiftKey?.1:.025,n=[...v];if(e.key==='ArrowRight')n[0]+=delta;else if(e.key==='ArrowLeft')n[0]-=delta;else if(e.key==='ArrowUp')n[1]+=delta;else if(e.key==='ArrowDown')n[1]-=delta;else return;e.preventDefault();setRunning(false);update(n);paint()});
-$('dm-z-depth').addEventListener('input',e=>{setRunning(false);update([v[0],v[1],Number(e.target.value)/100]);paint()});
-$('dm-run').addEventListener('click',()=>setRunning(!run));$('dm-center').addEventListener('click',()=>{setRunning(false);update([.5,.5,.5]);paint()});
-$('dm-path').addEventListener('change',()=>{$('dm-shape-label').textContent=$('dm-path').selectedOptions[0].textContent.toUpperCase();phase=0;paint()});
+pad.addEventListener('keydown',e=>{let delta=e.shiftKey?.1:.025,n=[...v];if(e.key==='ArrowRight')n[0]+=delta;else if(e.key==='ArrowLeft')n[0]-=delta;else if(e.key==='ArrowUp')n[1]+=delta;else if(e.key==='ArrowDown')n[1]-=delta;else return;e.preventDefault();setRunning(false);update(n);requestPaint()});
+$('dm-z-depth').addEventListener('input',e=>{setRunning(false);update([v[0],v[1],Number(e.target.value)/100]);requestPaint()});
+$('dm-run').addEventListener('click',()=>setRunning(!run));$('dm-center').addEventListener('click',()=>{setRunning(false);update([.5,.5,.5]);requestPaint()});
+$('dm-path').addEventListener('change',()=>{$('dm-shape-label').textContent=$('dm-path').selectedOptions[0].textContent.toUpperCase();phase=0;requestPaint()});
 $('dm-speed').addEventListener('input',()=>{$('dm-speed-value').textContent=Number($('dm-speed').value).toFixed(2)+' Hz'});
-$('dm-scale').addEventListener('input',()=>{$('dm-scale-value').textContent=$('dm-scale').value+'%';paint()});
+$('dm-scale').addEventListener('input',()=>{$('dm-scale-value').textContent=$('dm-scale').value+'%';requestPaint()});
 // Release 10.2.1b: two-slot XYZ recall. Keep only the affected range controls.
 const randomizeButton=$('dm-randomize'),previousButton=$('dm-previous'),currentButton=$('dm-current');
 let recall=null;
@@ -78,7 +88,7 @@ function recallSlot(slot){
  for(const id of recall.ids)if(!run||!mapped.has(id))writeValue(id,target.values[id],sfMappingIds.has(id));
  if(run)update(v,true,new Set(target.axes.filter(id=>sfMappingIds.has(id))));
  else update(target.coords,false);
- recall.active=slot;refreshRecall();paint();
+ recall.active=slot;refreshRecall();requestPaint();
 }
 if(randomizeButton){
  randomizeButton.disabled=available.length<axes.length;
@@ -97,7 +107,7 @@ if(randomizeButton){
   axes.forEach((s,i)=>{s.value=next[i]});
   update(v,true,new Set(next.filter(id=>sfMappingIds.has(id))));
   recall={ids,context,previous:before,current:snapshot(ids),active:'current'};
-  refreshRecall();paint();
+  refreshRecall();requestPaint();
  });
 }
 previousButton?.addEventListener('click',()=>recallSlot('previous'));
@@ -108,5 +118,8 @@ for(const id of ['dbPerformanceMode','dbLayerA','dbLayerB','dbBindingEditTarget'
 for(const id of ['dbInitializeSound','openPresetBrowser','dbAtlasHero'])$(id)?.addEventListener('click',clearRecall);
 $('dm-launch').addEventListener('click',checkRecallContext);
 refreshRecall();
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else ensure()});window.addEventListener('resize',()=>{if(!modal.hidden)paint()});
+window.dbVisualQuality.observeVisible(canvas,v=>{visible=v;requestPaint()});
+ document.addEventListener(window.dbVisualQuality.event,()=>{cache=null;requestPaint()});
+ if(typeof ResizeObserver==='function')new ResizeObserver(requestPaint).observe(canvas);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else requestPaint()});window.addEventListener('resize',()=>{if(!modal.hidden)requestPaint()});
 })();
