@@ -131,6 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
   qualityHolder.className='db-visual-quality';
   qualityHolder.append(quality);
   document.querySelector('.db-console-top')?.append(qualityHolder);
+  window.dbVisualQuality.mount(quality);
 
   function restoreRack() {
     if (focusedPanel && focusedHome) focusedHome.append(focusedPanel);
@@ -405,7 +406,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } else if(key==='noise'){
       const intensity=read('noiseAmount');
-      const count=quality.value==='cinematic'?20:quality.value==='balanced'?11:0;
+      const count=window.dbVisualQuality.getProfile().rackParticles;
       for(let i=0;i<count;i++){
         const p=particles[i],x=(p.x+.01*time*p.v)%1*w,y=(p.y+Math.sin(time*p.v+i)*.02)*h;
         c.fillStyle=`rgba(175,147,232,${.13+.52*Math.min(1,intensity)})`;
@@ -422,33 +423,40 @@ document.addEventListener('DOMContentLoaded', () => {
       curve(c,w,h,t=>.57- Math.sin(t*TAU*4)*(.08+presence*.28),'#d6b98b',1.8);
     }
   }
+  const visibleCanvases=new Set();
+  const visualPolicy=window.dbVisualQuality;
+  const canDraw=()=>!document.hidden&&live&&(visibleCanvases.has(visualCanvas)||(visualPolicy.getProfile().rackCanvases&&rackCanvases.some(([canvas])=>visibleCanvases.has(canvas))));
+  function stopFrame(){if(rafId!==null)cancelAnimationFrame(rafId);rafId=null;}
+  function syncFrame(){if(canDraw()){if(rafId===null)rafId=requestAnimationFrame(draw);}else stopFrame();}
   function draw(timeMs){
-    if(!live) return;
-    rafId=requestAnimationFrame(draw);
-    if(document.hidden) return;
+    rafId=null;
+    if(!canDraw())return;
+    syncFrame();
+    const profile=visualPolicy.getProfile();
     const playing=Boolean(document.querySelector('.key:active'));
-    const fps=reduced.matches?4:quality.value==='eco'?7:quality.value==='cinematic'?24:(playing?22:15);
+    const fps=reduced.matches?4:playing?profile.workstationActiveFps:profile.workstationIdleFps;
     if(timeMs-lastAt<1000/fps) return;
     lastAt=timeMs;frameNum++;
     const t=reduced.matches?0:timeMs/1000;
-    if(ctx && visualCanvas && visualCanvas.getClientRects().length){
+    if(ctx && visibleCanvases.has(visualCanvas)){
       const w=visualCanvas.width,h=visualCanvas.height;
       initCanvas(ctx,w,h);grid(ctx,w,h);field(ctx,w,h,t);
       ctx.fillStyle='#aab8cf';ctx.font='12px sans-serif';ctx.fillText('PARAMETER MODEL  /  '+currentPage.toUpperCase(),17,h-16);
     }
-    if(quality.value!=='eco'){
+    if(profile.rackCanvases){
       for(const [canvas,c] of rackCanvases){
-        if(!c || !canvas.getClientRects().length) continue;
+        if(!c || !visibleCanvases.has(canvas)) continue;
         const w=canvas.width,h=canvas.height;
         initCanvas(c,w,h);grid(c,w,h);drawRack(c,w,h,canvas.dataset.rackCanvas,t);
       }
     }
   }
-  rafId=requestAnimationFrame(draw);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden) lastAt=0;});
-  window.addEventListener('pagehide',()=>{
-    live=false;if(rafId!==null) cancelAnimationFrame(rafId);
-    clearInterval(refreshInterval);
-  },{once:true});
+  for(const canvas of [visualCanvas,...rackCanvases.map(([canvas])=>canvas)]){
+    visualPolicy.observeVisible(canvas,visible=>{if(visible)visibleCanvases.add(canvas);else visibleCanvases.delete(canvas);lastAt=0;syncFrame();});
+  }
+  document.addEventListener('visibilitychange',()=>{lastAt=0;syncFrame();});
+  document.addEventListener(visualPolicy.event,()=>{lastAt=0;syncFrame();});
+  window.addEventListener('pagehide',()=>{live=false;stopFrame();});
+  window.addEventListener('pageshow',()=>{live=true;lastAt=0;syncFrame();});
   selectPane('source');
 })();
