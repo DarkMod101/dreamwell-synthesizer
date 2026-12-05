@@ -3219,107 +3219,117 @@ function sfWaveSample(x,state,time,depth=0){
  else v=.62*Math.sin(z)+.3*Math.sin(3*z+p*6)-.19*Math.sin(6*z);
  return Math.max(-1,Math.min(1,v*.75));
 }
-// Release 10.0.2: each mesh curve is computed at runtime from the current
-// wavetable family, position and travel. Both canvases are genuine 3D
-// projections on top of an otherwise EMPTY, hardware-only WebP image.
-// The display is a lightweight model, not an audio FFT or oscilloscope.
-function sfDrawMesh(canvas,state,time,isMain,quality,active){
+// Release 10.5.1 — Visual Resonance: one shared mesh per display per frame.
+// These are wavetable models, not measurements of the audio signal. The audio
+// graph, voice state, ADSR, presets and modulation parameters are read-only here.
+const sfVisualMeshes=new WeakMap();
+function sfDrawMesh(canvas,state,time,isMain,profile,active){
  if(!canvas||!canvas.getContext)return;
  const c=canvas.getContext('2d');if(!c)return;
- const w=canvas.width,h=canvas.height;
- c.clearRect(0,0,w,h);
- const eco=quality==='eco',cinema=quality==='cinematic';
- const depths=isMain?(eco?9:cinema?22:15):(eco?5:cinema?12:8);
- const segments=eco?44:cinema?104:74;
- // Spacious perspective: near rows are wider/lower, far rows are narrower/higher.
- const project=(u,d)=>{
-  const back=d/(depths-1),spread=1-back*.19;
-  const x=w*(.5+(u-.5)*.91*spread);
-  const yBase=h*(isMain?.71:.75)-back*h*(isMain?.40:.45);
-  const motionDepth=state.sfTravel/100;
+ const w=canvas.width,h=canvas.height;if(!w||!h)return;
+ const p=profile.sfChamber,eco=profile.id==='eco',cinema=profile.id==='cinematic';
+ const depths=isMain?p.mainRows:p.topRows,segments=p.segments,stride=segments+1;
+ let mesh=sfVisualMeshes.get(canvas);
+ if(!mesh||mesh.depths!==depths||mesh.segments!==segments){
+  mesh={depths,segments,x:new Float32Array(depths*stride),y:new Float32Array(depths*stride)};
+  sfVisualMeshes.set(canvas,mesh);
+ }
+ const xs=mesh.x,ys=mesh.y,den=Math.max(1,depths-1),motionDepth=state.sfTravel/100;
+ for(let d=0;d<depths;d++){
+  const back=d/den,spread=1-back*.19;
+  const yBase=h*(eco?.51:(isMain?.71:.75))-back*h*(isMain?.40:.45);
   const drift=Math.sin(time*Math.PI*2*state.sfRate+back*5)*motionDepth*.18;
-  const f=sfWaveSample(u*2.05,state,time-back*.44,back)+drift*.18;
-  const amp=h*(isMain?.28:.24)*(1-back*.52);
-  return [x,yBase-f*amp];
- };
- // Perspective-floor guides are subtle and do not require a full 3D engine.
- c.lineWidth=.8;c.strokeStyle=isMain?'rgba(113,58,180,.16)':'rgba(64,116,145,.13)';
- for(let d=0;d<depths;d+=3){const p=project(0,d),q=project(1,d);c.beginPath();c.moveTo(p[0],p[1]+h*.085);c.lineTo(q[0],q[1]+h*.085);c.stroke();}
- for(let k=0;k<9;k++){const u=k/8,a=project(u,0),b=project(u,depths-1);c.beginPath();c.moveTo(a[0],h*.91);c.lineTo(b[0],h*.12);c.stroke();}
- // Translucent quad ribbons give the evolving lines actual surface depth.
- // They are computed live; no waveform pixels are stored in the background art.
- for(let d=depths-2;d>=0;d--){
-  c.beginPath();for(let j=0;j<=segments;j+=2){let pt=project(j/segments,d);j===0?c.moveTo(...pt):c.lineTo(...pt);}
-  for(let j=segments;j>=0;j-=2){let pt=project(j/segments,d+1);c.lineTo(...pt);}
-  c.closePath();c.fillStyle=isMain?`rgba(${102+d*2},${35+d},${208+d*2},${(cinema?.066:.048).toFixed(3)})`:`rgba(${40+d*2},${88+d*3},${166+d*2},${(cinema?.066:.048).toFixed(3)})`;c.fill();
- }
- // Cross-wires visibly connect individual wavetable frames along the Z axis.
- c.strokeStyle=isMain?(cinema?'rgba(194,118,255,.39)':'rgba(155,76,244,.30)'):(cinema?'rgba(89,196,239,.39)':'rgba(70,168,224,.30)');
- for(let k=0;k<=segments;k+=eco?5:4){c.beginPath();const u=k/segments;
-  for(let d=0;d<depths;d++){const pt=project(u,d);if(d===0)c.moveTo(pt[0],pt[1]);else c.lineTo(pt[0],pt[1]);}c.stroke();}
- // Draw far to near; main field fades from luminous violet to deep purple.
- // Upper topology retains the original cyan/indigo palette.
- for(let d=depths-1;d>=0;d--){
-  const back=d/(depths-1);
-  c.beginPath();for(let j=0;j<=segments;j++){const pt=project(j/segments,d);if(j===0)c.moveTo(pt[0],pt[1]);else c.lineTo(pt[0],pt[1]);}
-  const a=(isMain?.68:.53)*(1-back*.57);
-  const r=Math.round(isMain?213-101*back:96+85*back),g=Math.round(isMain?133-89*back:216-108*back),bl=Math.round(isMain?255-55*back:238+9*back);
-  c.strokeStyle=`rgba(${r},${g},${bl},${a.toFixed(3)})`;
-  c.lineWidth=d===0?(eco?2.0:2.4):back>.65?1.0:1.3;
-  if(!eco&&d===0){c.shadowBlur=cinema?12:7;c.shadowColor=isMain?'rgba(173,74,255,.70)':'rgba(54,219,248,.50)';}
-  c.stroke();c.shadowBlur=0;
- }
- // Release 10.0.9: tiny violet sparks drift across the main mesh only.
- // Deterministic phase, bounded count, two small circles per spark. No extra RAF,
- // timers, particle objects, per-particle gradients, or audio processing.
- if(isMain){
-  const count=eco?8:cinema?24:16;
-  c.save();c.globalCompositeOperation='screen';
-  for(let i=0;i<count;i++){
-   const seed=(i*.61803398875)%1;
-   const u=(seed+time*(.028+(i%5)*.006))%1;
-   const d=(.08+((i*.38196601125)%1)*.86)*(depths-1);
-   const p=project(u,d),back=d/(depths-1);
-   const lift=h*(.009+.013*(.5+.5*Math.sin(time*.9+i*2.4)));
-   const twinkle=.48+.52*(.5+.5*Math.sin(time*(1.1+(i%4)*.23)+i*2.1));
-   const fade=Math.min(1,u*14,(1-u)*14);
-   const alpha=fade*twinkle*(1-back*.40),r=(.85+(i%3)*.33)*(1-back*.24);
-   c.globalAlpha=alpha*.30;c.fillStyle='#9d4dff';
-   c.beginPath();c.arc(p[0],p[1]-lift,r*2.6,0,Math.PI*2);c.fill();
-   c.globalAlpha=alpha*.95;c.fillStyle='#eed8ff';
-   c.beginPath();c.arc(p[0],p[1]-lift,r,0,Math.PI*2);c.fill();
+  const amp=h*(eco?.30:isMain?.28:.24)*(1-back*.52);
+  for(let j=0;j<=segments;j++){
+   const u=j/segments,i=d*stride+j;
+   xs[i]=w*(.5+(u-.5)*.91*spread);
+   ys[i]=yBase-(sfWaveSample(u*2.05,state,time-back*.44,back)+drift*.18)*amp;
   }
-  c.restore();
  }
- // A living scan light travels ALONG the foreground waveform; there is no
- // image-based orb and no audio note retriggering.
- if(isMain&&state.sfEnabled&&active){
-  const u=(time*(.15+state.sfRate*.24))%1,loc=project(u,0);
-  const size=eco?5:cinema?11:8;
-  c.save();
+ const rgb=isMain?'203,140,255':'105,220,246';
+ const bright=isMain?'#f3ddff':'#d9fbff';
+ const trace=(d)=>{const start=d*stride;c.beginPath();c.moveTo(xs[start],ys[start]);for(let j=1;j<=segments;j++)c.lineTo(xs[start+j],ys[start+j]);};
+ // Interpolate cached vertices: scan lights and sparks stay attached to the mesh.
+ const point=(u,d)=>{const x=Math.max(0,Math.min(segments,u*segments)),z=Math.max(0,Math.min(depths-1,d));
+  const j=Math.floor(x),k=Math.min(segments,j+1),r=Math.floor(z),s=Math.min(depths-1,r+1),fx=x-j,fz=z-r;
+  const a=r*stride+j,b=r*stride+k,e=s*stride+j,f=s*stride+k;
+  const lerp=(arr)=>{const v=arr[a]+(arr[b]-arr[a])*fx;return v+(arr[e]+(arr[f]-arr[e])*fx-v)*fz;};
+  return [lerp(xs),lerp(ys)];};
+ const dot=(x,y,r)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();};
+ c.save();c.clearRect(0,0,w,h);c.lineJoin='round';c.lineCap='round';
+ c.globalAlpha=1;c.shadowBlur=0;c.globalCompositeOperation='source-over';
+ if(eco){
+  // Genuine low-overhead mode: one line per window; one active tracer in main.
+  trace(0);c.strokeStyle=`rgba(${rgb},.88)`;c.lineWidth=1.8;c.stroke();
+ }else{
+  // Perspective guides, ribbons, and cross-wires share the cached vertices.
+  c.lineWidth=.7;c.strokeStyle=isMain?'rgba(113,58,180,.16)':'rgba(64,116,145,.13)';
+  c.beginPath();for(let d=0;d<depths;d+=3){const i=d*stride;c.moveTo(xs[i],ys[i]+h*.085);c.lineTo(xs[i+segments],ys[i+segments]+h*.085);}
+  for(let k=0;k<=8;k++){const j=Math.round(k/8*segments);c.moveTo(xs[j],h*.91);c.lineTo(xs[(depths-1)*stride+j],h*.12);}c.stroke();
+  for(let d=depths-2;d>=0;d--){const a=d*stride,b=a+stride;c.beginPath();c.moveTo(xs[a],ys[a]);
+   for(let j=2;j<=segments;j+=2)c.lineTo(xs[a+j],ys[a+j]);
+   for(let j=segments;j>=0;j-=2)c.lineTo(xs[b+j],ys[b+j]);c.closePath();
+   c.fillStyle=isMain?`rgba(${102+d*2},${35+d},${208+d*2},${cinema?.075:.048})`:`rgba(${40+d*2},${88+d*3},${166+d*2},${cinema?.068:.042})`;c.fill();
+  }
+  c.strokeStyle=`rgba(${rgb},${cinema?.29:.18})`;c.lineWidth=.85;c.beginPath();
+  for(let j=0;j<=segments;j+=p.crossStep){c.moveTo(xs[j],ys[j]);for(let d=1;d<depths;d++){const i=d*stride+j;c.lineTo(xs[i],ys[i]);}}c.stroke();
+  for(let d=depths-1;d>=0;d--){const back=d/den;trace(d);
+   const a=(isMain?.72:.60)*(1-back*.65),r=Math.round(isMain?213-101*back:96+85*back),g=Math.round(isMain?133-89*back:216-108*back),bl=Math.round(isMain?255-55*back:238+9*back);
+   c.strokeStyle=`rgba(${r},${g},${bl},${a.toFixed(3)})`;c.lineWidth=d===0?2.2:back>.65?1:1.25;c.stroke();
+  }
+  // Broad translucent strokes instead of expensive canvas shadow-blur passes.
+  trace(0);c.strokeStyle=`rgba(${rgb},.10)`;c.lineWidth=cinema?12:6;c.stroke();
+  if(cinema){trace(0);c.strokeStyle=`rgba(${rgb},.18)`;c.lineWidth=6;c.stroke();trace(Math.floor(depths*.36));c.strokeStyle=`rgba(${rgb},.09)`;c.lineWidth=5;c.stroke();}
+  trace(0);c.strokeStyle=`rgba(${rgb},.94)`;c.lineWidth=1.7;c.stroke();
+  const count=isMain?p.mainSparks:p.topSparks;
   c.globalCompositeOperation='screen';
-  for(let j=8;j>=1;j--){const uu=Math.max(0,u-j*.006),pt=project(uu,0);const alpha=.07*(9-j)/8;
-   c.fillStyle=`rgba(190,95,255,${alpha})`;c.beginPath();c.arc(pt[0],pt[1],size*(.35+(9-j)/13),0,Math.PI*2);c.fill();}
-  const halo=c.createRadialGradient(loc[0],loc[1],0,loc[0],loc[1],size*3.2);
-  halo.addColorStop(0,'rgba(255,255,255,1)');halo.addColorStop(.18,'rgba(224,174,255,.96)');halo.addColorStop(.46,'rgba(163,63,255,.51)');halo.addColorStop(1,'rgba(95,0,190,0)');
-  c.fillStyle=halo;c.beginPath();c.arc(loc[0],loc[1],size*3.2,0,Math.PI*2);c.fill();
-  c.fillStyle='#f9efff';c.beginPath();c.arc(loc[0],loc[1],Math.max(2.0,size*.40),0,Math.PI*2);c.fill();
-  c.restore();
+  for(let i=0;i<count;i++){
+   const seed=(i*.61803398875)%1,u=(seed+time*(.028+(i%5)*.006))%1;
+   const back=.08+((i*.38196601125)%1)*.86,loc=point(u,back*den);
+   const lift=h*(.009+.013*(.5+.5*Math.sin(time*.9+i*2.4))),twinkle=.48+.52*(.5+.5*Math.sin(time*(1.1+(i%4)*.23)+i*2.1));
+   const alpha=Math.min(1,u*14,(1-u)*14)*twinkle*(1-back*.40),r=(.85+(i%3)*.33)*(1-back*.24);
+   c.globalAlpha=alpha*(cinema?.36:.22);c.fillStyle=isMain?'#9d4dff':'#4bbcf3';dot(loc[0],loc[1]-lift,r*(cinema?3:2.2));
+   c.globalAlpha=alpha*.95;c.fillStyle=bright;dot(loc[0],loc[1]-lift,r);
+  }
+  c.globalAlpha=1;c.globalCompositeOperation='source-over';
  }
+ if(state.sfEnabled&&active&&(isMain||!eco)){
+  const u=(time*(.15+state.sfRate*.24))%1,loc=point(u,0);
+  const size=eco?2.5:(cinema?9:5.5)*(isMain?1:.65);
+  if(p.glow){c.globalCompositeOperation='screen';
+   for(let j=p.trail;j>=1;j--){const uu=u-j*(cinema?.008:.006);if(uu<0)continue;
+    const pt=point(uu,0),a=(p.trail+1-j)/p.trail;
+    c.fillStyle=`rgba(${rgb},${(.055+a*.11).toFixed(3)})`;dot(pt[0],pt[1],size*(.28+a*.55));
+   }
+   const radius=size*(cinema?3.2:2.25),halo=c.createRadialGradient(loc[0],loc[1],0,loc[0],loc[1],radius);
+   halo.addColorStop(0,bright);halo.addColorStop(.23,`rgba(${rgb},.78)`);halo.addColorStop(.58,`rgba(${rgb},${cinema?.24:.13})`);halo.addColorStop(1,`rgba(${rgb},0)`);
+   c.fillStyle=halo;dot(loc[0],loc[1],radius);
+   if(cinema){c.strokeStyle=`rgba(${rgb},.32)`;c.lineWidth=.8;c.beginPath();c.arc(loc[0],loc[1],size*1.25,0,Math.PI*2);c.stroke();}
+  }
+  c.fillStyle=bright;dot(loc[0],loc[1],eco?size:Math.max(1.6,size*.37));
+ }
+ c.restore();
 }
+let sfStaticVisualKey=null;
 function sfDrawChamber(ms){
- const state=sfRead(),time=window.dbVisualQuality.isReducedMotion()?0:ms*.001,active=sfVoices.size>0;
- const quality=window.dbVisualQuality.getEffectiveMode();
- sfDrawMesh(document.getElementById('sfCanvas'),state,time,true,quality,active);
- sfDrawMesh(document.getElementById('sfMiniCanvas'),state,time,false,quality,active);
- const readout=document.getElementById('sfChamberReadout');if(readout)
-  readout.textContent=`${state.sfTable.toUpperCase()} · ${active&&state.sfEnabled?'LIVE SCAN':'3D TABLE MODEL'} · ${Math.round(state.sfPosition)}% POSITION`;
+ const state=sfRead(),reduced=window.dbVisualQuality.isReducedMotion(),time=reduced?0:ms*.001,active=sfVoices.size>0;
+ const profile=window.dbVisualQuality.getProfile();
+ const main=document.getElementById('sfCanvas'),top=document.getElementById('sfMiniCanvas');
+ // Reduced motion keeps the image still and avoids unchanged canvas redraws.
+ const key=reduced?JSON.stringify([state,active,profile.id,main?.width,main?.height,top?.width,top?.height]):null;
+ if(key!==null&&key===sfStaticVisualKey)return;sfStaticVisualKey=key;
+ sfDrawMesh(main,state,time,true,profile,active);sfDrawMesh(top,state,time,false,profile,active);
+ const readout=document.getElementById('sfChamberReadout');
+ const text=`${state.sfTable.toUpperCase()} · ${active&&state.sfEnabled?'LIVE SCAN':profile.id==='eco'?'TRACE MODEL':'3D TABLE MODEL'} · ${Math.round(state.sfPosition)}% POSITION`;
+ if(readout&&readout.textContent!==text)readout.textContent=text;
+ const legend=document.querySelector('.sf-viewport-legend'),label=profile.id==='eco'?'EVOLVING WAVETABLE · LIVE TRACE':'EVOLVING WAVETABLE · 3D FIELD';
+ if(legend&&legend.textContent!==label)legend.textContent=label;
 }
 
 function sfScheduleVisual(){
  if(sfIsInViewport&&!document.hidden&&!sfRaf)sfRaf=requestAnimationFrame(sfAnimate);
 }
-function sfSuspendVisual(){if(sfRaf)cancelAnimationFrame(sfRaf);sfRaf=0;}
+function sfSuspendVisual(){sfStaticVisualKey=null;if(sfRaf)cancelAnimationFrame(sfRaf);sfRaf=0;}
 function sfAnimate(ms){sfRaf=0;
  if(!sfIsInViewport||document.hidden)return;
  const fps=window.dbVisualQuality.getProfile().sfFps;
@@ -3330,7 +3340,7 @@ function sfInitUI(){
  const host=document.getElementById('sfChassis');
  window.dbVisualQuality.observeVisible(host,visible=>{sfIsInViewport=visible;if(visible){sfLastFrame=0;sfScheduleVisual();}else sfSuspendVisual();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)sfSuspendVisual();else {sfLastFrame=0;sfScheduleVisual();}});
- document.addEventListener(window.dbVisualQuality.event,()=>{sfLastFrame=0;sfScheduleVisual();});
+ document.addEventListener(window.dbVisualQuality.event,()=>{sfStaticVisualKey=null;sfLastFrame=0;sfScheduleVisual();});
  for(const id of sfIds){const el=document.getElementById(id);el?.addEventListener(el.type==='range'?'input':'change',sfOnInput);}
  sfDisplay();
 }
