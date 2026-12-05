@@ -1,4 +1,4 @@
-/* Dream Binder Spectral Synthesis V — harmonic phase geometry and preserved IV.1 displays. */
+/* Dream Binder 10.5.2 — quality-aware Spectral Synthesis V — harmonic phase geometry and preserved IV.1 displays. */
 const dbSpectral = (() => {
   'use strict';
   const specs = {
@@ -137,28 +137,30 @@ const dbSpectral = (() => {
     const shell=canvas.closest('.db-spectral-shell'), module=canvas.closest('details');
     const scaleLabel=get('dbSpectralScaleLabel'),axis=get('dbSpectralAxis'),mode=get('dbSpectralMode'),readout=get('dbSpectralReadout'),chip=get('dbSpectralFreezeChip'),view=get('dbSpectralView');
     let selected=0,frequency=false,visible=false,raf=0,last=0,phase=0,prev=0,key='',W=0,H=0;
+    const quality=()=>window.dbVisualQuality.getProfile().spectralVisual;
     const set=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text;};
     // Geometry is a deterministic phase-projection model of the selected spectral voice.
     // Oscillator phase is not exposed by Web Audio: use explicit synthetic phase offsets.
     // No audio nodes, analysers, history buffers or independent animation timers.
     function geometry(snap){
+      const q=quality();
       const s=snap.state, base=Math.max(8,snap.base), parts=snap.parts.filter(p=>p.amp>1e-7&&p.freq>0);
       const L=10,R=W-10,T=10,B=H-21,w=R-L,h=B-T,cx=(L+R)/2,cy=(T+B)/2;
       c.fillStyle='#060911';c.fillRect(0,0,W,H);
-      const bg=c.createRadialGradient(cx,cy,0,cx,cy,Math.max(w,h)*.65);bg.addColorStop(0,'#15142a');bg.addColorStop(.57,'#0b1020');bg.addColorStop(1,'#060911');c.fillStyle=bg;c.fillRect(L,T,w,h);
+      if(q.glow){const bg=c.createRadialGradient(cx,cy,0,cx,cy,Math.max(w,h)*.65);bg.addColorStop(0,q.glow===2?'#21183c':'#15142a');bg.addColorStop(.57,'#0b1020');bg.addColorStop(1,'#060911');c.fillStyle=bg;c.fillRect(L,T,w,h);}
       c.save();c.beginPath();c.rect(L,T,w,h);c.clip();
       const rx=w*.43,ry=h*.43;
       c.strokeStyle='#53658c26';c.lineWidth=.65;
-      for(let i=1;i<=4;i++){c.beginPath();c.ellipse(cx,cy,rx*i/4,ry*i/4,0,0,Math.PI*2);c.stroke();}
+      for(let i=1;i<=q.grid;i++){c.beginPath();c.ellipse(cx,cy,rx*i/q.grid,ry*i/q.grid,0,0,Math.PI*2);c.stroke();}
       c.beginPath();c.moveTo(L,cy);c.lineTo(R,cy);c.moveTo(cx,T);c.lineTo(cx,B);c.stroke();
       for(let i=1;i<8;i++){const x=L+w*i/8;c.beginPath();c.moveTo(x,cy-2);c.lineTo(x,cy+2);c.stroke();}
       if(parts.length){
         // Fixed phase slices of the same partial set give a woven projection.
         // Recurrence avoids sin/cos per sample. Higher modes keep a bounded point budget.
         const high=Math.max(...parts.map(p=>p.freq/base));
-        const slices=snap.count<=12?14:snap.count<=24?9:5;
-        const N=Math.min(640,Math.max(256,Math.ceil(high*10)));
-        const cycles=Math.min(2.25,Math.max(.8,N/(Math.max(1,high)*9)));
+        const N=Math.min(q.samples,Math.max(Math.min(256,q.samples),Math.ceil(high*10)));
+        const slices=Math.max(1,Math.min(q.slices,Math.floor(q.work/(N*parts.length))));
+        const cycles=Math.min(2.25,Math.max(.1,N/(Math.max(1,high)*9)));
         const dt=2*Math.PI*cycles/(N-1), total=parts.reduce((a,p)=>a+p.amp,0), visualTotal=parts.reduce((a,p)=>a+Math.sqrt(p.amp),0);
         const traces=[];let maxX=0,maxY=0;
         for(let k=0;k<slices;k++){
@@ -186,14 +188,20 @@ const dbSpectral = (() => {
         const path=xy=>{c.beginPath();for(let i=0;i<xy.length;i+=2){const x=cx+xy[i]*sx,y=cy-xy[i+1]*sy;if(i===0)c.moveTo(x,y);else c.lineTo(x,y);}};
         const strength=.48+.52*Math.min(1,total/.32);
         c.globalAlpha=strength;c.lineJoin='round';c.lineCap='round';
+        const main=traces[Math.floor(traces.length/2)];
         for(let k=0;k<traces.length;k++){
-          const xy=traces[k];path(xy);c.strokeStyle='#253bff19';c.lineWidth=3.4;c.stroke();
-          c.strokeStyle=k===traces.length-1?'#00b9ff83':k===1?'#3769ffb0':'#9362ff67';c.lineWidth=.7;c.stroke();
+          const xy=traces[k];path(xy);
+          if(q.glow===2){c.strokeStyle='#553bff16';c.lineWidth=4.5;c.stroke();}
+          c.strokeStyle=xy===main?'#c4a6ffeb':k===traces.length-1?'#46efff9c':'#9362ff65';c.lineWidth=xy===main?1.35:.8;c.stroke();
         }
-        const main=traces[Math.floor(traces.length/2)];path(main);c.strokeStyle='#8850ff28';c.lineWidth=4;c.stroke();c.strokeStyle='#b998ffe0';c.lineWidth=1.05;c.stroke();
-        const secondary=traces[traces.length-1];path(secondary);c.strokeStyle='#46efff9c';c.lineWidth=.75;c.stroke();
-        // Discrete phase samples on the main trajectory (not detected intersections).
-        c.globalAlpha=1;for(const f of [.18,.51,.84]){const i=Math.min(N-1,Math.round(f*(N-1)))*2,x=cx+main[i]*sx,y=cy-main[i+1]*sy;c.beginPath();c.arc(x,y,3.3,0,Math.PI*2);c.fillStyle='#43ff652b';c.fill();c.beginPath();c.arc(x,y,1.35,0,Math.PI*2);c.fillStyle='#78ff72';c.fill();}
+        if(q.glow){path(main);c.strokeStyle=q.glow===2?'#a477ff35':'#8850ff25';c.lineWidth=q.glow===2?5:3;c.stroke();c.strokeStyle='#cbb4ffed';c.lineWidth=1.25;c.stroke();}
+        // Samples lie on the modeled curve, not measured intersections or audio phase.
+        c.globalAlpha=1;
+        for(let j=0;j<q.markers;j++){
+          const f=(j+.65)/(q.markers+.3),i=Math.min(N-1,Math.round(f*(N-1)))*2,x=cx+main[i]*sx,y=cy-main[i+1]*sy;
+          if(q.glow){c.beginPath();c.arc(x,y,q.glow===2?4.5:3,0,Math.PI*2);c.fillStyle='#43ff652b';c.fill();}
+          c.beginPath();c.arc(x,y,1.35,0,Math.PI*2);c.fillStyle='#78ff72';c.fill();
+        }
       }else{c.fillStyle='#8b9aaf';c.font='10px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText('NO GENERATED PARTIAL ENERGY',cx,cy);}
       c.restore();c.strokeStyle='#46536b';c.lineWidth=1;c.strokeRect(L+.5,T+.5,w-1,h-1);
       c.font='8px system-ui';c.textAlign='left';c.textBaseline='middle';c.fillStyle='#b998ff';c.fillText('PHASE MODEL',L,H-9);c.fillStyle='#78ff72';c.textAlign='right';c.fillText('• PHASE SAMPLES',R,H-9);
@@ -203,7 +211,7 @@ const dbSpectral = (() => {
       set(readout,`${snap.active?'Voice':'A2 model'} ${snap.base.toFixed(1)} Hz · ${parts.length} contributing partials · ${snap.used}/144 allocated`);
     }
     function draw(snap){
-      const r=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.5);
+      const q=quality(),r=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,q.dpr);
       if(r.width<100||r.height<70)return;
       W=r.width;H=r.height;const pw=Math.round(W*dpr),ph=Math.round(H*dpr);
       if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph;}
@@ -223,7 +231,7 @@ const dbSpectral = (() => {
       const y=db=>B-(clamp(db,-60,0)+60)/60*h;
       const db=a=>20*Math.log10(Math.max(a,1e-8));
       c.fillStyle='#080c14';c.fillRect(0,0,W,H);
-      const bg=c.createLinearGradient(0,T,0,B);bg.addColorStop(0,'#10192a');bg.addColorStop(1,'#060a12');c.fillStyle=bg;c.fillRect(L,T,w,h);
+      if(q.glow){const bg=c.createLinearGradient(0,T,0,B);bg.addColorStop(0,'#10192a');bg.addColorStop(1,'#060a12');c.fillStyle=bg;c.fillRect(L,T,w,h);}
       c.font='9px system-ui';c.textBaseline='middle';c.lineWidth=1;
       for(let d=0;d>=-60;d-=12){const yy=y(d);c.strokeStyle=d===0?'#415268':'#243345';c.beginPath();c.moveTo(L,yy+.5);c.lineTo(R,yy+.5);c.stroke();c.fillStyle='#9caec2';c.textAlign='right';c.fillText(String(d),L-5,yy);}
       const ticks=frequency?Array.from({length:Math.round(end/step)+1},(_,i)=>i*step):Array.from(new Set([1,Math.ceil(snap.count/4),Math.ceil(snap.count/2),Math.ceil(snap.count*3/4),snap.count]));
@@ -239,11 +247,11 @@ const dbSpectral = (() => {
       const points=[];let peak=null;
       for(const p of snap.parts){if(p.amp<=0||db(p.amp)<-60)continue;const xx=frequency?x(p.freq):xp(p.n),yy=y(db(p.amp));points.push({x:xx,y:yy,n:p.n});if(!peak||p.amp>peak.amp)peak=p;}
       points.sort((a,b)=>a.x-b.x);
-      if(points.length>1){c.beginPath();c.moveTo(points[0].x,B);for(const p of points)c.lineTo(p.x,p.y);c.lineTo(points[points.length-1].x,B);c.closePath();const fill=c.createLinearGradient(0,T,0,B);fill.addColorStop(0,'#9977ec44');fill.addColorStop(1,'#497ec50d');c.fillStyle=fill;c.fill();}
-      const bw=Math.max(1,Math.min(5,w/snap.count*.32));const bars=c.createLinearGradient(0,T,0,B);bars.addColorStop(0,'#e5d5ff');bars.addColorStop(.45,'#aa83f1');bars.addColorStop(1,'#377caa');
+      if(q.glow&&points.length>1){c.beginPath();c.moveTo(points[0].x,B);for(const p of points)c.lineTo(p.x,p.y);c.lineTo(points[points.length-1].x,B);c.closePath();const fill=c.createLinearGradient(0,T,0,B);fill.addColorStop(0,'#9977ec44');fill.addColorStop(1,'#497ec50d');c.fillStyle=fill;c.fill();}
+      const bw=Math.max(1,Math.min(5,w/snap.count*.32));let bars='#aa83f1';if(q.glow){bars=c.createLinearGradient(0,T,0,B);bars.addColorStop(0,'#e5d5ff');bars.addColorStop(.45,'#aa83f1');bars.addColorStop(1,'#377caa');}
       c.fillStyle=bars;for(let i=0;i<points.length;i++){const p=points[i];const gap=Math.min(i?p.x-points[i-1].x:Infinity,i+1<points.length?points[i+1].x-p.x:Infinity);const width=frequency?Math.max(.75,Math.min(bw,gap*.62)):bw;c.fillRect(p.x-width/2,p.y,width,B-p.y);}
-      if(points.length>1){c.beginPath();c.moveTo(points[0].x,points[0].y);for(let i=1;i<points.length;i++)c.lineTo(points[i].x,points[i].y);c.strokeStyle='#81d9eb';c.lineWidth=1.1;c.stroke();}
-      c.fillStyle='#d6eeff';for(const p of points){const tip=frequency?Math.min(2,bw):4;c.fillRect(p.x-tip/2,p.y-1,tip,2);}
+      if(points.length>1){c.beginPath();c.moveTo(points[0].x,points[0].y);for(let i=1;i<points.length;i++)c.lineTo(points[i].x,points[i].y);if(q.glow===2){c.strokeStyle='#81d9eb30';c.lineWidth=5;c.stroke();}c.strokeStyle='#81d9eb';c.lineWidth=1.1;c.stroke();}
+      c.fillStyle='#d6eeff';if(q.glow)for(const p of points){const tip=frequency?Math.min(2,bw):4;c.fillRect(p.x-tip/2,p.y-1,tip,2);}
       c.restore();c.strokeStyle='#46536b';c.lineWidth=1;c.strokeRect(L+.5,T+.5,w-1,h-1);
       set(mode,`${snap.active?'LIVE':'MODEL'} · ${s.spectralQuality.toUpperCase()} / ${snap.count}`);
       set(axis,frequency?'AUTO RANGE / Hz (LINEAR)':'PARTIAL INDEX / HARMONICS');
@@ -251,12 +259,13 @@ const dbSpectral = (() => {
       set(readout,`${snap.active?'Voice':'A2 model'} ${snap.base.toFixed(1)} Hz · ${peak?'Peak H'+peak.n+' / '+peak.freq.toFixed(0)+' Hz':'No partials above −60 dB'} · ${snap.used}/144 allocated`);
     }
     function shown(){return visible&&!document.hidden&&module.open&&canvas.getClientRects().length>0&&get('dm-modal')?.hidden!==false;}
-    function tick(ts){raf=0;if(!shown())return; if(ts-last>=1000/(selected===2?20:30)){const state=read();const dt=prev?Math.min(.1,(ts-prev)/1000):0;prev=ts;last=ts;if(state.spectralEnabled&&!state.spectralFreeze&&state.spectralMotion>0)phase+=dt*(.25+state.spectralMotion/100*2.5);const snap=snapshot(phase);const next=JSON.stringify([selected,snap.active,snap.state,snap.base,snap.used,snap.parts.map(p=>[p.freq,p.amp]),canvas.clientWidth,canvas.clientHeight]);if(next!==key){key=next;draw(snap);}}
+    function tick(ts){raf=0;if(!shown())return; const q=quality();if(!key||ts-last>=1000/(selected===2?q.geometryFps:q.fps)-.5){const state=read();const dt=prev?Math.min(.25,(ts-prev)/1000):0;prev=ts;last=ts;if(state.spectralEnabled&&!state.spectralFreeze&&state.spectralMotion>0)phase+=dt*(.25+state.spectralMotion/100*2.5);const snap=snapshot(phase);const next=JSON.stringify([selected,snap.active,snap.state,snap.base,snap.used,snap.parts.map(p=>[p.freq,p.amp]),canvas.clientWidth,canvas.clientHeight]);if(next!==key){key=next;draw(snap);}}
       raf=requestAnimationFrame(tick);
     }
     function wake(){if(shown()){if(!raf){prev=0;key='';raf=requestAnimationFrame(tick);}}else if(raf){cancelAnimationFrame(raf);raf=0;}}
     view.addEventListener('click',()=>{selected=(selected+1)%3;frequency=selected===1;const labels=['PARTIALS','Hz','GEOMETRY'];view.textContent=labels[selected];view.setAttribute('aria-label',`Display: ${labels[selected]}. Next: ${labels[(selected+1)%3]}`);view.title=`Switch to ${labels[(selected+1)%3]} view`;key='';wake();});
-    const observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;wake();});observer.observe(canvas);
+    window.dbVisualQuality.observeVisible(canvas,v=>{visible=v;wake();});
+    document.addEventListener(window.dbVisualQuality.event,()=>{key='';wake();});
     new ResizeObserver(()=>{key='';wake();}).observe(canvas);
     module.addEventListener('toggle',wake);document.addEventListener('visibilitychange',wake);
     // Wake when tabs or the Matrix overlay change visibility.
