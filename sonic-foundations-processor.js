@@ -1,4 +1,4 @@
-/* Dream Binder Release 10.0 — Sonic Foundations audio-rate wavetable source.
+/* Dream Binder Release 10.3.0 — Sonic Foundations curated source families.
    One AudioWorkletProcessor per enabled Synth voice. This is an additive
    pre-rendered, octave-bandlimited wavetable bank, NOT simple waveform switching.
    No timers, DOM, network access, sample playback or real-time allocations in process(). */
@@ -6,7 +6,7 @@
 const SF_N = 512;
 const SF_FRAMES = 7;
 const SF_BANDS = [1, 6, 12, 24, 48];
-const SF_FAMILIES = ['analog','glass','vocal','metal','hollow','circuit','celestial','shadow'];
+const SF_FAMILIES = ['analog','glass','vocal','metal','hollow','circuit','celestial','shadow','pure','choir','analogDrift','portal','industrial','dust'];
 const sfClamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 function sfCoeff(f, n, t) {
   // Real harmonic amplitude and phase, both evolve through the seven frames.
@@ -48,6 +48,51 @@ function sfCoeff(f, n, t) {
       a = (odd ? 1.3 : (.20+u*.42)) / Math.pow(n,1.3) * (0.5+0.5*Math.cos(n*.24+u*5));
       phase=n*.29;
       break;
+    // 10.3: the original eight bank indices and coefficients remain unchanged.
+    case 8: // Pure: sine -> gentle odd-harmonic triangle, with a small even tint.
+      a=n===1?1:(odd?u*u/Math.pow(n,1.8):.14*u*u/Math.pow(n,2));
+      phase=odd&&n%4===3?Math.PI:0;
+      break;
+    case 9: { // Choir: synthetic open-vowel to rounded-vowel formant sweep.
+      const low=3.1+2.2*u,high=11.8-4.7*u,air=19+3*u;
+      a=(.27*Math.exp(-n*.14)+1.55*Math.exp(-Math.pow((n-low)/2.25,2))+
+         .85*Math.exp(-Math.pow((n-high)/3.1,2))+.15*Math.exp(-Math.pow((n-air)/4,2)))/Math.pow(n,.55);
+      if(n===1)a+=.5;
+      phase=.12*n+.22*Math.sin(n*.85+u*1.5);
+      break;
+    }
+    case 10: { // Analog Drift: softened saw -> asymmetric pulse, evolving phase.
+      const duty=.46-.23*u;
+      const saw=1/Math.pow(n,1.22),pulse=Math.sin(Math.PI*n*duty)/Math.pow(n,1.05);
+      a=((1-u)*saw+u*pulse)*(.83+.17*Math.cos(n*.31+u*3.3));
+      if(n===1)a+=.18;
+      phase=.20*n+u*.45*Math.sin(n*.71);
+      break;
+    }
+    case 11: { // Portal: migrating harmonic resonances and spectral interference.
+      const center=3+u*17,returnCenter=15-u*10;
+      a=(.22/Math.pow(n,1.15)+1.4*Math.exp(-Math.pow((n-center)/2.15,2))/Math.pow(n,.5)+
+         .95*Math.exp(-Math.pow((n-returnCenter)/2.7,2))/Math.pow(n,.6))*(.65+.35*Math.cos(n*.83-u*5));
+      if(n===1)a+=.38;
+      phase=n*n*.071+u*.8*Math.sin(n*.63);
+      break;
+    }
+    case 12: { // Industrial: solid low harmonics, toothed metallic upper bands.
+      const teeth=n%4===0?1.8:n%4===1?.9:.16;
+      a=(.55/Math.pow(n,.9)+teeth*(.3+.7*u)/Math.pow(n,.62))*(.78+.22*Math.cos(n*.49-u*4));
+      if(n===1)a+=.9;
+      if(n===2)a+=.35*(1-u);
+      phase=.31*n+.095*n*n+u*.35*Math.sin(n*1.1);
+      break;
+    }
+    case 13: { // Dust: deterministic pitched spectral flecks, not random noise.
+      const fleck=.18+.82*Math.pow(.5+.5*Math.sin(n*12.9898+.8),3);
+      const window=.25+.75*Math.pow(.5+.5*Math.cos(n*.48-u*5.2),2);
+      a=fleck*window*(.28+.72*u)/Math.pow(n,.62);
+      if(n===1)a+=.72;
+      phase=n*2.39996323+.5*u*Math.sin(n*1.73);
+      break;
+    }
   }
   return [a, phase];
 }
