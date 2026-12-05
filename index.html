@@ -1045,10 +1045,11 @@
 </div><!-- /preset-browser-overlay -->
 <dialog id="dbEvolutionLibraryDialog" class="db-evolution-dialog db-evolution-library-dialog" aria-labelledby="dbEvolutionLibraryHeading"><h2 id="dbEvolutionLibraryHeading">∞ MY RESONANCE EVOLUTIONS</h2><p>Choose a saved Evolution and load it into Source A or B to create another Binding.</p><div id="dbEvolutionLibraryList" class="db-evolution-library-list"></div><div class="db-evolution-dialog-actions"><button type="button" id="dbEvolutionLibraryClose" aria-label="Close Evolution library">CLOSE</button></div></dialog>
 <dialog id="dbEvolutionDialog" class="db-evolution-dialog" aria-labelledby="dbEvolutionHeading"><form method="dialog" id="dbEvolutionForm"><h2 id="dbEvolutionHeading">∞ RESONANCE EVOLUTION</h2><p>Name your discovery. The original sounds remain untouched.</p><label>EVOLUTION NAME<input id="dbEvolutionName" maxlength="64" required autocomplete="off" placeholder="Name your new resonance"/></label><button type="button" id="dbSuggestEvolutionName">✧ SUGGEST A NAME</button><p id="dbEvolutionDialogStatus" role="status"></p><div class="db-evolution-dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dbConfirmEvolution" value="save">SAVE EVOLUTION</button></div></form></dialog>
+<script src="visual-quality.js?v=release-10-5-0"></script>
 <script src="spectral-engine.js?v=5"></script>
-<script src="app.js?v=release-10-4-0-showcase-presets"></script>
+<script src="app.js?v=release-10-5-0-visual-quality"></script>
 <script src="dream-matrix.js?v=release-10-2-1b-xyz-recall" defer></script>
-<script src="nexus-ui.js?v=sonic-knobs-10-0-6"></script>
+<script src="nexus-ui.js?v=release-10-5-0-visual-quality"></script>
 <script src="atlas-static.js?v=1" defer></script>
 <script>
 /* Splash is visual only; audio engines and existing startup code remain unchanged. */
@@ -1134,16 +1135,16 @@
  if(!source||!name||!shortSource||!shortName)return;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let idleTimer=0,burstTimer=0,lastName=null,burstTarget=null;
- const quality=()=>document.getElementById('dbVisualQuality')?.value||'balanced';
+ const quality=()=>window.dbVisualQuality.getProfile();
  function playing(){
   // Read existing engine state, never create or modify audio nodes.
   try{return Boolean(activeNotes.size||activePianoNodes.length||activeChoirNodes.length||dbHeldLayers.size||dbSynthReleaseTails.size||arpTimer||arpHeldNotes.size);}catch(_){return true;}
  }
  function stopBurst(){clearTimeout(burstTimer);burstTimer=0;burstTarget?.classList.remove('db-transmission');burstTarget=null;}
  function visible(target){if(!target||!target.getClientRects().length)return false;const r=target.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;}
- function allowed(idle,target){return !document.hidden&&!reduced.matches&&(!idle||quality()!=='eco')&&!playing()&&visible(target);}
+ function allowed(idle,target){return !document.hidden&&!reduced.matches&&(!idle||quality().presetIdleGlitch)&&!playing()&&visible(target);}
  function burst(idle,target=shortName){if(burstTimer||!allowed(idle,target))return false;burstTarget=target;target.classList.add('db-transmission');burstTimer=setTimeout(stopBurst,350);return true;}
- function schedule(){clearTimeout(idleTimer);idleTimer=0;if(document.hidden||reduced.matches||quality()==='eco')return;
+ function schedule(){clearTimeout(idleTimer);idleTimer=0;if(document.hidden||reduced.matches||!quality().presetIdleGlitch)return;
   // Only the loaded preset name glitches; the library entrance stays readable.
   idleTimer=setTimeout(()=>{idleTimer=0;burst(true,shortName);schedule();},6000+Math.random()*6000);
  }
@@ -1159,7 +1160,7 @@
  document.addEventListener('keydown',stopBurst,true);
  document.addEventListener('visibilitychange',()=>{stopBurst();schedule();});
  reduced.addEventListener?.('change',()=>{stopBurst();schedule();});
- document.addEventListener('change',e=>{if(e.target.id==='dbVisualQuality'){if(quality()==='eco')stopBurst();schedule();}});
+ document.addEventListener(window.dbVisualQuality.event,()=>{if(!quality().presetIdleGlitch)stopBurst();schedule();});
  document.getElementById('dbAtlasHero')?.addEventListener('click',stopBurst,true);
  sync();schedule();
 })();
