@@ -1,11 +1,17 @@
-/* Dream Binder 10.5.0 — shared, UI-only visual quality policy. */
+/* Dream Binder 10.5.1 — shared, UI-only visual quality policy. */
 (() => {
  'use strict';
  const KEY='db.visualQuality.v1', EVENT='dbVisualQualityChange';
  const freeze=o=>Object.freeze(o);
+ // All chamber rendering budgets are UI-only and shared by both displays.
+ const chamber=freeze({
+  eco:freeze({mainRows:1,topRows:1,segments:48,mainSparks:0,topSparks:0,trail:0,glow:0,crossStep:0}),
+  balanced:freeze({mainRows:11,topRows:6,segments:80,mainSparks:12,topSparks:0,trail:5,glow:1,crossStep:8}),
+  cinematic:freeze({mainRows:22,topRows:12,segments:104,mainSparks:24,topSparks:8,trail:10,glow:2,crossStep:4})
+ });
  const make=(id,sfFps,workstationIdleFps,workstationActiveFps,rackParticles,spectrumActiveMs,textureMs,presetIdleGlitch)=>freeze({
   id,sfFps,workstationIdleFps,workstationActiveFps,rackParticles,spectrumActiveMs,textureMs,presetIdleGlitch,
-  rackCanvases:id!=='eco',spectrumIdleMs:250});
+  sfChamber:chamber[id],rackCanvases:id!=='eco',spectrumIdleMs:250});
  const profiles=freeze({eco:make('eco',12,7,7,0,125,200,false),balanced:make('balanced',20,15,22,11,65,100,true),cinematic:make('cinematic',30,24,24,20,43,67,true)});
  const valid=id=>typeof id==='string'&&Object.prototype.hasOwnProperty.call(profiles,id);
  const media=window.matchMedia('(prefers-reduced-motion: reduce)');
