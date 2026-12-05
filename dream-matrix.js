@@ -14,7 +14,7 @@ axes.forEach((s,i)=>s.value=available.find(v=>v[0]===(['cutoff','reverbMix','del
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));let v=[.5,.5,.5],angleX=.3,angleY=-.4,run=false,phase=0,raf=0,last=0,lastAudio=0,lastVisual=0,drag=null,priorFocus=null;
 const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)return;
 function apply(id,p,force=false){const e=$(id);if(!e||e.type!=='range')return;const min=Number(e.min),max=Number(e.max),step=Number(e.step);let val=min+(max-min)*clamp(p);if(Number.isFinite(step)&&step>0)val=min+Math.round((val-min)/step)*step;val=clamp(val,min,max);if(!force&&Math.abs(Number(e.value)-val)<1e-8)return;e.value=String(val);const ev=new Event('input',{bubbles:true});ev.dbDreamMatrix=true;e.dispatchEvent(ev)}
-function update(n,send=true,forceId=null){v=n.map(q=>clamp(q));$('dm-values').textContent=v.map((q,i)=>'XYZ'[i]+' '+Math.round(q*100)+'%').join(' · ');$('dm-z-depth').value=Math.round(v[2]*100);$('dm-z-value').textContent=Math.round(v[2]*100)+'%';$('dm-orb').style.left=$('dm-trace').style.left=v[0]*100+'%';$('dm-orb').style.top=$('dm-trace').style.top=(1-v[1])*100+'%';pad.setAttribute('aria-valuenow',Math.round(v[0]*100));if(send){const used=new Set();axes.forEach((s,i)=>{if(!used.has(s.value)){apply(s.value,v[i],s.value===forceId);used.add(s.value)}})}}
+function update(n,send=true,forceId=null){v=n.map(q=>clamp(q));$('dm-values').textContent=v.map((q,i)=>'XYZ'[i]+' '+Math.round(q*100)+'%').join(' · ');$('dm-z-depth').value=Math.round(v[2]*100);$('dm-z-value').textContent=Math.round(v[2]*100)+'%';$('dm-orb').style.left=$('dm-trace').style.left=v[0]*100+'%';$('dm-orb').style.top=$('dm-trace').style.top=(1-v[1])*100+'%';pad.setAttribute('aria-valuenow',Math.round(v[0]*100));if(send){const used=new Set();axes.forEach((s,i)=>{if(!used.has(s.value)){apply(s.value,v[i],(forceId instanceof Set?forceId.has(s.value):s.value===forceId));used.add(s.value)}})}}
 function path(t,type){const a=t*2*Math.PI;let x=0,y=0,z=0;switch(type){case 'orbit':x=Math.cos(a);y=Math.sin(a);z=Math.sin(a);break;case 'ellipse':x=Math.cos(a);y=.55*Math.sin(a);z=Math.sin(a+.8);break;case 'eight':x=Math.sin(a);y=Math.sin(2*a)/2;z=Math.cos(a);break;case 'spiral':{let r=.15+.85*(.5+.5*Math.sin(a/3));x=r*Math.cos(a);y=r*Math.sin(a);z=Math.sin(a/2);break}case 'helix':x=Math.cos(a);y=Math.sin(a);z=(2*((t%1+1)%1)-1);break;case 'trefoil':x=(Math.sin(a)+2*Math.sin(2*a))/3;y=(Math.cos(a)-2*Math.cos(2*a))/3;z=-Math.sin(3*a);break;case 'lorenz':{const f=lorenz[Math.floor(((t%1+1)%1)*(lorenz.length-1))];return f}default:x=Math.sin(3*a+.2);y=Math.sin(2*a);z=Math.sin(5*a+.5)}return [x,y,z]}
 // Precomputed, bounded Lorenz trajectory; normalized independently to [-1,1].
 const lorenz=[];{let x=.1,y=0,z=0;for(let i=0;i<3400;i++){const dt=.006,dx=10*(y-x),dy=x*(28-z)-y,dz=x*y-(8/3)*z;x+=dt*dx;y+=dt*dy;z+=dt*dz;if(i>400&&i%2===0)lorenz.push([x/25,y/30,(z-25)/27].map(q=>clamp(q,-1,1)))}}
@@ -45,6 +45,27 @@ $('dm-run').addEventListener('click',()=>setRunning(!run));$('dm-center').addEve
 $('dm-path').addEventListener('change',()=>{$('dm-shape-label').textContent=$('dm-path').selectedOptions[0].textContent.toUpperCase();phase=0;paint()});
 $('dm-speed').addEventListener('input',()=>{$('dm-speed-value').textContent=Number($('dm-speed').value).toFixed(2)+' Hz'});
 $('dm-scale').addEventListener('input',()=>{$('dm-scale-value').textContent=$('dm-scale').value+'%';paint()});
+// Release 10.2.1a: shuffle destinations, not trajectory settings or coordinates.
+const randomizeButton=$('dm-randomize');
+if(randomizeButton){
+ randomizeButton.disabled=available.length<axes.length;
+ randomizeButton.addEventListener('click',()=>{
+  if(available.length<axes.length)return;
+  const previous=axes.map(s=>s.value),oldSet=new Set(previous),pool=available.map(([id])=>id);
+  // Partial Fisher-Yates: choose three distinct, compatible destinations.
+  for(let i=0;i<axes.length;i++){const j=i+Math.floor(Math.random()*(pool.length-i));[pool[i],pool[j]]=[pool[j],pool[i]]}
+  const next=pool.slice(0,axes.length);
+  // Prefer a genuinely new trio, not merely a rearrangement of the old one.
+  if(next.every(id=>oldSet.has(id))){
+   if(pool.length>axes.length)next[Math.floor(Math.random()*axes.length)]=pool[axes.length];
+   else if(next.every((id,i)=>id===previous[i]))next.push(next.shift());
+  }
+  // Commit all three assignments before dispatching a single Matrix update.
+  axes.forEach((s,i)=>{s.value=next[i]});
+  update(v,true,new Set(next.filter(id=>sfMappingIds.has(id))));
+  paint();
+ });
+}
 for(const s of axes)s.addEventListener('change',()=>update(v,true,sfMappingIds.has(s.value)?s.value:null));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else ensure()});window.addEventListener('resize',()=>{if(!modal.hidden)paint()});
 })();
