@@ -3103,6 +3103,26 @@ function sfApplyVoice(voice,s,ctx){
  w.dry.gain.setTargetAtTime(1-.70*amt,t,.028);
  const b=voice.lfoNodes;if(b&&sfIsLfoTarget(b.destination))sfRouteLfo(b,b.destination,b.sfAmount??0,ctx);
 }
+// Release 10.2.1 — Dream Matrix updates only its selected parameter.
+// Reuse the voice's own snapshot; do not rebuild or retrigger the graph.
+function sfApplyMatrixVoice(voice,id,value,ctx){
+ const w=voice?.sfVoice;if(!w||!ctx||!sfIsLfoTarget(id))return;
+ const next=sfState({...w.settings,[id]:value}),v=next[id];
+ if(w.settings[id]===v)return;
+ w.settings=next;
+ const t=ctx.currentTime;
+ if(id==='sfBlend'){
+  const amt=next.sfEnabled?v/100:0;
+  w.wet.gain.setTargetAtTime(.76*amt,t,.028);
+  w.dry.gain.setTargetAtTime(1-.70*amt,t,.028);
+ }else{
+  w.node.parameters.get(sfLfoTargets[id])?.setTargetAtTime(id==='sfRate'?v:v/100,t,.025);
+ }
+ // The existing LFO remains connected. Recalculate headroom only when its
+ // own base parameter moves; no extra oscillator or per-voice timer.
+ const b=voice.lfoNodes;
+ if(b?.destination===id)b.lfoGain.gain.setTargetAtTime(sfLfoDepth(b,id,b.sfAmount??0),t,.05);
+}
 function sfCreateVoice(ctx,freq,filter,settings,fromFrequency=freq,glideSeconds=0,aCents=0){
  if(!settings.sfEnabled||!sfContexts.get(ctx)?.ready||typeof AudioWorkletNode==='undefined')return null;
  let node;
@@ -3131,7 +3151,17 @@ function sfDisposeVoice(note){const w=note?.sfVoice;if(!w)return;
  note.sfVoice=null;
 }
 function sfUpdateSingleVoices(){if(!audioContext)return;const s=sfRead();for(const note of activeNotes.values())sfApplyVoice(note,s,audioContext);}
-function sfOnInput(){sfDisplay();if(sfRead().sfEnabled)sfEnsureAudio(audioContext||getAudioContext());
+function sfOnInput(event){
+ if(event?.dbDreamMatrix&&sfIsLfoTarget(event.target?.id)){
+  const id=event.target.id,value=Number(event.target.value),label=document.getElementById(id+'Value');
+  if(label)label.textContent=id==='sfRate'?value.toFixed(2)+' Hz':Math.round(value)+'%';
+  // Binding capture handler applies the selected source(s); avoid a second pass.
+  if(audioContext&&(typeof dbGetMode!=='function'||dbGetMode()==='off'))
+   for(const note of activeNotes.values())sfApplyMatrixVoice(note,id,value,audioContext);
+  // The visible chamber's existing quality-capped RAF handles the rendering.
+  return;
+ }
+ sfDisplay();if(sfRead().sfEnabled)sfEnsureAudio(audioContext||getAudioContext());
  if(typeof dbGetMode==='function'&&dbGetMode()!=='off')return;sfUpdateSingleVoices();
 }
 // The chamber is a genuine WebP chassis; only its internal display is animated.
@@ -19330,9 +19360,12 @@ function dbBindingHandleEdit(event) {
  if(sfIds.includes(id)){
   if(audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)
    if(layer.engine==='synth'&&sides.includes(layer.side)&&layer.voice?.sfVoice){
-    const v=layer.voice;sfApplyVoice(v,{...v.sfVoice.settings,[id]:value},audioContext);
+    const v=layer.voice;
+    if(event.dbDreamMatrix&&sfIsLfoTarget(id))sfApplyMatrixVoice(v,id,value,audioContext);
+    else sfApplyVoice(v,{...v.sfVoice.settings,[id]:value},audioContext);
    }
-  sfDisplay();return; // Never restart latched Binding/Evolution notes to morph a wavetable.
+  if(!event.dbDreamMatrix)sfDisplay();
+  return; // Never restart latched Binding/Evolution notes to morph a wavetable.
  }
  if(dbTextureIds.includes(id)||id==='noiseAmount'){
    if(audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(layer.engine==='synth'&&sides.includes(layer.side)&&layer.voice?.dbTextureSettings){
