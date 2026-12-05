@@ -755,6 +755,8 @@
 <option value="filter">Filter Cutoff</option>
 <option value="pitch">Pitch</option>
 <option value="volume">Volume</option>
+
+<optgroup label="Sonic Foundations"><option value="sfPosition">Wave Position</option><option value="sfTravel">Travel Depth</option><option value="sfRate">Travel Speed</option><option value="sfBlend">Wavetable Blend</option><option value="sfBrightness">Brightness</option><option value="sfEdge">Harmonic Edge</option></optgroup>
 </select>
 </label>
 </div></details><details class="panel db-module"><summary>GENESIS · LFO 2</summary><div class="db-module-content"><label>Waveform<select id="gLfo2Wave"><option value="sine">Sine</option><option value="triangle">Triangle</option><option value="sawtooth">Saw</option><option value="square">Square</option></select></label><label>Rate Mode<select id="gLfo2Sync"><option value="free">Free Hz</option><option value="4">1/4</option><option value="8">1/8</option><option value="16">1/16</option><option value="32">1/32</option></select></label><label>Rate<input id="gLfo2Rate" type="range" min="0.1" max="12" step="0.1" value="2"/></label><label>Amount<input id="gLfo2Amount" type="range" min="0" max="3000" step="1" value="0"/></label><label>Destination<select id="gLfo2Dest"><option value="filter">Filter Cutoff</option><option value="pitch">Pitch</option><option value="volume">Volume</option></select></label></div></details><details class="panel db-module db-module-dream-arpeggiator" open=""><summary>DREAM ARPEGGIATOR</summary><div class="db-module-content">
@@ -1019,7 +1021,7 @@
 <dialog id="dbEvolutionLibraryDialog" class="db-evolution-dialog db-evolution-library-dialog" aria-labelledby="dbEvolutionLibraryHeading"><h2 id="dbEvolutionLibraryHeading">∞ MY RESONANCE EVOLUTIONS</h2><p>Choose a saved Evolution and load it into Source A or B to create another Binding.</p><div id="dbEvolutionLibraryList" class="db-evolution-library-list"></div><div class="db-evolution-dialog-actions"><button type="button" id="dbEvolutionLibraryClose" aria-label="Close Evolution library">CLOSE</button></div></dialog>
 <dialog id="dbEvolutionDialog" class="db-evolution-dialog" aria-labelledby="dbEvolutionHeading"><form method="dialog" id="dbEvolutionForm"><h2 id="dbEvolutionHeading">∞ RESONANCE EVOLUTION</h2><p>Name your discovery. The original sounds remain untouched.</p><label>EVOLUTION NAME<input id="dbEvolutionName" maxlength="64" required autocomplete="off" placeholder="Name your new resonance"/></label><button type="button" id="dbSuggestEvolutionName">✧ SUGGEST A NAME</button><p id="dbEvolutionDialogStatus" role="status"></p><div class="db-evolution-dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dbConfirmEvolution" value="save">SAVE EVOLUTION</button></div></form></dialog>
 <script src="spectral-engine.js?v=5"></script>
-<script src="app.js?v=release-10-0-9-violet-field"></script>
+<script src="app.js?v=release-10-2-0-sf-lfo"></script>
 <script src="dream-matrix.js?v=spectral-2v" defer></script>
 <script src="nexus-ui.js?v=sonic-knobs-10-0-6"></script>
 <script src="atlas-static.js?v=1" defer></script>
