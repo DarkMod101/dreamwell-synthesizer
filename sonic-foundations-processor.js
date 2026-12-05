@@ -78,6 +78,12 @@ function sfBuildBanks() {
 }
 // Construct once when the worklet module loads, never inside the render callback.
 const SF_BANKS = sfBuildBanks();
+// Directional headroom: positive depth travels toward 1, negative toward 0.
+// Inputs include the existing native LFO; Matrix still edits the base.
+function sfEnvelopeMod(base,depth,level){
+  if(depth===0||level===0)return base;
+  return sfClamp(base+level*depth*(depth>0?1-base:base),0,1);
+}
 class SonicFoundationsProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors(){return [
     {name:'frequency',defaultValue:220,minValue:8,maxValue:16000,automationRate:'k-rate'},
@@ -85,7 +91,11 @@ class SonicFoundationsProcessor extends AudioWorkletProcessor {
     {name:'travel',defaultValue:.30,minValue:0,maxValue:1,automationRate:'k-rate'},
     {name:'speed',defaultValue:.25,minValue:.01,maxValue:8,automationRate:'k-rate'},
     {name:'brightness',defaultValue:.8,minValue:0,maxValue:1,automationRate:'k-rate'},
-    {name:'edge',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'}
+    {name:'edge',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},
+    {name:'envelope',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},
+    {name:'envPosition',defaultValue:0,minValue:-1,maxValue:1,automationRate:'k-rate'},
+    {name:'envBrightness',defaultValue:0,minValue:-1,maxValue:1,automationRate:'k-rate'},
+    {name:'envEdge',defaultValue:0,minValue:-1,maxValue:1,automationRate:'k-rate'}
   ];}
   constructor(options){
     super();
@@ -118,9 +128,10 @@ class SonicFoundationsProcessor extends AudioWorkletProcessor {
     // fundamental-only fallback to avoid harmonics above Nyquist.
     let band=0;
     for(let i=SF_BANDS.length-1;i>=0;i--)if(SF_BANDS[i]*hz<sampleRate*.43){band=i;break;}
-    const p=sfClamp(params.position[0],0,1),travel=sfClamp(params.travel[0],0,1);
-    const speed=sfClamp(params.speed[0],.01,8),bright=sfClamp(params.brightness[0],0,1);
-    const edge=sfClamp(params.edge[0],0,1);
+    const env=sfClamp(params.envelope[0],0,1);
+    const p=sfEnvelopeMod(sfClamp(params.position[0],0,1),params.envPosition[0],env),travel=sfClamp(params.travel[0],0,1);
+    const speed=sfClamp(params.speed[0],.01,8),bright=sfEnvelopeMod(sfClamp(params.brightness[0],0,1),params.envBrightness[0],env);
+    const edge=sfEnvelopeMod(sfClamp(params.edge[0],0,1),params.envEdge[0],env);
     const lowpass=sfClamp(2*Math.PI*(180+bright*bright*18500)/sampleRate,.0001,1);
     const positionCoef=1-Math.exp(-1/(.027*sampleRate));
     const step=hz/sampleRate,scanStep=2*Math.PI*speed/sampleRate;
