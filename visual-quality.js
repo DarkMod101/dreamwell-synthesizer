@@ -1,4 +1,4 @@
-/* Dream Binder 10.5.1 — shared, UI-only visual quality policy. */
+/* Dream Binder 10.5.2 — shared, UI-only visual quality policy. */
 (() => {
  'use strict';
  const KEY='db.visualQuality.v1', EVENT='dbVisualQualityChange';
@@ -9,9 +9,20 @@
   balanced:freeze({mainRows:11,topRows:6,segments:80,mainSparks:12,topSparks:0,trail:5,glow:1,crossStep:8}),
   cinematic:freeze({mainRows:22,topRows:12,segments:104,mainSparks:24,topSparks:8,trail:10,glow:2,crossStep:4})
  });
+ // Separate display budgets: never substitute these for spectralQuality (audio).
+ const spectral=freeze({
+  eco:freeze({fps:12,geometryFps:10,slices:1,samples:192,work:10000,grid:2,glow:0,markers:1,dpr:1}),
+  balanced:freeze({fps:20,geometryFps:18,slices:7,samples:384,work:65000,grid:4,glow:1,markers:3,dpr:1.25}),
+  cinematic:freeze({fps:30,geometryFps:24,slices:14,samples:640,work:150000,grid:6,glow:2,markers:8,dpr:1.5})
+ });
+ const matrix=freeze({
+  eco:freeze({fps:12,steps:80,grid:2,trail:0,sparks:0,glow:0,dpr:1}),
+  balanced:freeze({fps:20,steps:160,grid:4,trail:8,sparks:0,glow:1,dpr:1.25}),
+  cinematic:freeze({fps:30,steps:280,grid:5,trail:20,sparks:10,glow:2,dpr:1.5})
+ });
  const make=(id,sfFps,workstationIdleFps,workstationActiveFps,rackParticles,spectrumActiveMs,textureMs,presetIdleGlitch)=>freeze({
   id,sfFps,workstationIdleFps,workstationActiveFps,rackParticles,spectrumActiveMs,textureMs,presetIdleGlitch,
-  sfChamber:chamber[id],rackCanvases:id!=='eco',spectrumIdleMs:250});
+  sfChamber:chamber[id],spectralVisual:spectral[id],matrixVisual:matrix[id],rackCanvases:id!=='eco',spectrumIdleMs:250});
  const profiles=freeze({eco:make('eco',12,7,7,0,125,200,false),balanced:make('balanced',20,15,22,11,65,100,true),cinematic:make('cinematic',30,24,24,20,43,67,true)});
  const valid=id=>typeof id==='string'&&Object.prototype.hasOwnProperty.call(profiles,id);
  const media=window.matchMedia('(prefers-reduced-motion: reduce)');
