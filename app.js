@@ -1051,6 +1051,7 @@ const resonanceSlider = document.getElementById("resonance");
 const lfoRateSlider = document.getElementById("lfoRate");
 const lfoAmountSlider = document.getElementById("lfoAmount");
 const lfoDestinationSelect = document.getElementById("lfoDestination");
+const sfLfoTargets=Object.freeze({sfPosition:'position',sfTravel:'travel',sfRate:'speed',sfBlend:'blend',sfBrightness:'brightness',sfEdge:'edge'});
 
 const driftSlider = document.getElementById("drift");
 const stereoWidthSlider =
@@ -1433,96 +1434,42 @@ function updateActiveSynthLFORate() {
 
 function dbVolumeLfoDepth(amount) { return Math.min(.95, Math.max(0, Number(amount)||0)/2000); }
 
-function updateActiveSynthLFOAmount() {
-    if (!audioContext) return;
-
-    const amount = getValue(lfoAmountSlider, 0);
-
-    const destination =
-        lfoDestinationSelect?.value;
-
-    const modulationDepth =
-        destination === "volume"
-            ? dbVolumeLfoDepth(amount)
-            : amount;
-
-    activeNotes.forEach((note) => {
-        if (!note.lfoNodes?.lfoGain) return;
-
-        if (amount > 0) dbStartSynthSource(note.lfoNodes.lfo);
-        note.lfoNodes.lfoGain.gain.setTargetAtTime(
-            modulationDepth,
-            audioContext.currentTime,
-            0.05
-        );
-    });
+// Release 10.2.0 — existing Dream Wave LFO, native AudioParam routing.
+function sfIsLfoTarget(d){return Object.hasOwn(sfLfoTargets,d);}
+function sfLfoDepth(b,d,amount){
+ if(!sfIsLfoTarget(d))return d==='volume'?dbVolumeLfoDepth(amount):amount;
+ const w=b.sfVoice;if(!w||!w.settings.sfEnabled)return 0;
+ const a=Math.max(0,Math.min(1,amount/3000)),v=w.settings[d];
+ if(d==='sfRate')return a*Math.min(v-.05,5-v);
+ const base=v/100;return a*Math.min(base,1-base)*(d==='sfBlend'?.76:1);
 }
-
-// ========================================
-// Live Synth LFO Destination Control
-// ========================================
-
-function updateActiveSynthLFODestination() {
-    if (!audioContext || !lfoDestinationSelect) return;
-
-    const destination = lfoDestinationSelect.value;
-    const amount = getValue(lfoAmountSlider, 0);
-
-    activeNotes.forEach((note) => {
-        const nodes = note.lfoNodes;
-
-        if (!nodes?.lfoGain) return;
-
-        if (nodes.destination === destination) return;
-
-        const {
-            lfoGain,
-            oscillatorA,
-            oscillatorB,
-            filter,
-            noteGain, volumeLfo1
-        } = nodes;
-
-        // Silence modulation before rerouting
-        lfoGain.gain.setValueAtTime(
-            0,
-            audioContext.currentTime
-        );
-
-        // Disconnect previous modulation destination
-        lfoGain.disconnect();
-
-        // Connect the newly selected destination
-        if (destination === "filter") {
-            lfoGain.connect(filter.frequency);
-        }
-
-        if (destination === "pitch") {
-            lfoGain.connect(oscillatorA.frequency);
-            lfoGain.connect(oscillatorB.frequency);
-        }
-
-        if (destination === "volume") {
-            lfoGain.connect(volumeLfo1.gain);
-        }
-
-        if (amount > 0) dbStartSynthSource(nodes.lfo);
-        // Restore modulation with correct scaling
-        const modulationDepth =
-            destination === "volume"
-                ? dbVolumeLfoDepth(amount)
-                : amount;
-
-        lfoGain.gain.setTargetAtTime(
-            modulationDepth,
-            audioContext.currentTime,
-            0.05
-        );
-
-        // Remember the new destination
-        nodes.destination = destination;
-    });
+function sfRouteLfo(b,d,amount,ctx){
+ if(!b)return;const t=ctx.currentTime,g=b.lfoGain;
+ if(b.destination!==d || !b.sfRouteReady){
+  g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(0,t);g.disconnect();
+  if(b.sfBlendInverse)b.sfBlendInverse.disconnect();
+  if(d==='filter')g.connect(b.filter.frequency);
+  else if(d==='pitch'){g.connect(b.oscillatorA.frequency);g.connect(b.oscillatorB.frequency);}
+  else if(d==='volume')g.connect(b.volumeLfo1.gain);
+  else if(sfIsLfoTarget(d)&&b.sfVoice){
+   const w=b.sfVoice;
+   if(d==='sfBlend'){
+    g.connect(w.wet.gain);
+    if(!b.sfBlendInverse){b.sfBlendInverse=ctx.createGain();b.sfBlendInverse.gain.value=-.70/.76;}
+    g.connect(b.sfBlendInverse);b.sfBlendInverse.connect(w.dry.gain);
+   }else{const param=w.node.parameters.get(sfLfoTargets[d]);if(param)g.connect(param);}
+  }
+  b.destination=d;b.sfRouteReady=true;
+ }
+ b.sfAmount=amount;
+ if(amount>0)dbStartSynthSource(b.lfo);
+ g.gain.setTargetAtTime(sfLfoDepth(b,d,amount),t,.05);
 }
+function updateActiveSynthLFOAmount(){
+ if(!audioContext)return;
+ for(const note of activeNotes.values())sfRouteLfo(note.lfoNodes,lfoDestinationSelect.value,getValue(lfoAmountSlider,0),audioContext);
+}
+function updateActiveSynthLFODestination(){updateActiveSynthLFOAmount();updateValueDisplays();}
 
 function percent(value) {
   return `${Math.round(value * 100)}%`;
@@ -1667,7 +1614,7 @@ function updateValueDisplays() {
   setDisplay(valueDisplays.cutoff, hz(getValue(cutoffSlider, 4000)));
   setDisplay(valueDisplays.resonance, qValue(getValue(resonanceSlider, 1)));
   setDisplay(valueDisplays.lfoRate, `${getValue(lfoRateSlider, 2).toFixed(1)} Hz`);
-  setDisplay(valueDisplays.lfoAmount, `${Math.round(getValue(lfoAmountSlider, 0))}`);
+  setDisplay(valueDisplays.lfoAmount, sfIsLfoTarget(lfoDestinationSelect?.value)?`${Math.round(getValue(lfoAmountSlider,0)/30)}%`:`${Math.round(getValue(lfoAmountSlider, 0))}`);
   setDisplay(valueDisplays.drift, `${getValue(driftSlider, 0).toFixed(1)}`);
   setDisplay(
   valueDisplays.stereoWidth,
@@ -3154,6 +3101,7 @@ function sfApplyVoice(voice,s,ctx){
  const amt=s.sfEnabled?s.sfBlend/100:0;
  w.wet.gain.setTargetAtTime(.76*amt,t,.028);
  w.dry.gain.setTargetAtTime(1-.70*amt,t,.028);
+ const b=voice.lfoNodes;if(b&&sfIsLfoTarget(b.destination))sfRouteLfo(b,b.destination,b.sfAmount??0,ctx);
 }
 function sfCreateVoice(ctx,freq,filter,settings,fromFrequency=freq,glideSeconds=0,aCents=0){
  if(!settings.sfEnabled||!sfContexts.get(ctx)?.ready||typeof AudioWorkletNode==='undefined')return null;
@@ -3626,6 +3574,7 @@ addUnisonOscillator(
   // No extra processing for the 300 previously approved bypassed presets.
   const sfSettings=sfRead();
   const sfVoice=sfCreateVoice(ctx,frequency,filter,sfSettings,startFrequency,glideTime,genesisAOffset+driftCents+agOffsetA);
+  if(lfoNodes){lfoNodes.sfVoice=sfVoice;lfoNodes.sfAmount=getValue(lfoAmountSlider,0);lfoNodes.sfRouteReady=!sfIsLfoTarget(lfoNodes.destination);if(sfIsLfoTarget(lfoNodes.destination))sfRouteLfo(lfoNodes,lfoNodes.destination,lfoNodes.sfAmount,ctx);}
   if(sfVoice){oscAGain.connect(sfVoice.dry);oscBGain.connect(sfVoice.dry);sfVoice.dry.connect(filter);}
   else {oscAGain.connect(filter);oscBGain.connect(filter);}
   subGain.connect(filter);
@@ -4213,7 +4162,7 @@ if (note.unisonOscillators) {
       ...(note.dbInternalNodes||[]),
       note.subOscillator,note.subGain,note.noiseSource,note.noiseGain,note.textureCrossfadeGain,note.dbTextureLayerGate,...(note.dbTextureShaper?.nodes||[]),
       note.noiseSource?.textureLFO,note.noiseSource?.textureLFOGain,note.lfoNodes?.lfo,note.lfoNodes?.lfoGain,
-      note.lfoNodes?.second,note.lfoNodes?.secondGain,note.genesisFilterEnv?.src,
+      note.lfoNodes?.second,note.lfoNodes?.secondGain,note.lfoNodes?.sfBlendInverse,note.genesisFilterEnv?.src,
       ...(note.genesisCoreGains||[]),...(note.livingTextureNodes||[]),...(note.dbReleaseCleanup||[]),
       ...(note.unisonOscillators||[]).flatMap(x=>[x.osc,x.gain,x.pan])];
     for(const node of nodes)try{node?.disconnect();}catch(_){}
@@ -19368,6 +19317,16 @@ function dbBindingHandleEdit(event) {
  const value=el.type==='checkbox'?el.checked:(el.type==='range'?Number(el.value):el.value);
  const sides=dbBindingEditTarget==='both'?['A','B']:[dbBindingEditTarget];
  for(const side of sides) dbBindingEdits[side][id]=value;
+ if(['lfoDestination','lfoAmount','lfoRate','gLfo1Wave','gLfo1Sync'].includes(id)){
+  if(audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers){
+   if(layer.engine!=='synth'||!sides.includes(layer.side))continue;
+   const b=layer.voice?.lfoNodes;if(!b)continue;
+   if(id==='lfoDestination'||id==='lfoAmount')sfRouteLfo(b,id==='lfoDestination'?value:b.destination,id==='lfoAmount'?value:(b.sfAmount??0),audioContext);
+   else if(id==='gLfo1Wave')b.lfo.type=value;
+   else b.lfo.frequency.setTargetAtTime(gLfoRate(1),audioContext.currentTime,.05);
+  }
+  return;
+ }
  if(sfIds.includes(id)){
   if(audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)
    if(layer.engine==='synth'&&sides.includes(layer.side)&&layer.voice?.sfVoice){
