@@ -3053,7 +3053,7 @@ function dbTextureLive(){
 // unchanged because the source and dry gate are never allocated when bypassed.
 // ============================================================================
 const sfDefaults=Object.freeze({sfEnabled:false,sfTable:'analog',sfPosition:35,sfTravel:35,sfRate:.28,sfBlend:65,sfBrightness:80,sfEdge:10,sfEnvPosition:0,sfEnvBrightness:0,sfEnvEdge:0});
-const sfFamilies=Object.freeze(['analog','glass','vocal','metal','hollow','circuit','celestial','shadow']);
+const sfFamilies=Object.freeze(['analog','glass','vocal','metal','hollow','circuit','celestial','shadow','pure','choir','analogDrift','portal','industrial','dust']);
 const sfIds=Object.keys(sfDefaults);
 const sfContexts=new WeakMap();
 const sfVoices=new Set();
@@ -3086,7 +3086,7 @@ function sfEnsureAudio(ctx){
  if(!ctx?.audioWorklet||typeof AudioWorkletNode==='undefined')return Promise.resolve(false);
  let state=sfContexts.get(ctx);if(state)return state.promise;
  state={ready:false,promise:null};sfContexts.set(ctx,state);
- state.promise=ctx.audioWorklet.addModule('sonic-foundations-processor.js?v=10-2-2-envelope').then(()=>{
+ state.promise=ctx.audioWorklet.addModule('sonic-foundations-processor.js?v=10-3-0-families').then(()=>{
   state.ready=true;sfDisplay();return true;
  }).catch(error=>{state.error=String(error);sfDisplay();return false;});
  return state.promise;
@@ -3206,6 +3206,14 @@ function sfWaveSample(x,state,time,depth=0){
  else if(c==='hollow')v=.66*Math.sin(z)+.24*Math.sin(3*z+p*3)-.35*Math.sin(5*z);
  else if(c==='circuit')v=Math.tanh((1+p*2)*(Math.sin(z)+.3*Math.sin(5*z)));
  else if(c==='celestial')v=.5*Math.sin(z)+.15*Math.sin(5*z)+(.15+p*.42)*Math.sin(9*z);
+ // 10.3: low-cost visual signatures for the six new source families.
+ // The mesh is a visual model, not a sample-accurate audio waveform.
+ else if(c==='pure')v=.88*Math.sin(z)-.15*p*p*Math.sin(3*z)+.045*p*p*Math.sin(5*z);
+ else if(c==='choir')v=.48*Math.sin(z)+(.44-.18*p)*Math.sin(3*z+.2)+(.10+.40*p)*Math.sin(5*z+.5)+.12*Math.sin(8*z);
+ else if(c==='analogDrift')v=.62*Math.sin(z+.2)+(.32-.20*p)*Math.sin(2*z+.4)+(.10+.23*p)*Math.sin(3*z+.7+p*.5);
+ else if(c==='portal')v=.38*Math.sin(z)+.45*(1-p)*Math.sin(3*z)+.47*p*Math.sin(9*z+p)+.22*Math.sin(6*z-p*2);
+ else if(c==='industrial')v=.52*Math.sin(z+.3)+.28*Math.sin(2*z+.7)+(.18+.45*p)*Math.sin(4*z+1.5)+.18*Math.sin(8*z+2.1);
+ else if(c==='dust')v=.66*Math.sin(z+2.4)+(.08+.13*p)*Math.sin(5*z+2)+(.08+.15*p)*Math.sin(7*z+.9)+(.04+.16*p)*Math.sin(10*z+3.8);
  else v=.62*Math.sin(z)+.3*Math.sin(3*z+p*6)-.19*Math.sin(6*z);
  return Math.max(-1,Math.min(1,v*.75));
 }
