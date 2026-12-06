@@ -1781,11 +1781,42 @@ function dbSafetyCurve() {
   return curve;
 }
 
+// Release 11.0 — Resonant Filter Core. Legacy graph is allocated unchanged.
+const rfDefaults=Object.freeze({rfModel:'legacy'});
+const rfModels=['legacy','ladder','stateVariable','diode','comb','formant','dual'];
+const rfResponses=['lowpass','highpass','bandpass','notch','allpass'];
+const rfContexts=new WeakMap();
+function rfState(p={}){return {rfModel:rfModels.includes(p.rfModel)?p.rfModel:'legacy'};}
+function rfRead(){return rfState({rfModel:document.getElementById('rfModel')?.value});}
+function rfDisplay(){const e=document.getElementById('rfStatus');if(!e)return;const model=rfRead().rfModel,s=audioContext&&rfContexts.get(audioContext);e.textContent=model==='legacy'?'LEGACY · ORIGINAL FILTER':s?.ready?'READY · NEW NOTES':s?.error?'UNAVAILABLE · LEGACY FALLBACK':'LOADING / SELECT MODEL OR PLAY TO INITIALIZE';}
+function rfLoad(p){const el=document.getElementById('rfModel');if(el)el.value=rfState(p).rfModel;rfDisplay();}
+function rfEnsureAudio(ctx){
+ let s=rfContexts.get(ctx);if(s)return s.promise;
+ s={ready:false,error:null,promise:null};rfContexts.set(ctx,s);
+ if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined'){s.error='AudioWorklet unavailable';rfDisplay();return s.promise=Promise.resolve(false);}
+ s.promise=ctx.audioWorklet.addModule('resonant-filter-processor.js?v=11-0-0').then(()=>{s.ready=true;rfDisplay();return true;}).catch(err=>{s.error=String(err);rfDisplay();console.warn('Resonant Filter unavailable:',err);return false;});return s.promise;
+}
+function rfCreateFilter(ctx){
+ const model=rfRead().rfModel;
+ if(model==='legacy'||!rfContexts.get(ctx)?.ready)return ctx.createBiquadFilter();
+ try{
+  const n=new AudioWorkletNode(ctx,'dream-binder-resonant-filter-v11',{numberOfInputs:1,numberOfOutputs:1,channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers',outputChannelCount:[2],processorOptions:{model}});
+  // Retain the existing AudioNode + frequency, detune, Q contract, including audio-rate modulation connections.
+  let type='lowpass';Object.defineProperties(n,{rfModel:{value:model},frequency:{value:n.parameters.get('frequency')},detune:{value:n.parameters.get('detune')},Q:{value:n.parameters.get('Q')},type:{get:()=>type,set:v=>{type=rfResponses.includes(v)?v:'lowpass';n.parameters.get('response').setValueAtTime(rfResponses.indexOf(type),ctx.currentTime);}}});
+  n.addEventListener('processorerror',()=>{const e=document.getElementById('rfStatus');if(e)e.textContent='FILTER PROCESSOR ERROR · SELECT LEGACY';});
+  return n;
+ }catch(err){console.warn('Resonant Filter voice fallback:',err);const e=document.getElementById('rfStatus');if(e)e.textContent='VOICE UNAVAILABLE · LEGACY FALLBACK';return ctx.createBiquadFilter();}
+}
+function rfDisposeFilter(filter){if(!filter?.rfModel)return;try{filter.port.postMessage({type:'dispose'});filter.port.close();}catch(_){} }
+function rfInitUI(){document.getElementById('rfModel')?.addEventListener('change',()=>{if(rfRead().rfModel!=='legacy')rfEnsureAudio(getAudioContext());rfDisplay();});rfDisplay();}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',rfInitUI);else rfInitUI();
+
 function getAudioContext() {
   if (!audioContext) {
     audioContext = new AudioContext({latencyHint: /Android/i.test(navigator.userAgent) ? "balanced" : "interactive"});
 
     initializeCoherenceClock(audioContext);
+    rfEnsureAudio(audioContext);
     if(sfRead().sfEnabled)sfEnsureAudio(audioContext);
 
     masterGain = audioContext.createGain();
@@ -3380,7 +3411,7 @@ function agPulse(ctx,osc,destination,pitch,s,nodes,sources){
 function agBuild(ctx,s,oscA,oscB,filter,field,env,nodes,sources){
  let output=filter,second=null,amp=null;
  // The optional cascade uses a second low-pass pole pair, not a transistor circuit model.
- if(s.agFilter==='ladder'&&filter.type==='lowpass'){
+ if(!filter.rfModel&&s.agFilter==='ladder'&&filter.type==='lowpass'){
   second=ctx.createBiquadFilter();second.type='lowpass';second.Q.value=.55;second.frequency.value=Math.max(20,filter.frequency.value*1.18);second.detune.value=filter.detune.value;env.src.connect(second.detune);output.connect(second);output=second;nodes.push(second);
  }
  const color=s.agFilter==='velvet'?Math.max(10,s.agSaturation):s.agSaturation;
@@ -3413,7 +3444,7 @@ const subGain = ctx.createGain();
 const oscAGain = ctx.createGain();
 const oscBGain = ctx.createGain();
   
-const filter = ctx.createBiquadFilter();
+const filter = rfCreateFilter(ctx);
 const noteGain = ctx.createGain();
 // A fully assembled voice is opened by its own ADSR, never by a modulator.
 noteGain.gain.value = 0;
@@ -4245,6 +4276,7 @@ if (note.unisonOscillators) {
   note.oscillatorA.onended = () => {
     dbSynthReleaseTails.delete(note);
     sfDisposeVoice(note);
+    rfDisposeFilter(note.filter);
     note.resonantField?.dispose?.();
     note.polynomialRing?.dispose?.();
     const nodes=[note.oscillatorA,note.oscillatorB,note.oscAGain,note.oscBGain,note.filter,note.noteGain,note.stereoPanner,note.spectralHeadroomGain,note.volumeLfo1,note.volumeLfo2,note.fmModulator,note.fmEnvelope,note.fmDepth,
@@ -15831,7 +15863,7 @@ const dbReleasePatchDefaults = Object.freeze({
  waveform:'sine',waveformB:'sawtooth',origin:'pure',waveFusion:50,waveFusionCurve:'smooth',dreamMorphMotion:false,
  subWaveform:'sine',subLevel:0,oscBLevel:.35,voiceSpread:0,beatTrackingMode:'natural',beatRate:.5,beatTempo:120,beatDivision:1,
  attack:.05,decay:.2,sustain:.7,release:.5,filterType:'lowpass',cutoff:4000,resonance:1,lfoRate:2,lfoAmount:0,lfoDestination:'filter',
- ...agDefaults,...sfDefaults,...dbTextureDefaults,noiseType:'white',noiseAmount:0,drift:0,stereoWidth:0,deepDreamOrbit:false,glideEnabled:false,glideTime:.12,presence:0,
+ ...agDefaults,...sfDefaults,...rfDefaults,...dbTextureDefaults,noiseType:'white',noiseAmount:0,drift:0,stereoWidth:0,deepDreamOrbit:false,glideEnabled:false,glideTime:.12,presence:0,
  reverbMix:.25,reverbDecay:3,delayMix:0,delayTime:.55,delayFeedback:.22,masterVolume:.20,
  genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...genesisFilterDefaults,...gLfoDefaults,...dbSpectral.defaults,
  fmAmount:0,fmRatio:3.5,fmAttack:.01,fmDecay:.8,fmSustain:0,fmRelease:.3,coherence:0,decoherence:0,
@@ -18201,6 +18233,7 @@ function applyPresetSettings(preset) {
     dbGateApplyPreset(preset);
     if (!preset) return;
     agLoad(preset);
+    rfLoad(preset);
     sfLoad(preset);
     dbTextureLoad(preset);
     dbSpectral.load(preset);
@@ -18730,6 +18763,7 @@ function getCurrentPresetSettings() {
   return {
     ...dbSpectral.read(),
     ...agRead(),
+    ...rfRead(),
     ...sfRead(),
     ...dbTextureRead(),
     genesisModFx: g7Read(),
@@ -19336,7 +19370,7 @@ const dbBindingEditorIds = new Set([
  'subWaveform','subLevel','oscBLevel',...genesisTuningIds,'voiceSpread','genesisMode','genesisWidth','beatTrackingMode',
  'beatRate','beatTempo','beatDivision','attack','decay','sustain','release',
  ...gLfoIds,...genesisFilterIds,'filterType','cutoff','resonance','lfoRate','lfoAmount','lfoDestination',
- ...agIds,...sfIds,...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
+ ...agIds,...sfIds,'rfModel',...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
  'glideTime','presence','fmAmount','fmRatio','fmAttack','fmDecay','fmSustain','fmRelease',
  'coherence','decoherence','polynomialRingEnabled','polynomialRingAmount',
  'polynomialRingDegree','polynomialRingCharacter','krullDimension',
@@ -19357,8 +19391,9 @@ function dbBindingEditorLoad() {
  if (!patch || patch.engine==='evolution') {
    const leaf=patch?.evolution?.leaves?.find(x=>x.patch?.engine==='synth');
    if(leaf) {
-       const settings={...agDefaults,...sfDefaults,...dbTextureDefaults,...genesisTuningDefaults,...dbSpectral.defaults,...leaf.patch.settings,...dbBindingEdits[side]};
+       const settings={...agDefaults,...sfDefaults,...rfDefaults,...dbTextureDefaults,...genesisTuningDefaults,...dbSpectral.defaults,...leaf.patch.settings,...dbBindingEdits[side]};
        agLoad(settings);
+       rfLoad(settings);
        sfLoad(settings);
        dbTextureLoad(settings);
        dbSpectral.load(settings);
@@ -19368,7 +19403,7 @@ function dbBindingEditorLoad() {
    } else dbSetStatus('No Synth leaf available for oscillator tuning in this source.');
    return;
  }
- const settings={...agDefaults,...sfDefaults,...dbTextureDefaults,genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...dbSpectral.defaults,...patch.settings,...dbBindingEdits[side]};
+ const settings={...agDefaults,...sfDefaults,...rfDefaults,...dbTextureDefaults,genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...dbSpectral.defaults,...patch.settings,...dbBindingEdits[side]};
  dbSpectral.load(settings);
  // Display source parameters without mutating audio engine state or active voices.
  for(const id of dbBindingEditorIds) {
@@ -19377,7 +19412,7 @@ function dbBindingEditorLoad() {
    if(el.type==='checkbox') el.checked=Boolean(settings[id]);
    else el.value=settings[id];
  }
- genesisRefreshDisplay();dbTextureDisplay();agDisplay();sfDisplay();
+ genesisRefreshDisplay();dbTextureDisplay();agDisplay();sfDisplay();rfDisplay();
 }
 function dbBindingRefreshHeld() {
  if(dbGetMode()==='off') return;
@@ -19481,6 +19516,7 @@ function dbBindingHandleEdit(event) {
    }
    return;
  }
+ if(id==='rfModel'){rfDisplay();return;} // New notes only, including latched Binding voices.
  if(agIds.includes(id)){agDisplay();return;} // Analog structure changes apply to the next note.
  if(event.dbDreamMatrix) return; // Never retrigger held Binding voices for Matrix automation.
  dbBindingScheduleRefresh();
@@ -19737,7 +19773,7 @@ function dbStoreBinding() {
 // Audio parameters sampled at voice creation remain independent for the note.
 function dbApplySilently(settings, engine) {
     settings=dbReleaseCompletePatch(settings,engine);
-    Object.assign(settings,dbTextureState(settings),agState(settings),sfState(settings));
+    Object.assign(settings,dbTextureState(settings),agState(settings),sfState(settings),rfState(settings));
     dbSpectral.load(settings);
     // Explicit defaults prevent Genesis settings leaking into Legacy Binding leaves.
     genesisSetControls(settings);
@@ -19750,7 +19786,7 @@ function dbApplySilently(settings, engine) {
       'subWaveform','subLevel','oscBLevel','oscBDetune','voiceSpread','beatTrackingMode',
       'beatRate','beatTempo','beatDivision','attack','decay','sustain','release',
       'filterType','cutoff','resonance','lfoRate','lfoAmount','lfoDestination',
-      ...agIds,...sfIds,...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
+      ...agIds,...sfIds,'rfModel',...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
       'glideTime','presence','reverbMix','reverbDecay','delayMix','delayTime','delayFeedback'
     ];
     for (const id of ids) {
