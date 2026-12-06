@@ -1,0 +1,177 @@
+/* Dream Binder 11.1.1 — artwork-registered overlays, UI only. */
+#rfPanel .rf-atmosphere,#rfPanel .rf-screen-caption{display:none;}
+#rfPanel .rf-metal[data-rf-art]{
+  position:relative!important;display:block!important;box-sizing:border-box!important;
+  width:100%!important;min-width:0!important;height:auto!important;padding:0!important;
+  margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  overflow:hidden;isolation:isolate;container-type:inline-size;
+  background-color:#101217!important;background-repeat:no-repeat!important;
+  background-position:center!important;background-size:100% 100%!important;
+}
+#rfPanel .rf-metal[data-rf-art="portrait"]{
+  aspect-ratio:2/3;background-image:url('assets/ui/resonant-filter/filter-portrait-4k.webp')!important;
+  --rf-mask:url('assets/ui/resonant-filter/vent-mask-portrait.webp');
+  --screen-x:50.0%;--screen-y:24.75%;--screen-w:81%;--screen-h:15.5%;
+  --select-x:49.85%;--select-model-y:40.52%;--select-response-y:49.87%;--select-w:55.2%;--select-h:3.55%;
+  --knob-w:16.2%;--row1-y:63.15%;--row2-y:78.15%;
+  --k1:18.56%;--k2:39.75%;--k3:60.55%;--k4:81.74%;--k5:25.88%;--k6:50.0%;--k7:74.12%;
+  --mist-ax:36%;--mist-ay:10.3%;--mist-bx:66%;--mist-by:10.3%;
+  --mist-cx:38%;--mist-cy:89.7%;--mist-dx:67%;--mist-dy:89.7%;
+}
+#rfPanel .rf-metal[data-rf-art="landscape"]{
+  aspect-ratio:2/1;background-image:url('assets/ui/resonant-filter/filter-landscape-4k.webp')!important;
+  --rf-mask:url('assets/ui/resonant-filter/vent-mask-landscape.webp');
+  --screen-x:21.55%;--screen-y:49.3%;--screen-w:32.6%;--screen-h:40%;
+  --select-x:47.66%;--select-model-y:37.1%;--select-response-y:61.1%;--select-w:11.1%;--select-h:9.1%;
+  --knob-w:9.1%;--row1-y:36.87%;--row2-y:66.18%;
+  --k1:60.82%;--k2:71.06%;--k3:81.25%;--k4:91.66%;--k5:64.43%;--k6:75.52%;--k7:87.38%;
+  --mist-ax:68%;--mist-ay:12%;--mist-bx:88%;--mist-by:12%;
+  --mist-cx:18%;--mist-cy:81%;--mist-dx:82%;--mist-dy:92%;
+}
+/* All positions share the exact aspect ratio of the background. Existing DOM
+   elements are not recreated; all preset and audio event listeners survive. */
+#rfPanel .rf-metal[data-rf-art] .rf-engraved,#rfPanel .rf-metal[data-rf-art] .rf-foot{display:none!important;}
+#rfPanel .rf-metal[data-rf-art] .rf-selectors,#rfPanel .rf-metal[data-rf-art] .rf-controls{display:contents!important;}
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label,#rfPanel .rf-metal[data-rf-art] .rf-selectors>label{
+  position:absolute!important;z-index:3!important;box-sizing:border-box!important;
+  margin:0!important;padding:0!important;min-width:0!important;min-height:0!important;
+  max-width:none!important;max-height:none!important;border:0!important;box-shadow:none!important;
+  background:transparent!important;border-radius:0!important;gap:0!important;
+  transform:translate(-50%,-50%);justify-content:center!important;align-items:center!important;
+}
+/* Static labels exist in the chassis image. Keep HTML label text for accessibility
+   and keep strong readouts present for Nexus's existing displayValue(). */
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label>span:first-child,
+#rfPanel .rf-metal[data-rf-art] .rf-selectors>label>span:first-child{
+  position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;
+  overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;
+  margin:0!important;padding:0!important;pointer-events:none!important;
+}
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label{display:grid!important;place-items:center!important;
+  width:var(--knob-w)!important;height:auto!important;aspect-ratio:1;left:var(--kx);top:var(--ky);}
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label[for="cutoff"]{--kx:var(--k1);--ky:var(--row1-y);}
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label[for="resonance"]{--kx:var(--k2);--ky:var(--row1-y);}
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label[for="rfDrive"]{--kx:var(--k3);--ky:var(--row1-y);}
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label[for="rfCharacter"]{--kx:var(--k4);--ky:var(--row1-y);}
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label[for="rfFeedback"]{--kx:var(--k5);--ky:var(--row2-y);}
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label[for="rfMix"]{--kx:var(--k6);--ky:var(--row2-y);}
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label[for="filterKeyTrack"]{--kx:var(--k7);--ky:var(--row2-y);}
+/* Use the real image well, not a second metal ring. Existing Nexus SVG supplies
+   the 270-degree illuminated arc, marker, value and pointer capture. */
+#rfPanel .rf-metal[data-rf-art] .rf-controls .db-neon-control:not(.db-fader){
+  width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;
+  max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;
+  background:none!important;border:0!important;box-shadow:none!important;filter:none!important;
+  aspect-ratio:1;display:grid!important;place-items:center!important;touch-action:none;
+}
+#rfPanel .rf-metal[data-rf-art] .rf-controls .db-neon-control svg{
+  width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;
+  pointer-events:none;overflow:visible;filter:none!important;
+}
+#rfPanel .rf-metal[data-rf-art] .rf-controls .db-knob-well{fill:transparent!important;stroke:transparent!important;}
+#rfPanel .rf-metal[data-rf-art] .rf-controls .db-knob-track{stroke:#8094a044!important;stroke-width:2.5!important;}
+#rfPanel .rf-metal[data-rf-art] .rf-controls .db-knob-progress{stroke-width:3.6!important;}
+#rfPanel .rf-metal[data-rf-art] .rf-controls .db-neon-value{
+  width:75%!important;max-width:none!important;font-size:clamp(8px,2.85cqw,18px)!important;
+  line-height:1!important;overflow:visible!important;text-align:center;white-space:nowrap;
+  color:#e1eff3!important;text-shadow:0 1px 2px #000,0 0 3px #000!important;
+}
+#rfPanel .rf-metal[data-rf-art="landscape"] .rf-controls .db-neon-value{font-size:clamp(9px,1.3cqw,19px)!important;}
+#rfPanel .rf-metal[data-rf-art] .rf-controls label:has(input:disabled){opacity:.36;}
+#rfPanel .rf-metal[data-rf-art] .rf-controls label:has(input:disabled) .db-neon-control{pointer-events:none;}
+#rfPanel .rf-metal[data-rf-art] .rf-selectors>label{
+  display:flex!important;left:var(--select-x);width:var(--select-w)!important;
+  height:max(30px,var(--select-h))!important;}
+#rfPanel .rf-metal[data-rf-art] .rf-selectors>label:has(#rfModel){top:var(--select-model-y);}
+#rfPanel .rf-metal[data-rf-art] .rf-selectors>label:has(#filterType){top:var(--select-response-y);}
+#rfPanel .rf-metal[data-rf-art] .rf-selectors select{
+  display:block!important;box-sizing:border-box!important;width:100%!important;height:100%!important;
+  min-height:0!important;max-width:none!important;margin:0!important;
+  padding:0 12%!important;appearance:none!important;-webkit-appearance:none!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;
+  text-align:center;text-align-last:center;font:600 clamp(10px,3.25cqw,20px)/1.1 system-ui!important;
+  color:#d5edf2!important;text-shadow:0 1px 2px #000;cursor:pointer;
+}
+#rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors select{
+  font-size:clamp(9px,1.18cqw,18px)!important;padding:0 2%!important;
+}
+#rfPanel .rf-metal[data-rf-art] .rf-selectors select option{background:#111820;color:#e4edf1;}
+#rfPanel .rf-metal[data-rf-art] .rf-selectors select:disabled{opacity:.45;cursor:default;}
+#rfPanel .rf-metal[data-rf-art] .rf-selectors select:focus-visible{outline:1px solid #9fd9e5!important;outline-offset:-3px;}
+#rfPanel .rf-metal[data-rf-art] .rf-status-well{
+  position:absolute;z-index:2;left:var(--screen-x);top:var(--screen-y);transform:translate(-50%,-50%);
+  width:var(--screen-w);height:var(--screen-h);box-sizing:border-box;display:flex!important;
+  flex-flow:column nowrap;justify-content:center;align-items:center;gap:clamp(3px,1.1cqw,8px);
+  margin:0!important;padding:4px!important;border:0!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;overflow:hidden;pointer-events:none;
+}
+#rfPanel .rf-metal[data-rf-art] .rf-screen-caption{display:block;color:#79969f;font:600 clamp(8px,2.3cqw,14px)/1.2 system-ui;letter-spacing:.08em;text-align:center;}
+#rfPanel .rf-metal[data-rf-art] #rfStatus{font-size:clamp(9px,3.2cqw,18px)!important;text-wrap:balance;line-height:1.25!important;}
+#rfPanel .rf-metal[data-rf-art] #rfModelInfo{flex-basis:auto;font:500 clamp(8px,2.5cqw,15px)/1.25 system-ui;color:#a5b8c1;text-wrap:balance;}
+#rfPanel .rf-metal[data-rf-art="landscape"] .rf-screen-caption{font-size:clamp(8px,1.05cqw,14px);}
+#rfPanel .rf-metal[data-rf-art="landscape"] #rfStatus{font-size:clamp(10px,1.55cqw,19px)!important;}
+#rfPanel .rf-metal[data-rf-art="landscape"] #rfModelInfo{font-size:clamp(9px,1.2cqw,16px);}
+/* Atmospherics: no illumination or fog baked into either chassis. The alpha
+   mask opens only mesh holes; the metallic grille stays above the light. */
+#rfPanel .rf-metal[data-rf-art] .rf-atmosphere{display:block;position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;}
+#rfPanel .rf-vent-glow{position:absolute;inset:0;opacity:0;
+  background:linear-gradient(110deg,#72d9e9 0%,#5376aa 48%,#ac79e7 100%);
+  -webkit-mask-image:var(--rf-mask);mask-image:var(--rf-mask);
+  -webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  --rf-low:.035;--rf-high:.26;--rf-pulse:7s;
+}
+#rfPanel .rf-metal[data-rf-live="true"] .rf-vent-glow{animation:rfVentBreath var(--rf-pulse) ease-in-out infinite;}
+@keyframes rfVentBreath{0%,100%{opacity:var(--rf-low)}50%{opacity:var(--rf-high)}}
+#rfPanel .rf-mist{display:block;position:absolute;width:16%;height:4.8%;opacity:0;
+  pointer-events:none;background:radial-gradient(ellipse at 50% 62%,#c9dbe41c 0%,#b0c7d51b 16%,#92a5c111 36%,transparent 72%);
+  --rf-mist-alpha:.48;--rf-drift:8s;--rf-offset:0s;
+  transform:translate(-50%,-35%);}
+#rfPanel .rf-mist-a{left:var(--mist-ax);top:var(--mist-ay);--rf-offset:-2s;}
+#rfPanel .rf-mist-b{left:var(--mist-bx);top:var(--mist-by);--rf-offset:-5s;}
+#rfPanel .rf-mist-c{left:var(--mist-cx);top:var(--mist-cy);--rf-offset:-3s;}
+#rfPanel .rf-mist-d{left:var(--mist-dx);top:var(--mist-dy);--rf-offset:-7s;}
+#rfPanel .rf-metal[data-rf-art="landscape"] .rf-mist{width:12%;height:9%;}
+#rfPanel .rf-metal[data-rf-live="true"] .rf-mist{animation:rfVentMist var(--rf-drift) ease-in-out var(--rf-offset) infinite;}
+@keyframes rfVentMist{
+  0%{opacity:0;transform:translate(-50%,-15%) scale(.72,.65)}
+  25%{opacity:var(--rf-mist-alpha)}
+  75%{opacity:calc(var(--rf-mist-alpha)*.55)}
+  100%{opacity:0;transform:translate(-40%,-115%) scale(1.3,1.05)}
+}
+:root[data-db-visual-effective="eco"] #rfPanel .rf-vent-glow{--rf-low:.02;--rf-high:.12;--rf-pulse:10s;}
+:root[data-db-visual-effective="eco"] #rfPanel .rf-mist{--rf-mist-alpha:.28;--rf-drift:12s;}
+:root[data-db-visual-effective="eco"] #rfPanel .rf-mist-b,
+:root[data-db-visual-effective="eco"] #rfPanel .rf-mist-c,
+:root[data-db-visual-effective="eco"] #rfPanel .rf-mist-d,
+:root:not([data-db-visual-effective="cinematic"]) #rfPanel .rf-mist-d,
+:root:not([data-db-visual-effective="cinematic"]) #rfPanel .rf-mist-b{display:none!important;animation:none!important;}
+:root[data-db-visual-effective="cinematic"] #rfPanel .rf-vent-glow{--rf-low:.055;--rf-high:.37;--rf-pulse:6.8s;}
+:root[data-db-visual-effective="cinematic"] #rfPanel .rf-mist{--rf-mist-alpha:.72;--rf-drift:9s;}
+@media(prefers-reduced-motion:reduce){
+  #rfPanel .rf-metal[data-rf-live="true"] .rf-vent-glow{animation:none!important;opacity:.09;}
+  #rfPanel .rf-mist{display:none!important;animation:none!important;}
+}
+/* Preserve a near-44px touch target on narrow phones without shifting the
+   artwork-registered center. The visible ring stays inside the physical well. */
+#rfPanel .rf-metal[data-rf-art] .rf-controls>label{width:max(44px,var(--knob-w))!important;}
+#rfPanel .rf-metal[data-rf-art] .rf-controls .db-neon-value{
+  position:absolute!important;left:50%!important;top:50%!important;right:auto!important;bottom:auto!important;
+  transform:translate(-50%,-50%)!important;display:flex!important;align-items:center!important;justify-content:center!important;
+}
+/* At phone-sized landscape widths, show compact model names in the recess;
+   the real native select still has its complete option names and hit region.
+   :checked tracks preset-driven selection without a polling timer. */
+@container (max-width: 650px){
+  #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors #rfModel{color:transparent!important;text-shadow:none!important;}
+  #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel)::after{
+    position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
+    font:600 clamp(9px,1.65cqw,12px)/1.05 system-ui;color:#d5edf2;content:"Filter";
+  }
+  #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel option[value="legacy"]:checked)::after{content:"Legacy";}
+  #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel option[value="ladder"]:checked)::after{content:"Analog Ldr";}
+  #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel option[value="stateVariable"]:checked)::after{content:"State Var.";}
+  #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel option[value="diode"]:checked)::after{content:"Diode Ldr";}
+  #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel option[value="comb"]:checked)::after{content:"Comb";}
+  #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel option[value="formant"]:checked)::after{content:"Formant";}
+  #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel option[value="dual"]:checked)::after{content:"Dual Res.";}
+}
