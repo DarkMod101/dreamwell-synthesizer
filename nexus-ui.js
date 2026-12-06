@@ -291,17 +291,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const checked=id=>Boolean(document.getElementById(id)?.checked);
   const choice=(id,fallback)=>document.getElementById(id)?.value || fallback;
   const TAU=Math.PI*2;
+  const detail=()=>window.dbVisualQuality.getProfile().detailVisual;
   function initCanvas(c,width,height){c.fillStyle='#070c16';c.fillRect(0,0,width,height);}
   function grid(c,w,h){
     c.strokeStyle='#4d6c7c24';c.lineWidth=1;
-    for(let x=0;x<w;x+=w/8){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();}
-    for(let y=0;y<h;y+=h/5){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
+    const n=detail().grid;
+    for(let x=0;x<w;x+=w/n){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();}
+    for(let y=0;y<h;y+=h/Math.max(2,Math.floor(n/2))){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
   }
   function curve(c,w,h,func,color='#83cfe1',weight=2.1){
-    c.beginPath();for(let i=0;i<=150;i++){
-      const x=i*w/150,y=func(i/150)*h;
+    const q=detail(),n=q.curve;
+    c.beginPath();for(let i=0;i<=n;i++){
+      const x=i*w/n,y=func(i/n)*h;
       if(i===0)c.moveTo(x,y);else c.lineTo(x,y);
     }
+    if(q.glow){c.save();c.globalAlpha=.12;c.lineWidth=weight+q.glow*4;c.strokeStyle=color;c.stroke();c.restore();}
     c.lineWidth=weight;c.strokeStyle=color;c.stroke();
   }
   function waveform(shape,t){
@@ -319,10 +323,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const intensity=read('polynomialRingAmount',35)/100;
     const coherence=read('coherence')/100,decoherence=read('decoherence')/100;
     const enabled=checked('polynomialRingEnabled');
-    for(let band=0;band<Math.max(1,dim+1);band++){
+    const q=detail(),bands=Math.min(Math.max(1,dim+1),q.glow===0?1:q.glow===1?3:6);
+    for(let band=0;band<bands;band++){
       c.beginPath();
-      for(let i=0;i<=240;i++){
-        const theta=TAU*i/240;
+      for(let i=0;i<=q.ring;i++){
+        const theta=TAU*i/q.ring;
         const phase=(reduced.matches?0:time*(.14+band*.04));
         const deform=enabled?intensity*(.10+band*.09):.015;
         const r=(Math.min(w,h)*(.18+band*.075))*(1+deform*Math.sin(theta*degree+(coherence-decoherence)*phase+band));
@@ -331,9 +336,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       c.closePath();c.strokeStyle=['#8bdddf','#b58fde','#e0bb90','#829bc8'][band%4];c.lineWidth=1.3;c.stroke();
     }
-    for(let i=0;i<9;i++){
+    for(let i=0;i<q.ringLights;i++){
       const drift=decoherence*Math.sin(time*.4+i*7.5)*Math.min(w,h)*.17;
-      const rad=TAU*i/9+(reduced.matches?0:time*.04*coherence);
+      const rad=TAU*i/q.ringLights+(reduced.matches?0:time*.04*coherence);
       const radius=Math.min(w,h)*.35+drift;
       c.fillStyle='#c3ecf0';c.beginPath();c.arc(cx+Math.cos(rad)*radius,cy+Math.sin(rad)*radius,2.3,0,TAU);c.fill();
     }
@@ -344,7 +349,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const fusion=read('waveFusion',50)/100;
       const a=choice('waveform','sine'),b=choice('waveformB','sawtooth');
       curve(c,w,h,t=>.5-(waveform(a,t*4)*Math.cos(fusion*Math.PI/2)+waveform(b,t*4)*Math.sin(fusion*Math.PI/2))*.22,'#8be3ee',2.1);
-      curve(c,w,h,t=>.5-waveform(b,t*4)*.15,'#9575bb88',1.1);
+      if(detail().glow)curve(c,w,h,t=>.5-waveform(b,t*4)*.15,'#9575bb88',1.1);
     } else if(page==='shape'){
       const attack=read('attack',.05),decay=read('decay',.2),sustain=read('sustain',.7),release=read('release',.5);
       const total=Math.max(.1,attack+decay+1+release);
@@ -361,11 +366,11 @@ document.addEventListener('DOMContentLoaded', () => {
       rings(c,w,h,time);
     } else if(page==='motion'){
       const x=w*.5,y=h*.5,r=Math.min(w,h)*.27;
-      for(let i=1;i<=3;i++){c.strokeStyle='#5e668f88';c.beginPath();c.arc(x,y,r*i/3,0,TAU);c.stroke();}
+      for(let i=1;i<=1+detail().glow;i++){c.strokeStyle='#5e668f88';c.beginPath();c.arc(x,y,r*i/(1+detail().glow),0,TAU);c.stroke();}
       const vel=checked('deepDreamOrbit')?time*.6:0;
       const px=x+Math.cos(vel)*r,py=y+Math.sin(vel)*r*.75;
       c.beginPath();c.arc(px,py,5,0,TAU);c.fillStyle='#83e7ee';c.fill();
-      c.beginPath();c.arc(px,py,12,0,TAU);c.strokeStyle='#8fd9e766';c.stroke();
+      if(detail().glow){c.beginPath();c.arc(px,py,6+detail().glow*3,0,TAU);c.strokeStyle='#8fd9e766';c.stroke();}
       const morph=read('waveFusion',50)/100;
       curve(c,w,h,t=>.79-.10*((1-morph)*Math.sin(TAU*t*7)+morph*waveform('triangle',t*7)),'#c9a3e0',1.2);
     } else if(page==='focus'){
@@ -394,14 +399,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   function drawRack(c,w,h,key,time,large=false){
-    const track=h*.75;
+    const track=h*.75,q=detail();
     if(key==='reverb'){
       const mix=read('reverbMix'),decay=read('reverbDecay');
       curve(c,w,h,t=>track/h-(Math.max(.02,mix)*.36)*Math.exp(-t*5/(.3+decay))*(.5+.5*Math.sin(t*TAU*20)), '#b9a3e8',large?2.2:1.4);
     } else if(key==='delay'){
       const feedback=read('delayFeedback');
-      for(let i=0;i<8;i++){
-        const x=w*(i+.6)/9,bar=h*.48*Math.pow(.18+feedback,.5+i*.15);
+      for(let i=0;i<q.echoes;i++){
+        const x=w*(i+.6)/(q.echoes+1),bar=h*.48*Math.pow(.18+feedback,.5+i*1.2/q.echoes);
+        if(q.glow){c.fillStyle='#78d5e022';c.fillRect(x-2,track-bar-2,w*.026+4,bar+4);}
         c.fillStyle='#78d5e0';c.fillRect(x,track-bar,w*.026,bar);
       }
     } else if(key==='noise'){
@@ -417,6 +423,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const x=w*.5,y=h*.5,r=h*.32;
       c.strokeStyle='#58798b88';c.beginPath();c.ellipse(x,y,r*1.8,r,0,0,TAU);c.stroke();
       const angle=checked('deepDreamOrbit')?(reduced.matches?0:time*.55):0;
+      if(q.glow&&!reduced.matches){for(let i=q.glow*3;i>0;i--){const a=angle-(checked('deepDreamOrbit')?i*.12:0);c.fillStyle=`rgba(143,214,229,${.14/(i*.4+1)})`;c.beginPath();c.arc(x+Math.cos(a)*r*1.8,y+Math.sin(a)*r,large?8:5,0,TAU);c.fill();}}
       c.fillStyle='#8fd6e5';c.beginPath();c.arc(x+Math.cos(angle)*r*1.8,y+Math.sin(angle)*r,large?5:3,0,TAU);c.fill();
     } else if(key==='presence'){
       const presence=read('presence')/100;
