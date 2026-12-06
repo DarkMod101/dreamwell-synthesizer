@@ -136,7 +136,9 @@ const dbSpectral = (() => {
     const c=canvas.getContext('2d',{alpha:false}); if(!c)return; canvas.dataset.bound='1';
     const shell=canvas.closest('.db-spectral-shell'), module=canvas.closest('details');
     const scaleLabel=get('dbSpectralScaleLabel'),axis=get('dbSpectralAxis'),mode=get('dbSpectralMode'),readout=get('dbSpectralReadout'),chip=get('dbSpectralFreezeChip'),view=get('dbSpectralView');
-    let selected=0,frequency=false,visible=false,raf=0,last=0,phase=0,prev=0,key='',W=0,H=0;
+    let selected=0,frequency=false,visible=false,last=0,phase=0,prev=0,key='',W=0,H=0,pageLive=true;
+    const frameGate=window.dbVisualQuality.createFrameGate(tick);
+    const geometryBuffers=[]; // bounded: up to 14 reusable 640-point traces
     const quality=()=>window.dbVisualQuality.getProfile().spectralVisual;
     const set=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text;};
     // Geometry is a deterministic phase-projection model of the selected spectral voice.
@@ -171,7 +173,7 @@ const dbSpectral = (() => {
             // Square-root display compression reveals quiet partials; never changes audio.
             return {a:Math.sqrt(p.amp)/visualTotal,cs:Math.cos(angle),sn:Math.sin(angle),dc:Math.cos(inc),ds:Math.sin(inc),yc:Math.cos(delay),ys:Math.sin(delay)};
           });
-          const xy=new Float32Array(N*2);
+          const xy=geometryBuffers[k]||(geometryBuffers[k]=new Float32Array(640*2));
           for(let i=0;i<N;i++){
             let x=0,y=0;
             for(const o of oscillators){x+=o.a*o.cs;y+=o.a*(o.sn*o.yc+o.cs*o.ys);const cc=o.cs*o.dc-o.sn*o.ds;o.sn=o.sn*o.dc+o.cs*o.ds;o.cs=cc;}
@@ -185,7 +187,7 @@ const dbSpectral = (() => {
         }
         // Common normalization across all slices; keep projection aspect consistent.
         const extent=Math.max(.001,maxX,maxY),sx=Math.min(rx,ry*3.0)/extent,sy=Math.min(ry,rx/1.65)/extent;
-        const path=xy=>{c.beginPath();for(let i=0;i<xy.length;i+=2){const x=cx+xy[i]*sx,y=cy-xy[i+1]*sy;if(i===0)c.moveTo(x,y);else c.lineTo(x,y);}};
+        const path=xy=>{c.beginPath();for(let i=0;i<N*2;i+=2){const x=cx+xy[i]*sx,y=cy-xy[i+1]*sy;if(i===0)c.moveTo(x,y);else c.lineTo(x,y);}};
         const strength=.48+.52*Math.min(1,total/.32);
         c.globalAlpha=strength;c.lineJoin='round';c.lineCap='round';
         const main=traces[Math.floor(traces.length/2)];
@@ -258,14 +260,18 @@ const dbSpectral = (() => {
       set(chip,snap.active?(s.spectralFreeze?'FROZEN':s.spectralMotion?'LIVE':'STATIC'):(s.spectralEnabled?(s.spectralFreeze?'FROZEN':'PREVIEW'):'BYPASSED'));
       set(readout,`${snap.active?'Voice':'A2 model'} ${snap.base.toFixed(1)} Hz · ${peak?'Peak H'+peak.n+' / '+peak.freq.toFixed(0)+' Hz':'No partials above −60 dB'} · ${snap.used}/144 allocated`);
     }
-    function shown(){return visible&&!document.hidden&&module.open&&canvas.getClientRects().length>0&&get('dm-modal')?.hidden!==false;}
-    function tick(ts){raf=0;if(!shown())return; const q=quality();if(!key||ts-last>=1000/(selected===2?q.geometryFps:q.fps)-.5){const state=read();const dt=prev?Math.min(.25,(ts-prev)/1000):0;prev=ts;last=ts;if(state.spectralEnabled&&!state.spectralFreeze&&state.spectralMotion>0)phase+=dt*(.25+state.spectralMotion/100*2.5);const snap=snapshot(phase);const next=JSON.stringify([selected,snap.active,snap.state,snap.base,snap.used,snap.parts.map(p=>[p.freq,p.amp]),canvas.clientWidth,canvas.clientHeight]);if(next!==key){key=next;draw(snap);}}
-      raf=requestAnimationFrame(tick);
+    function shown(){return pageLive&&visible&&!document.hidden&&module.open&&canvas.getClientRects().length>0&&get('dm-modal')?.hidden!==false;}
+    function interval(){const q=quality();return 1000/(selected===2?q.geometryFps:q.fps);}
+    function tick(ts){if(!shown())return;
+      if(!key||ts-last>=interval()-.5){const state=read();const dt=prev?Math.min(.25,(ts-prev)/1000):0;prev=ts;last=ts;if(state.spectralEnabled&&!state.spectralFreeze&&state.spectralMotion>0)phase+=dt*(.25+state.spectralMotion/100*2.5);const snap=snapshot(phase);const next=JSON.stringify([selected,snap.active,snap.state,snap.base,snap.used,snap.parts.map(p=>[p.freq,p.amp]),canvas.clientWidth,canvas.clientHeight]);if(next!==key){key=next;draw(snap);}}
+      frameGate.requestAt(last+interval());
     }
-    function wake(){if(shown()){if(!raf){prev=0;key='';raf=requestAnimationFrame(tick);}}else if(raf){cancelAnimationFrame(raf);raf=0;}}
+    function wake(){if(shown()){if(!frameGate.pending()){prev=0;key='';frameGate.requestAt();}}else frameGate.cancel();}
     view.addEventListener('click',()=>{selected=(selected+1)%3;frequency=selected===1;const labels=['PARTIALS','Hz','GEOMETRY'];view.textContent=labels[selected];view.setAttribute('aria-label',`Display: ${labels[selected]}. Next: ${labels[(selected+1)%3]}`);view.title=`Switch to ${labels[(selected+1)%3]} view`;key='';wake();});
     window.dbVisualQuality.observeVisible(canvas,v=>{visible=v;wake();});
-    document.addEventListener(window.dbVisualQuality.event,()=>{key='';wake();});
+    document.addEventListener(window.dbVisualQuality.event,()=>{frameGate.cancel();key='';wake();});
+    window.addEventListener('pagehide',()=>{pageLive=false;frameGate.cancel();});
+    window.addEventListener('pageshow',()=>{pageLive=true;wake();});
     new ResizeObserver(()=>{key='';wake();}).observe(canvas);
     module.addEventListener('toggle',wake);document.addEventListener('visibilitychange',wake);
     // Wake when tabs or the Matrix overlay change visibility.
