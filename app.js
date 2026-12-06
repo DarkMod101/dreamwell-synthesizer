@@ -1782,25 +1782,29 @@ function dbSafetyCurve() {
 }
 
 // Release 11.0 — Resonant Filter Core. Legacy graph is allocated unchanged.
-const rfDefaults=Object.freeze({rfModel:'legacy'});
+const rfDefaults=Object.freeze({rfModel:'legacy',rfDrive:0,rfCharacter:0,rfFeedback:0,rfMix:100});
+const rfCharacterIds=['rfDrive','rfCharacter','rfFeedback','rfMix'];
+const rfIds=['rfModel',...rfCharacterIds];
+const rfParamNames={rfDrive:'drive',rfCharacter:'character',rfFeedback:'feedback',rfMix:'mix'};
 const rfModels=['legacy','ladder','stateVariable','diode','comb','formant','dual'];
 const rfResponses=['lowpass','highpass','bandpass','notch','allpass'];
 const rfContexts=new WeakMap();
-function rfState(p={}){return {rfModel:rfModels.includes(p.rfModel)?p.rfModel:'legacy'};}
-function rfRead(){return rfState({rfModel:document.getElementById('rfModel')?.value});}
-function rfDisplay(){const e=document.getElementById('rfStatus');if(!e)return;const model=rfRead().rfModel,s=audioContext&&rfContexts.get(audioContext);e.textContent=model==='legacy'?'LEGACY · ORIGINAL FILTER':s?.ready?'READY · NEW NOTES':s?.error?'UNAVAILABLE · LEGACY FALLBACK':'LOADING / SELECT MODEL OR PLAY TO INITIALIZE';}
-function rfLoad(p){const el=document.getElementById('rfModel');if(el)el.value=rfState(p).rfModel;rfDisplay();}
+function rfState(p={}){const s={rfModel:rfModels.includes(p.rfModel)?p.rfModel:'legacy'};for(const id of rfCharacterIds){const v=p[id]==null?rfDefaults[id]:Number(p[id]);s[id]=Math.max(id==='rfCharacter'||id==='rfFeedback'?-100:0,Math.min(100,Number.isFinite(v)?v:rfDefaults[id]));}return s;}
+function rfRead(){return rfState(Object.fromEntries(rfIds.map(id=>[id,document.getElementById(id)?.value])));}
+function rfDisplay(){const e=document.getElementById('rfStatus');if(!e)return;const p=rfRead(),model=p.rfModel,s=audioContext&&rfContexts.get(audioContext);e.textContent=model==='legacy'?'LEGACY · ORIGINAL FILTER':s?.ready?'READY · NEW NOTES':s?.error?'UNAVAILABLE · LEGACY FALLBACK':'LOADING / SELECT MODEL OR PLAY TO INITIALIZE';for(const id of rfCharacterIds){const el=document.getElementById(id),v=document.getElementById(id+'Value');if(el)el.disabled=model==='legacy';if(v)v.textContent=(p[id]>0&&(id==='rfCharacter'||id==='rfFeedback')?'+':'')+Math.round(p[id])+'%';}const info=document.getElementById('rfModelInfo');if(info)info.textContent=({legacy:'Original digital response · character controls inactive',ladder:'Warm ladder · character shapes stage color',stateVariable:'Flexible response · character shapes saturation',diode:'Acid ladder · character shapes asymmetry',comb:'Metallic delay · character shifts resonant spacing',formant:'Vocal peaks · character shifts vowel spacing',dual:'Dual peaks · character shifts secondary resonance'})[model];const response=document.getElementById('filterType');if(response)response.disabled=model!=='legacy'&&model!=='stateVariable';}
+function rfLoad(p){const s=rfState(p);for(const id of rfIds){const el=document.getElementById(id);if(el)el.value=s[id];}rfDisplay();}
+function rfApplyParam(filter,id,value,ctx){if(!filter?.rfModel||!ctx)return;const param=filter.parameters.get(rfParamNames[id]);if(param)param.setTargetAtTime(value/100,ctx.currentTime,.025);}
 function rfEnsureAudio(ctx){
  let s=rfContexts.get(ctx);if(s)return s.promise;
  s={ready:false,error:null,promise:null};rfContexts.set(ctx,s);
  if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined'){s.error='AudioWorklet unavailable';rfDisplay();return s.promise=Promise.resolve(false);}
- s.promise=ctx.audioWorklet.addModule('resonant-filter-processor.js?v=11-0-0').then(()=>{s.ready=true;rfDisplay();return true;}).catch(err=>{s.error=String(err);rfDisplay();console.warn('Resonant Filter unavailable:',err);return false;});return s.promise;
+ s.promise=ctx.audioWorklet.addModule('resonant-filter-processor.js?v=11-1-0').then(()=>{s.ready=true;rfDisplay();return true;}).catch(err=>{s.error=String(err);rfDisplay();console.warn('Resonant Filter unavailable:',err);return false;});return s.promise;
 }
 function rfCreateFilter(ctx){
- const model=rfRead().rfModel;
+ const settings=rfRead(),model=settings.rfModel;
  if(model==='legacy'||!rfContexts.get(ctx)?.ready)return ctx.createBiquadFilter();
  try{
-  const n=new AudioWorkletNode(ctx,'dream-binder-resonant-filter-v11',{numberOfInputs:1,numberOfOutputs:1,channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers',outputChannelCount:[2],processorOptions:{model}});
+  const n=new AudioWorkletNode(ctx,'dream-binder-resonant-filter-v11',{numberOfInputs:1,numberOfOutputs:1,channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers',outputChannelCount:[2],processorOptions:{model},parameterData:Object.fromEntries(rfCharacterIds.map(id=>[rfParamNames[id],settings[id]/100]))});
   // Retain the existing AudioNode + frequency, detune, Q contract, including audio-rate modulation connections.
   let type='lowpass';Object.defineProperties(n,{rfModel:{value:model},frequency:{value:n.parameters.get('frequency')},detune:{value:n.parameters.get('detune')},Q:{value:n.parameters.get('Q')},type:{get:()=>type,set:v=>{type=rfResponses.includes(v)?v:'lowpass';n.parameters.get('response').setValueAtTime(rfResponses.indexOf(type),ctx.currentTime);}}});
   n.addEventListener('processorerror',()=>{const e=document.getElementById('rfStatus');if(e)e.textContent='FILTER PROCESSOR ERROR · SELECT LEGACY';});
@@ -1808,7 +1812,7 @@ function rfCreateFilter(ctx){
  }catch(err){console.warn('Resonant Filter voice fallback:',err);const e=document.getElementById('rfStatus');if(e)e.textContent='VOICE UNAVAILABLE · LEGACY FALLBACK';return ctx.createBiquadFilter();}
 }
 function rfDisposeFilter(filter){if(!filter?.rfModel)return;try{filter.port.postMessage({type:'dispose'});filter.port.close();}catch(_){} }
-function rfInitUI(){document.getElementById('rfModel')?.addEventListener('change',()=>{if(rfRead().rfModel!=='legacy')rfEnsureAudio(getAudioContext());rfDisplay();});rfDisplay();}
+function rfInitUI(){document.getElementById('rfModel')?.addEventListener('change',()=>{if(rfRead().rfModel!=='legacy')rfEnsureAudio(getAudioContext());rfDisplay();});for(const id of rfCharacterIds){document.getElementById(id)?.addEventListener('input',()=>{rfDisplay();if(!audioContext||dbGetMode()!=='off')return;const value=rfRead()[id];for(const note of activeNotes.values())rfApplyParam(note.filter,id,value,audioContext);});}rfDisplay();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',rfInitUI);else rfInitUI();
 
 function getAudioContext() {
@@ -19370,7 +19374,7 @@ const dbBindingEditorIds = new Set([
  'subWaveform','subLevel','oscBLevel',...genesisTuningIds,'voiceSpread','genesisMode','genesisWidth','beatTrackingMode',
  'beatRate','beatTempo','beatDivision','attack','decay','sustain','release',
  ...gLfoIds,...genesisFilterIds,'filterType','cutoff','resonance','lfoRate','lfoAmount','lfoDestination',
- ...agIds,...sfIds,'rfModel',...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
+ ...agIds,...sfIds,...rfIds,...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
  'glideTime','presence','fmAmount','fmRatio','fmAttack','fmDecay','fmSustain','fmRelease',
  'coherence','decoherence','polynomialRingEnabled','polynomialRingAmount',
  'polynomialRingDegree','polynomialRingCharacter','krullDimension',
@@ -19516,6 +19520,7 @@ function dbBindingHandleEdit(event) {
    }
    return;
  }
+ if(rfCharacterIds.includes(id)){if(audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(layer.engine==='synth'&&sides.includes(layer.side))rfApplyParam(layer.voice?.filter,id,value,audioContext);rfDisplay();return;}
  if(id==='rfModel'){rfDisplay();return;} // New notes only, including latched Binding voices.
  if(agIds.includes(id)){agDisplay();return;} // Analog structure changes apply to the next note.
  if(event.dbDreamMatrix) return; // Never retrigger held Binding voices for Matrix automation.
@@ -19786,7 +19791,7 @@ function dbApplySilently(settings, engine) {
       'subWaveform','subLevel','oscBLevel','oscBDetune','voiceSpread','beatTrackingMode',
       'beatRate','beatTempo','beatDivision','attack','decay','sustain','release',
       'filterType','cutoff','resonance','lfoRate','lfoAmount','lfoDestination',
-      ...agIds,...sfIds,'rfModel',...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
+      ...agIds,...sfIds,...rfIds,...dbTextureIds,'noiseType','noiseAmount','drift','stereoWidth','deepDreamOrbit','glideEnabled',
       'glideTime','presence','reverbMix','reverbDecay','delayMix','delayTime','delayFeedback'
     ];
     for (const id of ids) {
@@ -19839,6 +19844,7 @@ function dbWithPreset(patch, callback) {
         return callback();
     } finally {
         dbApplySilently(before,savedResonanceSource);
+        rfDisplay();
         currentEngine = savedEngine;
     }
 }
