@@ -1,4 +1,4 @@
-/* Dream Binder 10.5.3 — shared, UI-only visual quality policy. */
+/* Dream Binder 10.5.4 — shared, UI-only visual quality policy. */
 (() => {
  'use strict';
  const KEY='db.visualQuality.v1', EVENT='dbVisualQualityChange';
@@ -68,6 +68,20 @@
   window.addEventListener('resize',check);document.addEventListener('scroll',check,true);check();
   return ()=>{observer.disconnect();window.removeEventListener('resize',check);document.removeEventListener('scroll',check,true);};
  }
- window.dbVisualQuality=freeze({profiles,event:EVENT,mount,setMode,getMode:()=>mode,getEffectiveMode:effective,getProfile:profile,isReducedMotion:()=>media.matches,observeVisible});
+ // Schedule just before a visual deadline, then paint on the next display frame.
+ // One timeout OR one RAF may be pending per gate. Never use for audio clocks.
+ function createFrameGate(callback){
+  let timer=null,raf=null;
+  const pending=()=>timer!==null||raf!==null;
+  function cancel(){if(timer!==null)clearTimeout(timer);if(raf!==null)cancelAnimationFrame(raf);timer=raf=null;}
+  function requestAt(due=0){
+   if(pending())return;
+   const queue=()=>{timer=null;raf=requestAnimationFrame(ts=>{raf=null;callback(ts);});};
+   const delay=due-performance.now()-4;
+   if(delay>1)timer=setTimeout(queue,delay);else queue();
+  }
+  return freeze({pending,cancel,requestAt});
+ }
+ window.dbVisualQuality=freeze({profiles,event:EVENT,mount,setMode,getMode:()=>mode,getEffectiveMode:effective,getProfile:profile,isReducedMotion:()=>media.matches,observeVisible,createFrameGate});
  publish('init');
 })();
