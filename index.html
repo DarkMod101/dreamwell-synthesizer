@@ -461,7 +461,25 @@
 :root[data-db-visual-effective="balanced"] .dm-trace{box-shadow:0 0 10px #8a66f333!important}
 :root[data-db-visual-effective="cinematic"] .dm-orb{box-shadow:0 0 12px #b398ff,0 0 25px #7757e7!important}
 :root[data-db-visual-effective="cinematic"] .dm-trace{box-shadow:0 0 18px #8a66f355!important}
-</style></head>
+</style><style id="dbVisualIllumination10_5_3">
+/* Value and position geometry stay identical in every mode. No animated filters. */
+:root[data-db-visual-effective="eco"] .db-neon-control svg,
+:root[data-db-visual-effective="eco"] .db-neon-control .db-knob-progress,
+:root[data-db-visual-effective="eco"] #sfPanel .sf-real-knob,
+:root[data-db-visual-effective="eco"] #sfPanel .sf-dial-progress,
+:root[data-db-visual-effective="eco"] #sfPanel .sf-dial-tip {filter:none!important}
+:root[data-db-visual-effective="eco"] .db-fader-fill {box-shadow:none!important}
+:root[data-db-visual-effective="eco"] .db-neon-value,
+:root[data-db-visual-effective="eco"] #sfPanel .sf-knob-value {text-shadow:0 1px 2px #000!important}
+:root[data-db-visual-effective="balanced"] #sfPanel .sf-dial-progress,
+:root[data-db-visual-effective="balanced"] #sfPanel .sf-dial-tip {filter:drop-shadow(0 0 2px #53edff99)!important}
+:root[data-db-visual-effective="cinematic"] .db-neon-control .db-knob-progress {filter:drop-shadow(0 0 2px #62cbe4) drop-shadow(0 0 5px #62cbe477)!important}
+:root[data-db-visual-effective="cinematic"] .db-neon-control.db-violet .db-knob-progress {filter:drop-shadow(0 0 2px #a874ef) drop-shadow(0 0 5px #a874ef77)!important}
+:root[data-db-visual-effective="cinematic"] .db-neon-control.db-gold .db-knob-progress {filter:drop-shadow(0 0 2px #c99b56) drop-shadow(0 0 5px #c99b5677)!important}
+:root[data-db-visual-effective="cinematic"] .db-fader-fill {box-shadow:0 0 4px #77d6eeaa,0 0 9px #77d6ee55!important}
+:root[data-db-visual-effective="eco"] .db-living-cable .cable-pulse {animation:none!important;filter:none!important;opacity:.22}
+</style>
+</head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
   <img src="assets/splash/dream-binder-splash.webp" alt="Dream Binder — Resonant Doorways" fetchpriority="high" />
@@ -1053,11 +1071,11 @@
 </div><!-- /preset-browser-overlay -->
 <dialog id="dbEvolutionLibraryDialog" class="db-evolution-dialog db-evolution-library-dialog" aria-labelledby="dbEvolutionLibraryHeading"><h2 id="dbEvolutionLibraryHeading">∞ MY RESONANCE EVOLUTIONS</h2><p>Choose a saved Evolution and load it into Source A or B to create another Binding.</p><div id="dbEvolutionLibraryList" class="db-evolution-library-list"></div><div class="db-evolution-dialog-actions"><button type="button" id="dbEvolutionLibraryClose" aria-label="Close Evolution library">CLOSE</button></div></dialog>
 <dialog id="dbEvolutionDialog" class="db-evolution-dialog" aria-labelledby="dbEvolutionHeading"><form method="dialog" id="dbEvolutionForm"><h2 id="dbEvolutionHeading">∞ RESONANCE EVOLUTION</h2><p>Name your discovery. The original sounds remain untouched.</p><label>EVOLUTION NAME<input id="dbEvolutionName" maxlength="64" required autocomplete="off" placeholder="Name your new resonance"/></label><button type="button" id="dbSuggestEvolutionName">✧ SUGGEST A NAME</button><p id="dbEvolutionDialogStatus" role="status"></p><div class="db-evolution-dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dbConfirmEvolution" value="save">SAVE EVOLUTION</button></div></form></dialog>
-<script src="visual-quality.js?v=release-10-5-2"></script>
+<script src="visual-quality.js?v=release-10-5-3"></script>
 <script src="spectral-engine.js?v=release-10-5-2"></script>
-<script src="app.js?v=release-10-5-1-visual-resonance"></script>
+<script src="app.js?v=release-10-5-3"></script>
 <script src="dream-matrix.js?v=release-10-5-2" defer></script>
-<script src="nexus-ui.js?v=release-10-5-0-visual-quality"></script>
+<script src="nexus-ui.js?v=release-10-5-3"></script>
 <script src="atlas-static.js?v=1" defer></script>
 <script>
 /* Splash is visual only; audio engines and existing startup code remain unchanged. */
