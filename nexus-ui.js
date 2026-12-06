@@ -204,8 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const gold = new Set(['presence','coherence','decoherence','polynomialRingAmount','polynomialRingDegree','krullDimension']);
   const controllers=[];
   function clamp(n,min,max) {return Math.min(max,Math.max(min,n));}
-  function displayValue(input) {
-    const strong=input.closest('label')?.querySelector('strong');
+  function displayValue(input,strong) {
     if (strong) return strong.textContent.trim().slice(0,9);
     return Math.round(Number(input.value)*100)+'%';
   }
@@ -234,7 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
       pointer=dot;svg.append(dot);
       wrapper.append(svg,value);
     }
-    const entry={input,value,ring,pointer,fill,thumb};controllers.push(entry);
+    const entry={input,value,ring,pointer,fill,thumb,strong:label.querySelector('strong'),lastText:null,lastPct:null};controllers.push(entry);
     let dragging=null;
     wrapper.addEventListener('pointerdown',event=>{
       if (event.button!==0) return;
@@ -252,33 +251,46 @@ document.addEventListener('DOMContentLoaded', () => {
       const next=Number(clamp(stepped,min,max).toFixed(5));
       if (next!==Number(input.value)) {
         input.value=String(next);input.dispatchEvent(new Event('input',{bubbles:true}));
-        refreshVisualControls();
       }
     });
     wrapper.addEventListener('pointerup',()=>{dragging=null;});
     wrapper.addEventListener('pointercancel',()=>{dragging=null;});
-    input.addEventListener('input',refreshVisualControls);
+    input.addEventListener('input',()=>refreshControl(entry));
+    input.addEventListener('change',()=>refreshControl(entry));
     label.classList.add(isFader?'db-control-fader':'db-control-knob');
   }
   for(const input of document.querySelectorAll('.db-chassis input[type="range"]')) wrapRange(input);
   document.querySelectorAll('.db-module label:has(select)').forEach(label=>label.classList.add('db-control-select'));
-  function refreshVisualControls() {
-    for(const item of controllers){
-      const {input,value,ring,pointer,fill,thumb}=item;
-      const min=Number(input.min)||0,max=Number(input.max)||100;
-      const pct=clamp((Number(input.value)-min)/Math.max(.001,max-min),0,1);
-      value.textContent=displayValue(input);
-      if(ring) ring.setAttribute('stroke-dasharray',`${(pct*122.5).toFixed(2)} 163.37`);
-      if(pointer) pointer.setAttribute('transform',`rotate(${(-135+pct*270).toFixed(1)} 40 40)`);
-      if(fill) fill.style.height=`${(pct*100).toFixed(1)}%`;
-      if(thumb) thumb.style.top=`${(73-(pct*67)).toFixed(1)}px`;
-    }
+  function refreshControl(item) {
+    const {input,value,ring,pointer,fill,thumb,strong}=item;
+    const min=Number(input.min)||0,max=Number(input.max)||100;
+    const pct=clamp((Number(input.value)-min)/Math.max(.001,max-min),0,1);
+    const text=displayValue(input,strong);
+    if(item.lastText!==text){value.textContent=text;item.lastText=text;}
+    if(item.lastPct===pct)return;
+    item.lastPct=pct;
+    if(ring) ring.setAttribute('stroke-dasharray',`${(pct*122.5).toFixed(2)} 163.37`);
+    if(pointer) pointer.setAttribute('transform',`rotate(${(-135+pct*270).toFixed(1)} 40 40)`);
+    if(fill) fill.style.height=`${(pct*100).toFixed(1)}%`;
+    if(thumb) thumb.style.top=`${(73-(pct*67)).toFixed(1)}px`;
   }
+  function refreshVisualControls(){for(const item of controllers)refreshControl(item);}
   refreshVisualControls();
   document.getElementById('openPresetBrowser')?.addEventListener('click',refreshVisualControls);
   document.querySelectorAll('.preset-browser-tab').forEach(button=>button.addEventListener('click',refreshVisualControls));
   document.getElementById('presetBrowserList')?.addEventListener('click',()=>setTimeout(refreshVisualControls,100));
-  const refreshInterval=window.setInterval(()=>{if(!document.hidden) refreshVisualControls();},1700);
+  // Some preset loads assign ranges without input events. Keep a low-frequency
+  // reconciliation pass, but suspend it entirely when the page is backgrounded.
+  let refreshInterval=null,controlsLive=true;
+  function syncControlRefresh(){
+    if(document.hidden||!controlsLive){if(refreshInterval!==null)clearInterval(refreshInterval);refreshInterval=null;return;}
+    refreshVisualControls();
+    if(refreshInterval===null)refreshInterval=window.setInterval(refreshVisualControls,1700);
+  }
+  document.addEventListener('visibilitychange',syncControlRefresh);
+  window.addEventListener('pagehide',()=>{controlsLive=false;syncControlRefresh();});
+  window.addEventListener('pageshow',()=>{controlsLive=true;syncControlRefresh();});
+  syncControlRefresh();
 
   // One animation loop. No particles, arrays, or canvases are created per frame.
   // These graphics illustrate the existing parameters, not quantum phenomena.
@@ -286,7 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const rackCanvases=[...document.querySelectorAll('.db-rack-canvas')].map(el=>[el,el.getContext('2d',{alpha:false})]);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const particles=Array.from({length:20},(_,i)=>({x:(i*47%101)/101,y:(i*23%79)/79,v:.16+(i%6)*.06}));
-  let rafId=null, lastAt=0, frameNum=0, live=true;
+  let lastAt=0, frameNum=0, live=true;
   const read=(id,fallback=0)=>Number(document.getElementById(id)?.value ?? fallback)||0;
   const checked=id=>Boolean(document.getElementById(id)?.checked);
   const choice=(id,fallback)=>document.getElementById(id)?.value || fallback;
@@ -433,16 +445,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const visibleCanvases=new Set();
   const visualPolicy=window.dbVisualQuality;
   const canDraw=()=>!document.hidden&&live&&(visibleCanvases.has(visualCanvas)||(visualPolicy.getProfile().rackCanvases&&rackCanvases.some(([canvas])=>visibleCanvases.has(canvas))));
-  function stopFrame(){if(rafId!==null)cancelAnimationFrame(rafId);rafId=null;}
-  function syncFrame(){if(canDraw()){if(rafId===null)rafId=requestAnimationFrame(draw);}else stopFrame();}
+  const frameGate=visualPolicy.createFrameGate(draw);
+  function stopFrame(){frameGate.cancel();}
+  function frameInterval(){const profile=visualPolicy.getProfile();return 1000/(reduced.matches?4:document.querySelector('.key:active')?profile.workstationActiveFps:profile.workstationIdleFps);}
+  function syncFrame(){if(canDraw())frameGate.requestAt(lastAt?lastAt+frameInterval():0);else stopFrame();}
   function draw(timeMs){
-    rafId=null;
     if(!canDraw())return;
-    syncFrame();
     const profile=visualPolicy.getProfile();
-    const playing=Boolean(document.querySelector('.key:active'));
-    const fps=reduced.matches?4:playing?profile.workstationActiveFps:profile.workstationIdleFps;
-    if(timeMs-lastAt<1000/fps) return;
+    if(lastAt&&timeMs-lastAt<frameInterval()-.5){syncFrame();return;}
     lastAt=timeMs;frameNum++;
     const t=reduced.matches?0:timeMs/1000;
     if(ctx && visibleCanvases.has(visualCanvas)){
@@ -457,12 +467,13 @@ document.addEventListener('DOMContentLoaded', () => {
         initCanvas(c,w,h);grid(c,w,h);drawRack(c,w,h,canvas.dataset.rackCanvas,t);
       }
     }
+    syncFrame();
   }
   for(const canvas of [visualCanvas,...rackCanvases.map(([canvas])=>canvas)]){
     visualPolicy.observeVisible(canvas,visible=>{if(visible)visibleCanvases.add(canvas);else visibleCanvases.delete(canvas);lastAt=0;syncFrame();});
   }
   document.addEventListener('visibilitychange',()=>{lastAt=0;syncFrame();});
-  document.addEventListener(visualPolicy.event,()=>{lastAt=0;syncFrame();});
+  document.addEventListener(visualPolicy.event,()=>{stopFrame();lastAt=0;syncFrame();});
   window.addEventListener('pagehide',()=>{live=false;stopFrame();});
   window.addEventListener('pageshow',()=>{live=true;lastAt=0;syncFrame();});
   selectPane('source');
