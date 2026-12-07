@@ -3,12 +3,16 @@ const $=id=>document.getElementById(id),modal=$('dm-modal'),canvas=$('dm-geometr
 if(!modal||!canvas||!pad||!$('dm-launch'))return;
 const sfMappings=[['sfPosition','Wave Position'],['sfTravel','Travel Depth'],['sfRate','Travel Speed'],['sfBlend','Wavetable Blend'],['sfBrightness','Brightness'],['sfEdge','Harmonic Edge']];
 const sfMappingIds=new Set(sfMappings.map(([id])=>id));
-const available=[['waveFusion', 'Wave Fusion'],['coherence', 'Coherence'],['decoherence', 'Decoherence'],['presence', 'Presence'],['deepDreamOrbit', 'Deep Dream Orbit'],['stereoWidth', 'Stereo Width'],['noiseAmount', 'Noise Amount'],['polynomialRingAmount', 'Polynomial Ring Amount'],['fmAmount', 'FM Amount'],['filterEnvAmount','Genesis · Filter Envelope Amount'],['filterEnvSustain','Genesis · Filter Envelope Sustain'],['filterKeyTrack','Genesis · Filter Key Tracking'],['dbDriveMix','Industrial · Distortion Mix'],['dbDriveTone','Industrial · Distortion Tone'],['oscAFine','Genesis · A Fine'],['oscBDetune','Genesis · B Fine'],['cutoff','Physics · Filter Cutoff'],['resonance','Physics · Filter Resonance'],['reverbMix','Effects Rack · Reverb Mix'],['delayMix','Effects Rack · Delay Mix'],['delayTime','Effects Rack · Delay Time'],['delayFeedback','Effects Rack · Delay Feedback'],['spectralLevel','Spectral · Spectral Level'],['spectralMorph','Spectral · Spectral Morph'],['spectralDensity','Spectral · Harmonic Density'],['spectralTilt','Spectral · Spectral Tilt'],['spectralStretch','Spectral · Spectral Stretch'],['spectralBlur','Spectral · Spectral Blur'],['spectralShift','Spectral · Spectral Shift'],['spectralDispersion','Spectral · Harmonic Dispersion'],['spectralMotion','Spectral · Spectral Motion'],['spectralChaos','Spectral · Spectral Chaos'],['spectralFocus','Spectral · Spectral Focus'],['spectralStereo','Spectral · Spectral Stereo'],...sfMappings].filter(([id])=>{const e=$(id);return e&&e.type==='range'&&Number(e.max)>Number(e.min)});
+const rfMappings=[['rfDrive','Filter Drive'],['rfCharacter','Filter Character'],['rfFeedback','Filter Feedback'],['rfMix','Filter Mix']];
+const rfMappingIds=new Set(rfMappings.map(([id])=>id));
+const forceMappingIds=new Set([...sfMappingIds,...rfMappingIds]);
+const available=[['waveFusion', 'Wave Fusion'],['coherence', 'Coherence'],['decoherence', 'Decoherence'],['presence', 'Presence'],['deepDreamOrbit', 'Deep Dream Orbit'],['stereoWidth', 'Stereo Width'],['noiseAmount', 'Noise Amount'],['polynomialRingAmount', 'Polynomial Ring Amount'],['fmAmount', 'FM Amount'],['filterEnvAmount','Genesis · Filter Envelope Amount'],['filterEnvSustain','Genesis · Filter Envelope Sustain'],['filterKeyTrack','Genesis · Filter Key Tracking'],['dbDriveMix','Industrial · Distortion Mix'],['dbDriveTone','Industrial · Distortion Tone'],['oscAFine','Genesis · A Fine'],['oscBDetune','Genesis · B Fine'],['cutoff','Physics · Filter Cutoff'],['resonance','Physics · Filter Resonance'],['reverbMix','Effects Rack · Reverb Mix'],['delayMix','Effects Rack · Delay Mix'],['delayTime','Effects Rack · Delay Time'],['delayFeedback','Effects Rack · Delay Feedback'],['spectralLevel','Spectral · Spectral Level'],['spectralMorph','Spectral · Spectral Morph'],['spectralDensity','Spectral · Harmonic Density'],['spectralTilt','Spectral · Spectral Tilt'],['spectralStretch','Spectral · Spectral Stretch'],['spectralBlur','Spectral · Spectral Blur'],['spectralShift','Spectral · Spectral Shift'],['spectralDispersion','Spectral · Harmonic Dispersion'],['spectralMotion','Spectral · Spectral Motion'],['spectralChaos','Spectral · Spectral Chaos'],['spectralFocus','Spectral · Spectral Focus'],['spectralStereo','Spectral · Spectral Stereo'],...sfMappings,...rfMappings].filter(([id])=>{const e=$(id);return e&&e.type==='range'&&Number(e.max)>Number(e.min)});
 const axes=[$('dm-x'),$('dm-y'),$('dm-z')];if(!available.length){$('dm-launch').disabled=true;$('dm-launch').title='No compatible synthesizer parameters';return}
 for(const sel of axes){
  const group=document.createElement('optgroup');group.label='Sonic Foundations';
- for(const [id,label] of available){const o=document.createElement('option');o.value=id;o.textContent=label;(sfMappingIds.has(id)?group:sel).append(o)}
- if(group.children.length)sel.append(group);
+ const rfGroup=document.createElement('optgroup');rfGroup.label='Resonant Filter';
+ for(const [id,label] of available){const o=document.createElement('option');o.value=id;o.textContent=label;(sfMappingIds.has(id)?group:rfMappingIds.has(id)?rfGroup:sel).append(o)}
+ if(group.children.length)sel.append(group);if(rfGroup.children.length)sel.append(rfGroup);
 }
 axes.forEach((s,i)=>s.value=available.find(v=>v[0]===(['cutoff','reverbMix','delayMix'][i]))?.[0]||available[Math.min(i,available.length-1)][0]);
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));let v=[.5,.5,.5],angleX=.3,angleY=-.4,run=false,phase=0,raf=0,last=0,lastAudio=0,lastVisual=0,drag=null,priorFocus=null;
@@ -85,8 +89,8 @@ function recallSlot(slot){
  // Restore controls that the other combination left behind. When paused,
  // restore exact saved control values and coordinates, including pre-randomize values.
  // When running, preserve phase and let the active trajectory drive the recalled axes.
- for(const id of recall.ids)if(!run||!mapped.has(id))writeValue(id,target.values[id],sfMappingIds.has(id));
- if(run)update(v,true,new Set(target.axes.filter(id=>sfMappingIds.has(id))));
+ for(const id of recall.ids)if(!run||!mapped.has(id))writeValue(id,target.values[id],forceMappingIds.has(id));
+ if(run)update(v,true,new Set(target.axes.filter(id=>forceMappingIds.has(id))));
  else update(target.coords,false);
  recall.active=slot;refreshRecall();requestPaint();
 }
@@ -95,7 +99,8 @@ if(randomizeButton){
  randomizeButton.addEventListener('click',()=>{
   if(available.length<axes.length)return;
   checkRecallContext();
-  const previous=readAxes(),oldSet=new Set(previous),pool=available.map(([id])=>id);
+  const previous=readAxes(),oldSet=new Set(previous),pool=available.map(([id])=>id).filter(id=>!rfMappingIds.has(id)||!$(id).disabled);
+  if(pool.length<axes.length)return;
   for(let i=0;i<axes.length;i++){const k=i+Math.floor(Math.random()*(pool.length-i));[pool[i],pool[k]]=[pool[k],pool[i]]}
   const next=pool.slice(0,axes.length);
   if(next.every(id=>oldSet.has(id))){
@@ -105,7 +110,7 @@ if(randomizeButton){
   const ids=[...new Set([...previous,...next])];
   const before=snapshot(ids),context=contextKey();
   axes.forEach((s,i)=>{s.value=next[i]});
-  update(v,true,new Set(next.filter(id=>sfMappingIds.has(id))));
+  update(v,true,new Set(next.filter(id=>forceMappingIds.has(id))));
   recall={ids,context,previous:before,current:snapshot(ids),active:'current'};
   refreshRecall();requestPaint();
  });
@@ -113,7 +118,7 @@ if(randomizeButton){
 previousButton?.addEventListener('click',()=>recallSlot('previous'));
 currentButton?.addEventListener('click',()=>recallSlot('current'));
 // Manual destination changes start a new comparison; no stale sound/source recall.
-for(const s of axes)s.addEventListener('change',()=>{clearRecall();update(v,true,sfMappingIds.has(s.value)?s.value:null)});
+for(const s of axes)s.addEventListener('change',()=>{clearRecall();update(v,true,forceMappingIds.has(s.value)?s.value:null)});
 for(const id of ['dbPerformanceMode','dbLayerA','dbLayerB','dbBindingEditTarget'])$(id)?.addEventListener('change',clearRecall);
 for(const id of ['dbInitializeSound','openPresetBrowser','dbAtlasHero'])$(id)?.addEventListener('click',clearRecall);
 $('dm-launch').addEventListener('click',checkRecallContext);
