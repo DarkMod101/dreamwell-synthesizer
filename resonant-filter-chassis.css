@@ -210,3 +210,13 @@
   #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel option[value="formant"]:checked)::after{content:"Formant";}
   #rfPanel .rf-metal[data-rf-art="landscape"] .rf-selectors>label:has(#rfModel option[value="dual"]:checked)::after{content:"Dual Res.";}
 }
+
+/* 11.2.0: response graph inside existing glass safe zone; no artwork changes. */
+#rfPanel .rf-response-screen{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:2px!important;min-width:0;min-height:120px;overflow:hidden;}
+#rfPanel .rf-metal[data-rf-art] .rf-response-screen{min-height:0!important;padding:2px!important;gap:1px!important;}
+#rfPanel .rf-response-caption{flex:0 0 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center;color:#9ec8d1;font:600 clamp(8px,2.15cqw,12px)/1.15 system-ui;letter-spacing:.035em;}
+#rfPanel .rf-metal[data-rf-art="landscape"] .rf-response-caption{font-size:clamp(8px,1.25cqw,12px);}
+#rfPanel #rfResponseCanvas{display:block!important;flex:1 1 0;min-height:0;min-width:0;width:100%!important;height:0;max-height:none!important;pointer-events:none;}
+#rfPanel .rf-metal:not([data-rf-art]) #rfResponseCanvas{flex:none;height:118px;}
+#rfPanel .rf-response-meta{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;padding:5px 2px 0;text-align:center;min-width:0;}
+#rfPanel .rf-response-meta #rfModelInfo{flex-basis:100%;font-size:9px;line-height:1.3;}
