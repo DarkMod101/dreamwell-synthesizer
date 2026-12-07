@@ -1,4 +1,4 @@
-/* Dream Binder 11.1.1 — artwork-registered overlays, UI only. */
+/* Dream Binder 11.1.2 — localized tube atmospherics, UI only. */
 #rfPanel .rf-atmosphere,#rfPanel .rf-screen-caption{display:none;}
 #rfPanel .rf-metal[data-rf-art]{
   position:relative!important;display:block!important;box-sizing:border-box!important;
@@ -15,8 +15,8 @@
   --select-x:49.85%;--select-model-y:40.52%;--select-response-y:49.87%;--select-w:55.2%;--select-h:3.55%;
   --knob-w:16.2%;--row1-y:63.15%;--row2-y:78.15%;
   --k1:18.56%;--k2:39.75%;--k3:60.55%;--k4:81.74%;--k5:25.88%;--k6:50.0%;--k7:74.12%;
-  --mist-ax:36%;--mist-ay:10.3%;--mist-bx:66%;--mist-by:10.3%;
-  --mist-cx:38%;--mist-cy:89.7%;--mist-dx:67%;--mist-dy:89.7%;
+  --mist-ax:31.5%;--mist-ay:11.6%;--mist-bx:59%;--mist-by:12.1%;
+  --mist-cx:43%;--mist-cy:90%;--mist-dx:67.2%;--mist-dy:89.6%;
 }
 #rfPanel .rf-metal[data-rf-art="landscape"]{
   aspect-ratio:2/1;background-image:url('assets/ui/resonant-filter/filter-landscape-4k.webp')!important;
@@ -25,8 +25,8 @@
   --select-x:47.66%;--select-model-y:37.1%;--select-response-y:61.1%;--select-w:11.1%;--select-h:9.1%;
   --knob-w:9.1%;--row1-y:36.87%;--row2-y:66.18%;
   --k1:60.82%;--k2:71.06%;--k3:81.25%;--k4:91.66%;--k5:64.43%;--k6:75.52%;--k7:87.38%;
-  --mist-ax:68%;--mist-ay:12%;--mist-bx:88%;--mist-by:12%;
-  --mist-cx:18%;--mist-cy:81%;--mist-dx:82%;--mist-dy:92%;
+  --mist-ax:63%;--mist-ay:12.3%;--mist-bx:75.4%;--mist-by:12%;
+  --mist-cx:21.8%;--mist-cy:80.7%;--mist-dx:77.3%;--mist-dy:92%;
 }
 /* All positions share the exact aspect ratio of the background. Existing DOM
    elements are not recreated; all preset and audio event listeners survive. */
@@ -111,44 +111,79 @@
 #rfPanel .rf-metal[data-rf-art="landscape"] .rf-screen-caption{font-size:clamp(8px,1.05cqw,14px);}
 #rfPanel .rf-metal[data-rf-art="landscape"] #rfStatus{font-size:clamp(10px,1.55cqw,19px)!important;}
 #rfPanel .rf-metal[data-rf-art="landscape"] #rfModelInfo{font-size:clamp(9px,1.2cqw,16px);}
-/* Atmospherics: no illumination or fog baked into either chassis. The alpha
-   mask opens only mesh holes; the metallic grille stays above the light. */
 #rfPanel .rf-metal[data-rf-art] .rf-atmosphere{display:block;position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;}
-#rfPanel .rf-vent-glow{position:absolute;inset:0;opacity:0;
-  background:linear-gradient(110deg,#72d9e9 0%,#5376aa 48%,#ac79e7 100%);
+/* 11.1.2: sparse, warm internal tube pockets. One shared mesh alpha mask
+   clips all three banks to holes; the WebP chassis is never modified. */
+#rfPanel .rf-vent-glow{position:absolute;inset:0;opacity:0;pointer-events:none;
   -webkit-mask-image:var(--rf-mask);mask-image:var(--rf-mask);
   -webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
-  --rf-low:.035;--rf-high:.26;--rf-pulse:7s;
+  mask-mode:alpha;
 }
-#rfPanel .rf-metal[data-rf-live="true"] .rf-vent-glow{animation:rfVentBreath var(--rf-pulse) ease-in-out infinite;}
-@keyframes rfVentBreath{0%,100%{opacity:var(--rf-low)}50%{opacity:var(--rf-high)}}
-#rfPanel .rf-mist{display:block;position:absolute;width:16%;height:4.8%;opacity:0;
-  pointer-events:none;background:radial-gradient(ellipse at 50% 62%,#c9dbe41c 0%,#b0c7d51b 16%,#92a5c111 36%,transparent 72%);
-  --rf-mist-alpha:.48;--rf-drift:8s;--rf-offset:0s;
+#rfPanel .rf-metal[data-rf-live="true"] .rf-vent-glow{opacity:1;}
+#rfPanel .rf-tube-bank{position:absolute;inset:0;display:block;opacity:0;pointer-events:none;
+  --rf-low:.025;--rf-high:.48;--rf-pulse:9.8s;--rf-phase:-2s;
+}
+#rfPanel .rf-tube-b{--rf-pulse:12.4s;--rf-phase:-7s;}
+#rfPanel .rf-tube-c{--rf-pulse:8.6s;--rf-phase:-4s;}
+#rfPanel .rf-metal[data-rf-live="true"] .rf-tube-bank{
+  animation:rfTubeBreath var(--rf-pulse) ease-in-out var(--rf-phase) infinite;
+}
+@keyframes rfTubeBreath{0%,100%{opacity:var(--rf-low)}50%{opacity:var(--rf-high)}}
+#rfPanel .rf-metal[data-rf-art="portrait"] .rf-tube-a{
+  background-image:radial-gradient(ellipse 3.0% 1.85% at 31.5% 11.6%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 2.65% 1.65% at 43% 90.0%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%);
+}
+#rfPanel .rf-metal[data-rf-art="portrait"] .rf-tube-b{
+  background-image:radial-gradient(ellipse 2.7% 1.6% at 59% 12.1%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 2.85% 1.7% at 67.2% 89.6%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%);
+}
+#rfPanel .rf-metal[data-rf-art="portrait"] .rf-tube-c{
+  background-image:radial-gradient(ellipse 2.1% 1.45% at 74.0% 10.9%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 2.1% 1.35% at 25.8% 90.5%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%);
+}
+#rfPanel .rf-metal[data-rf-art="landscape"] .rf-tube-a{
+  background-image:radial-gradient(ellipse 1.65% 3.0% at 63.0% 12.3%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 1.55% 2.9% at 21.8% 80.7%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 1.35% 2.5% at 9.8% 92.5%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 1.4% 2.6% at 77.3% 92.0%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%);
+}
+#rfPanel .rf-metal[data-rf-art="landscape"] .rf-tube-b{
+  background-image:radial-gradient(ellipse 1.6% 2.8% at 75.4% 12.0%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 1.45% 2.6% at 10.5% 81.0%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 1.35% 2.4% at 87.9% 92.4%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%);
+}
+#rfPanel .rf-metal[data-rf-art="landscape"] .rf-tube-c{
+  background-image:radial-gradient(ellipse 1.65% 2.8% at 88.7% 11.8%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 1.4% 2.5% at 32.6% 80.5%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%),
+    radial-gradient(ellipse 1.4% 2.4% at 20.5% 92.4%, rgba(255,211,145,.94) 0%, rgba(247,163,73,.78) 13%, rgba(211,113,32,.46) 32%, rgba(126,55,13,.20) 58%, rgba(102,40,5,0) 100%);
+}
+/* The vapor is an independent, sparse surface overlay; never part of the mask. */
+#rfPanel .rf-mist{display:block;position:absolute;width:9%;height:2.5%;opacity:0;
+  pointer-events:none;background:radial-gradient(ellipse at 50% 65%,#cbd8dd19 0%,#b5c4cc12 24%,#a0b1be08 45%,transparent 73%);
+  --rf-mist-alpha:.31;--rf-drift:11s;--rf-offset:0s;
   transform:translate(-50%,-35%);}
 #rfPanel .rf-mist-a{left:var(--mist-ax);top:var(--mist-ay);--rf-offset:-2s;}
 #rfPanel .rf-mist-b{left:var(--mist-bx);top:var(--mist-by);--rf-offset:-5s;}
 #rfPanel .rf-mist-c{left:var(--mist-cx);top:var(--mist-cy);--rf-offset:-3s;}
 #rfPanel .rf-mist-d{left:var(--mist-dx);top:var(--mist-dy);--rf-offset:-7s;}
-#rfPanel .rf-metal[data-rf-art="landscape"] .rf-mist{width:12%;height:9%;}
+#rfPanel .rf-metal[data-rf-art="landscape"] .rf-mist{width:5.5%;height:4.8%;}
 #rfPanel .rf-metal[data-rf-live="true"] .rf-mist{animation:rfVentMist var(--rf-drift) ease-in-out var(--rf-offset) infinite;}
 @keyframes rfVentMist{
-  0%{opacity:0;transform:translate(-50%,-15%) scale(.72,.65)}
-  25%{opacity:var(--rf-mist-alpha)}
-  75%{opacity:calc(var(--rf-mist-alpha)*.55)}
-  100%{opacity:0;transform:translate(-40%,-115%) scale(1.3,1.05)}
+  0%{opacity:0;transform:translate(-50%,-20%) scale(.60,.70)}
+  28%{opacity:var(--rf-mist-alpha)}
+  70%{opacity:calc(var(--rf-mist-alpha)*.48)}
+  100%{opacity:0;transform:translate(-38%,-100%) scale(1.2,1.12)}
 }
-:root[data-db-visual-effective="eco"] #rfPanel .rf-vent-glow{--rf-low:.02;--rf-high:.12;--rf-pulse:10s;}
-:root[data-db-visual-effective="eco"] #rfPanel .rf-mist{--rf-mist-alpha:.28;--rf-drift:12s;}
-:root[data-db-visual-effective="eco"] #rfPanel .rf-mist-b,
-:root[data-db-visual-effective="eco"] #rfPanel .rf-mist-c,
-:root[data-db-visual-effective="eco"] #rfPanel .rf-mist-d,
-:root:not([data-db-visual-effective="cinematic"]) #rfPanel .rf-mist-d,
-:root:not([data-db-visual-effective="cinematic"]) #rfPanel .rf-mist-b{display:none!important;animation:none!important;}
-:root[data-db-visual-effective="cinematic"] #rfPanel .rf-vent-glow{--rf-low:.055;--rf-high:.37;--rf-pulse:6.8s;}
-:root[data-db-visual-effective="cinematic"] #rfPanel .rf-mist{--rf-mist-alpha:.72;--rf-drift:9s;}
+:root[data-db-visual-effective="eco"] #rfPanel .rf-tube-bank{--rf-low:.025;--rf-high:.29;--rf-pulse:13s;}
+:root[data-db-visual-effective="eco"] #rfPanel .rf-tube-b,
+:root[data-db-visual-effective="eco"] #rfPanel .rf-mist,
+:root:not([data-db-visual-effective="cinematic"]) #rfPanel .rf-tube-c,
+:root:not([data-db-visual-effective="cinematic"]) #rfPanel .rf-mist-b,
+:root:not([data-db-visual-effective="cinematic"]) #rfPanel .rf-mist-d{display:none!important;animation:none!important;}
+:root[data-db-visual-effective="cinematic"] #rfPanel .rf-tube-bank{--rf-low:.035;--rf-high:.62;}
+:root[data-db-visual-effective="cinematic"] #rfPanel .rf-mist{--rf-mist-alpha:.42;--rf-drift:10s;}
 @media(prefers-reduced-motion:reduce){
-  #rfPanel .rf-metal[data-rf-live="true"] .rf-vent-glow{animation:none!important;opacity:.09;}
+  #rfPanel .rf-metal[data-rf-live="true"] .rf-tube-bank{animation:none!important;opacity:.21;}
   #rfPanel .rf-mist{display:none!important;animation:none!important;}
 }
 /* Preserve a near-44px touch target on narrow phones without shifting the
