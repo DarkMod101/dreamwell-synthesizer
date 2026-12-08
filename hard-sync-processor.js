@@ -1,0 +1,73 @@
+/* Dream Binder 12.0 — optional paired oscillator core. A wraps reset B at the
+ * fractional crossing time. Two-times oversampling, polynomial step correction
+ * and a 31-tap half-band decimator reduce (not eliminate) aliasing. */
+const HS_TAU=2*Math.PI;
+const HS_WAVES=['sine','triangle','sawtooth','square','trapezoid'];
+const HS_TAPS=31, HS_CENTER=15;
+const HS_COEFF=new Float64Array(HS_TAPS);
+for(let i=0;i<HS_TAPS;i++){
+ const k=i-HS_CENTER;
+ const w=.42-.5*Math.cos(HS_TAU*i/(HS_TAPS-1))+.08*Math.cos(2*HS_TAU*i/(HS_TAPS-1));
+ HS_COEFF[i]=k===0?.5:k%2===0?0:Math.sin(Math.PI*k/2)/(Math.PI*k)*w;
+}
+const hsSum=HS_COEFF.reduce((a,b)=>a+b,0);for(let i=0;i<HS_TAPS;i++)HS_COEFF[i]/=hsSum;
+function hsWave(type,p){
+ switch(type){case 1:return 1-4*Math.abs(p-.5);case 2:return 2*p-1;case 3:return p<.5?1:-1;case 4:{const t=HS_TAU*p;return (Math.cos(t)+.35*Math.cos(3*t)+.18*Math.cos(5*t)+.08*Math.cos(7*t))/1.61;}default:return Math.sin(HS_TAU*p);}
+}
+function hsParam(name,defaultValue,minValue,maxValue,automationRate='a-rate'){return {name,defaultValue,minValue,maxValue,automationRate};}
+class DreamBinderHardSync extends AudioWorkletProcessor{
+ static get parameterDescriptors(){return [hsParam('frequencyA',440,-192000,192000),hsParam('frequencyB',440,-192000,192000),hsParam('detuneA',0,-14400,14400),hsParam('detuneB',0,-14400,14400),hsParam('ratio',2.5,1,8),hsParam('running',0,0,1)];}
+ constructor(options={}){
+  super();this.a=0;this.b=0;this.carryA=0;this.carryB=0;this.currentA=0;this.currentB=0;
+  this.hA=new Float64Array(HS_TAPS);this.hB=new Float64Array(HS_TAPS);this.head=0;
+  this.waveA=Math.max(0,HS_WAVES.indexOf(options.processorOptions?.waveA||'sine'));const bi=HS_WAVES.indexOf(options.processorOptions?.waveB||'sawtooth');this.waveB=bi<0?2:bi;this.started=false;this.ended=false;
+  this.port.onmessage=({data})=>{if(data?.type==='wave'){const t=HS_WAVES.indexOf(data.wave);if(t>=0){if(data.side==='A')this.waveA=t;else if(data.side==='B')this.waveB=t;}}};
+ }
+ // A step at fractional time u between two samples contributes to both.
+ step(side,delta,u){u=Math.max(0,Math.min(1,u));const pre=.5*delta*(1-u)*(1-u),post=-.5*delta*u*u;
+  if(side===0){this.currentA+=pre;this.carryA+=post;}else{this.currentB+=pre;this.carryB+=post;}}
+ // Advance a segment no longer than one oversampled tick, correcting native
+ // saw/square discontinuities. A segment may end at the forced reset point.
+ advance(side,p,inc,start,end,type){
+  const q=p+inc*(end-start);
+  if(inc>0){
+   if(type===3&&p<.5&&q>=.5)this.step(side,-2,start+(.5-p)/inc);
+   if(q>=1){if(type===2)this.step(side,-2,start+(1-p)/inc);else if(type===3)this.step(side,2,start+(1-p)/inc);}
+  }
+  return q>=1?q-1:q;
+ }
+ sub(da,db){
+  const wa=this.waveA,wb=this.waveB;
+  this.currentA=hsWave(wa,this.a)+this.carryA;this.currentB=hsWave(wb,this.b)+this.carryB;
+  this.carryA=0;this.carryB=0;
+  const wrap=this.a+da>=1;
+  if(wrap){
+   const u=(1-this.a)/da;
+   const bBefore=this.advance(1,this.b,db,0,u,wb);
+   this.step(1,hsWave(wb,0)-hsWave(wb,bBefore),u);
+   this.b=this.advance(1,0,db,u,1,wb);
+  }else this.b=this.advance(1,this.b,db,0,1,wb);
+  this.a=this.advance(0,this.a,da,0,1,wa);
+  this.hA[this.head]=this.currentA;this.hB[this.head]=this.currentB;
+  this.head=(this.head+1)%HS_TAPS;
+ }
+ process(inputs,outputs,params){
+  const a=outputs[0]?.[0],b=outputs[1]?.[0];if(!a||!b)return !this.ended;
+  const fA=params.frequencyA,fB=params.frequencyB,dA=params.detuneA,dB=params.detuneB,r=params.ratio,g=params.running;
+  const val=(p,i)=>p.length===1?p[0]:p[i];
+  for(let i=0;i<a.length;i++){
+   if(val(g,i)<.5){a[i]=b[i]=0;if(this.started){this.ended=true;a.fill(0,i);b.fill(0,i);this.port.postMessage({type:'ended'});return false;}continue;}
+   this.started=true;
+   const da=Math.max(0,Math.min(.225,val(fA,i)*Math.pow(2,val(dA,i)/1200)/(2*sampleRate)));
+   const db=Math.max(0,Math.min(.225,val(fB,i)*Math.pow(2,val(dB,i)/1200)*val(r,i)/(2*sampleRate)));
+   this.sub(da,db);this.sub(da,db);
+   let aa=0,bb=0;const head=this.head;
+   // Symmetric FIR; alternate coefficients are zero except the center.
+   const c=(head+HS_CENTER)%HS_TAPS;aa=this.hA[c]*HS_COEFF[HS_CENTER];bb=this.hB[c]*HS_COEFF[HS_CENTER];
+   for(let j=0;j<HS_CENTER;j+=2){const l=(head+j)%HS_TAPS,h=(head+HS_TAPS-1-j)%HS_TAPS,k=HS_COEFF[j];aa+=k*(this.hA[l]+this.hA[h]);bb+=k*(this.hB[l]+this.hB[h]);}
+   a[i]=Number.isFinite(aa)?aa:0;b[i]=Number.isFinite(bb)?bb:0;
+  }
+  return true;
+ }
+}
+registerProcessor('dream-binder-hard-sync-v12',DreamBinderHardSync);
