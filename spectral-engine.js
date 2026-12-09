@@ -81,8 +81,21 @@ const dbSpectral = (() => {
     if(count<4) return null; // preserve base voice if spectral budget is exhausted
     const left=ctx.createStereoPanner(),right=ctx.createStereoPanner(),out=ctx.createGain();
     left.connect(out); right.connect(out); out.connect(destination); out.gain.value=0;
+    let nexusLevel=null;
     const parts=[]; const seed=Math.random()*6.283;
     const v={ctx,state:s,phase:0,last:ctx.currentTime,releasing:false,baseFreq:f,seed,parts,
+      nexusPanParams:[left.pan,right.pan],
+      // Relative modulation is independent of the base spectral level and its
+      // headroom compensation. No extra node for a voice without this route.
+      nexusLevelParam(){
+        if(v.releasing)return null;
+        if(!nexusLevel){
+          const g=ctx.createGain();g.gain.value=1;
+          try{g.connect(destination);out.connect(g);out.disconnect(destination);nexusLevel=g;}
+          catch(err){try{out.disconnect(g);}catch(_){}try{g.disconnect();}catch(_){}throw err;}
+        }
+        return nexusLevel.gain;
+      },
       render(retune=true){
         const t=ctx.currentTime,st=v.state; let sum=0;
         for(const p of parts){
@@ -118,7 +131,7 @@ const dbSpectral = (() => {
     function cleanup(){
       if(++ended!==parts.length) return;
       for(const p of parts){p.osc.disconnect(); p.gain.disconnect();}
-      left.disconnect(); right.disconnect(); out.disconnect();
+      left.disconnect(); right.disconnect(); out.disconnect(); nexusLevel?.disconnect();
       voices.delete(v); used-=count; status(); refreshTimer();
     }
     for(let n=1;n<=count;n++){
