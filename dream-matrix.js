@@ -5,14 +5,18 @@ const sfMappings=[['sfPosition','Wave Position'],['sfTravel','Travel Depth'],['s
 const sfMappingIds=new Set(sfMappings.map(([id])=>id));
 const rfMappings=[['rfDrive','Filter Drive'],['rfCharacter','Filter Character'],['rfFeedback','Filter Feedback'],['rfMix','Filter Mix']];
 const rfMappingIds=new Set(rfMappings.map(([id])=>id));
-const forceMappingIds=new Set([...sfMappingIds,...rfMappingIds]);
-const available=[['waveFusion', 'Wave Fusion'],['coherence', 'Coherence'],['decoherence', 'Decoherence'],['presence', 'Presence'],['deepDreamOrbit', 'Deep Dream Orbit'],['stereoWidth', 'Stereo Width'],['noiseAmount', 'Noise Amount'],['polynomialRingAmount', 'Polynomial Ring Amount'],['fmAmount', 'FM Amount'],['filterEnvAmount','Genesis · Filter Envelope Amount'],['filterEnvSustain','Genesis · Filter Envelope Sustain'],['filterKeyTrack','Genesis · Filter Key Tracking'],['dbDriveMix','Industrial · Distortion Mix'],['dbDriveTone','Industrial · Distortion Tone'],['oscAFine','Genesis · A Fine'],['oscBDetune','Genesis · B Fine'],['cutoff','Physics · Filter Cutoff'],['resonance','Physics · Filter Resonance'],['reverbMix','Effects Rack · Reverb Mix'],['delayMix','Effects Rack · Delay Mix'],['delayTime','Effects Rack · Delay Time'],['delayFeedback','Effects Rack · Delay Feedback'],['spectralLevel','Spectral · Spectral Level'],['spectralMorph','Spectral · Spectral Morph'],['spectralDensity','Spectral · Harmonic Density'],['spectralTilt','Spectral · Spectral Tilt'],['spectralStretch','Spectral · Spectral Stretch'],['spectralBlur','Spectral · Spectral Blur'],['spectralShift','Spectral · Spectral Shift'],['spectralDispersion','Spectral · Harmonic Dispersion'],['spectralMotion','Spectral · Spectral Motion'],['spectralChaos','Spectral · Spectral Chaos'],['spectralFocus','Spectral · Spectral Focus'],['spectralStereo','Spectral · Spectral Stereo'],...sfMappings,...rfMappings].filter(([id])=>{const e=$(id);return e&&e.type==='range'&&Number(e.max)>Number(e.min)});
+const hsMappings=[['hsRatio','Sync Ratio'],['pmDepth','Phase Depth'],['xfmAB','Cross-FM A → B'],['xfmBA','Cross-FM B → A']];
+const hsMappingIds=new Set(hsMappings.map(([id])=>id));
+const hsSwitch={hsRatio:'hsEnabled',pmDepth:'pmEnabled',xfmAB:'xfmEnabled',xfmBA:'xfmEnabled'};
+const forceMappingIds=new Set([...sfMappingIds,...rfMappingIds,...hsMappingIds]);
+const available=[['waveFusion', 'Wave Fusion'],['coherence', 'Coherence'],['decoherence', 'Decoherence'],['presence', 'Presence'],['deepDreamOrbit', 'Deep Dream Orbit'],['stereoWidth', 'Stereo Width'],['noiseAmount', 'Noise Amount'],['polynomialRingAmount', 'Polynomial Ring Amount'],['fmAmount', 'FM Amount'],['filterEnvAmount','Genesis · Filter Envelope Amount'],['filterEnvSustain','Genesis · Filter Envelope Sustain'],['filterKeyTrack','Genesis · Filter Key Tracking'],['dbDriveMix','Industrial · Distortion Mix'],['dbDriveTone','Industrial · Distortion Tone'],['oscAFine','Genesis · A Fine'],['oscBDetune','Genesis · B Fine'],['cutoff','Physics · Filter Cutoff'],['resonance','Physics · Filter Resonance'],['reverbMix','Effects Rack · Reverb Mix'],['delayMix','Effects Rack · Delay Mix'],['delayTime','Effects Rack · Delay Time'],['delayFeedback','Effects Rack · Delay Feedback'],['spectralLevel','Spectral · Spectral Level'],['spectralMorph','Spectral · Spectral Morph'],['spectralDensity','Spectral · Harmonic Density'],['spectralTilt','Spectral · Spectral Tilt'],['spectralStretch','Spectral · Spectral Stretch'],['spectralBlur','Spectral · Spectral Blur'],['spectralShift','Spectral · Spectral Shift'],['spectralDispersion','Spectral · Harmonic Dispersion'],['spectralMotion','Spectral · Spectral Motion'],['spectralChaos','Spectral · Spectral Chaos'],['spectralFocus','Spectral · Spectral Focus'],['spectralStereo','Spectral · Spectral Stereo'],...sfMappings,...rfMappings,...hsMappings].filter(([id])=>{const e=$(id);return e&&e.type==='range'&&Number(e.max)>Number(e.min)});
 const axes=[$('dm-x'),$('dm-y'),$('dm-z')];if(!available.length){$('dm-launch').disabled=true;$('dm-launch').title='No compatible synthesizer parameters';return}
 for(const sel of axes){
  const group=document.createElement('optgroup');group.label='Sonic Foundations';
  const rfGroup=document.createElement('optgroup');rfGroup.label='Resonant Filter';
- for(const [id,label] of available){const o=document.createElement('option');o.value=id;o.textContent=label;(sfMappingIds.has(id)?group:rfMappingIds.has(id)?rfGroup:sel).append(o)}
- if(group.children.length)sel.append(group);if(rfGroup.children.length)sel.append(rfGroup);
+ const hsGroup=document.createElement('optgroup');hsGroup.label='Advanced Oscillator Modulation';
+ for(const [id,label] of available){const o=document.createElement('option');o.value=id;o.textContent=label;(sfMappingIds.has(id)?group:rfMappingIds.has(id)?rfGroup:hsMappingIds.has(id)?hsGroup:sel).append(o)}
+ if(group.children.length)sel.append(group);if(rfGroup.children.length)sel.append(rfGroup);if(hsGroup.children.length)sel.append(hsGroup);
 }
 axes.forEach((s,i)=>s.value=available.find(v=>v[0]===(['cutoff','reverbMix','delayMix'][i]))?.[0]||available[Math.min(i,available.length-1)][0]);
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));let v=[.5,.5,.5],angleX=.3,angleY=-.4,run=false,phase=0,raf=0,last=0,lastAudio=0,lastVisual=0,drag=null,priorFocus=null;
@@ -99,7 +103,7 @@ if(randomizeButton){
  randomizeButton.addEventListener('click',()=>{
   if(available.length<axes.length)return;
   checkRecallContext();
-  const previous=readAxes(),oldSet=new Set(previous),pool=available.map(([id])=>id).filter(id=>!rfMappingIds.has(id)||!$(id).disabled);
+  const previous=readAxes(),oldSet=new Set(previous),pool=available.map(([id])=>id).filter(id=>(!rfMappingIds.has(id)||!$(id).disabled)&&(!hsMappingIds.has(id)||!!$(hsSwitch[id])?.checked));
   if(pool.length<axes.length)return;
   for(let i=0;i<axes.length;i++){const k=i+Math.floor(Math.random()*(pool.length-i));[pool[i],pool[k]]=[pool[k],pool[i]]}
   const next=pool.slice(0,axes.length);
