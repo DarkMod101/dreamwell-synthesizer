@@ -1342,6 +1342,32 @@ function genesisApplyNoteTuning(note,state,spread = note.genesisSpreadCents) {
     note.unisonOscillators?.forEach(({osc},i)=>osc.detune.setTargetAtTime(targets[i],now,.035));
 }
 
+// Release 13.0 — Resonance Nexus. Initial sources are the two existing LFOs.
+let dbNexusRouteState=dbNexusRoutes.normalize();
+function dbNexusRead(){return dbNexusRoutes.normalize(dbNexusRouteState);}
+function dbNexusLoad(p,paint=true){dbNexusRouteState=dbNexusRoutes.normalize(p?.nexusRoutes);if(paint)dbNexusPaint();}
+function dbNexusPaint(){
+ const panel=document.getElementById('dbNexusRoutesPanel');if(!panel)return;
+ const binding=dbBindingReady&&dbGetMode()!=='off';
+ document.getElementById('dbNexusRouteFields').disabled=binding;
+ for(let i=0;i<dbNexusRoutes.COUNT;i++){const r=dbNexusRouteState[i];const row=panel.querySelector(`[data-nexus-route="${i}"]`);if(!row)continue;
+  for(const k of ['enabled','source','destination','depth']){const e=row.querySelector(`[data-nexus-field="${k}"]`);if(k==='enabled')e.checked=r.enabled;else e.value=r[k];}
+  row.querySelector('strong').textContent=(r.depth>0?'+':'')+r.depth+'%';row.classList.toggle('db-nexus-on',r.enabled);row.querySelector('[data-nexus-switch-text]').textContent=r.enabled?'ON':'OFF';
+ }
+ const count=dbNexusRouteState.filter(r=>r.enabled&&r.depth!==0).length;
+ document.getElementById('dbNexusRouteStatus').textContent=binding?'BINDING · Saved leaf routes play; editor available in Single mode':`${count} / 8 CONFIGURED · SYNTH ONLY`;
+}
+function dbNexusApplyHeld(){if(!audioContext||dbGetMode()!=='off')return;for(const v of activeNotes.values())dbNexusRoutes.apply(v,dbNexusRouteState,audioContext,dbStartSynthSource);}
+function dbNexusInit(){const panel=document.getElementById('dbNexusRoutesPanel');if(!panel)return;
+ const edit=e=>{const el=e.target,row=el.closest('[data-nexus-route]'),key=el.dataset.nexusField;if(!row||!key||dbGetMode()!=='off')return;
+  if(e.type==='input'&&key!=='depth')return;if(e.type==='change'&&key==='depth')return;
+  const i=Number(row.dataset.nexusRoute);const routes=dbNexusRead();routes[i][key]=key==='enabled'?el.checked:key==='depth'?Number(el.value):el.value;
+  dbNexusRouteState=dbNexusRoutes.normalize(routes);dbNexusPaint();dbNexusApplyHeld();};
+ panel.addEventListener('input',edit,true);panel.addEventListener('change',edit,true);
+ document.getElementById('dbNexusBypass').addEventListener('click',()=>{if(dbGetMode()!=='off')return;dbNexusRouteState=dbNexusRead().map(r=>({...r,enabled:false}));dbNexusPaint();dbNexusApplyHeld();});dbNexusPaint();
+}
+document.addEventListener('DOMContentLoaded',dbNexusInit);
+
 const gLfoDefaults={gLfo1Wave:'sine',gLfo1Sync:'free',gLfo2Wave:'sine',gLfo2Sync:'free',gLfo2Rate:2,gLfo2Amount:0,gLfo2Dest:'filter'};
 const gLfoIds=Object.keys(gLfoDefaults);
 function gLfoVal(id){return document.getElementById(id)?.value??gLfoDefaults[id];}
@@ -3882,6 +3908,7 @@ stereoPanner.connect(delayNode);
   fmFrequency: frequency,
   fmRelease
 };
+  dbNexusRoutes.apply(voice,dbNexusRouteState,ctx,dbStartSynthSource);
   dbTextureApplyVoice(voice,ctx,dbTextureInitial,getValue(noiseAmountSlider,0),true);
   oscillatorA.start();
   oscillatorB.start();
@@ -4350,6 +4377,7 @@ if (note.unisonOscillators) {
   // Disconnect the entire voice only after its scheduled envelope tail.
   note.oscillatorA.onended = () => {
     dbSynthReleaseTails.delete(note);
+    dbNexusRoutes.dispose(note);
     sfDisposeVoice(note);
     rfDisposeFilter(note.filter);
     note.resonantField?.dispose?.();
@@ -18390,6 +18418,7 @@ function applyPresetSettings(preset) {
     agLoad(preset);
     rfLoad(preset);
     hsLoad(preset);
+    dbNexusLoad(preset);
     sfLoad(preset);
     dbTextureLoad(preset);
     dbSpectral.load(preset);
@@ -18921,6 +18950,7 @@ function getCurrentPresetSettings() {
     ...agRead(),
     ...rfRead(),
     ...hsRead(),
+    nexusRoutes:dbNexusRead(),
     ...sfRead(),
     ...dbTextureRead(),
     genesisModFx: g7Read(),
@@ -19948,6 +19978,7 @@ function dbStoreBinding() {
 // Audio parameters sampled at voice creation remain independent for the note.
 function dbApplySilently(settings, engine) {
     settings=dbReleaseCompletePatch(settings,engine);
+    dbNexusLoad(settings,false);
     Object.assign(settings,dbTextureState(settings),agState(settings),sfState(settings),rfState(settings),hsState(settings));
     dbSpectral.load(settings);
     // Explicit defaults prevent Genesis settings leaking into Legacy Binding leaves.
@@ -20225,6 +20256,7 @@ function dbSyncMode() {
     stopActivePianoNodes();
     stopActiveChoirNodes();
     const mode = dbGetMode();
+    dbNexusPaint();
     if (mode !== 'off') dbLastBindingMode = mode;
     const toggle = document.getElementById('dbBindingToggle');
     if (toggle) { toggle.textContent = mode === 'off' ? 'BINDING OFF · ENABLE' : 'BINDING ON · DISABLE'; toggle.setAttribute('aria-pressed', String(mode !== 'off')); }
