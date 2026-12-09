@@ -1,4 +1,4 @@
-/* Dream Binder 12.1 — optional paired oscillator core with sine phase modulation. A wraps reset B at the
+/* Dream Binder 12.2 — paired oscillator core with Sync, PM and bidirectional Cross-FM. A wraps reset B at the
  * fractional crossing time. Two-times oversampling, polynomial step correction
  * and a 31-tap half-band decimator reduce (not eliminate) aliasing. */
 const HS_TAU=2*Math.PI;
@@ -16,9 +16,9 @@ function hsWave(type,p){
 }
 function hsParam(name,defaultValue,minValue,maxValue,automationRate='a-rate'){return {name,defaultValue,minValue,maxValue,automationRate};}
 class DreamBinderHardSync extends AudioWorkletProcessor{
- static get parameterDescriptors(){return [hsParam('frequencyA',440,-192000,192000),hsParam('frequencyB',440,-192000,192000),hsParam('detuneA',0,-14400,14400),hsParam('detuneB',0,-14400,14400),hsParam('ratio',2.5,1,8),hsParam('phaseDepth',2,0,6.28),hsParam('running',0,0,1)];}
+ static get parameterDescriptors(){return [hsParam('frequencyA',440,-192000,192000),hsParam('frequencyB',440,-192000,192000),hsParam('detuneA',0,-14400,14400),hsParam('detuneB',0,-14400,14400),hsParam('ratio',2.5,1,8),hsParam('phaseDepth',2,0,6.28),hsParam('xfmAB',0,0,100),hsParam('xfmBA',0,0,100),hsParam('running',0,0,1)];}
  constructor(options={}){
-  super();this.syncEnabled=options.processorOptions?.syncEnabled!==false;this.pmEnabled=options.processorOptions?.pmEnabled===true;this.a=0;this.b=0;this.carryA=0;this.carryB=0;this.currentA=0;this.currentB=0;
+  super();this.syncEnabled=options.processorOptions?.syncEnabled!==false;this.pmEnabled=options.processorOptions?.pmEnabled===true;this.xfmEnabled=options.processorOptions?.xfmEnabled===true;this.a=0;this.b=0;this.carryA=0;this.carryB=0;this.currentA=0;this.currentB=0;
   this.hA=new Float64Array(HS_TAPS);this.hB=new Float64Array(HS_TAPS);this.head=0;
   this.waveA=Math.max(0,HS_WAVES.indexOf(options.processorOptions?.waveA||'sine'));const bi=HS_WAVES.indexOf(options.processorOptions?.waveB||'sawtooth');this.waveB=bi<0?2:bi;this.started=false;this.ended=false;
   this.port.onmessage=({data})=>{if(data?.type==='wave'){const t=HS_WAVES.indexOf(data.wave);if(t>=0){if(data.side==='A')this.waveA=t;else if(data.side==='B')this.waveB=t;}}};
@@ -72,16 +72,29 @@ class DreamBinderHardSync extends AudioWorkletProcessor{
   this.hA[this.head]=this.currentA;this.hB[this.head]=this.currentB;
   this.head=(this.head+1)%HS_TAPS;
  }
+ // Both modulation signals are read from the same pre-step phase state.
+ // Relative deviation is bounded to +/- the unmodulated frequency; no through-zero FM.
+ // Clamp instantaneous increments to the existing anti-aliasing frequency ceiling.
+ crossSub(da,db,depth,ab,ba){
+  const a=this.a,b=this.b;
+  const ma=ba?Math.sin(HS_TAU*b)*ba:0;
+  const mb=ab?Math.sin(HS_TAU*a)*ab:0;
+  this.sub(Math.max(0,Math.min(.225,da*(1+ma))),Math.max(0,Math.min(.225,db*(1+mb))),depth);
+ }
  process(inputs,outputs,params){
   const a=outputs[0]?.[0],b=outputs[1]?.[0];if(!a||!b)return !this.ended;
-  const fA=params.frequencyA,fB=params.frequencyB,dA=params.detuneA,dB=params.detuneB,r=params.ratio,g=params.running,m=params.phaseDepth;
+  const fA=params.frequencyA,fB=params.frequencyB,dA=params.detuneA,dB=params.detuneB,r=params.ratio,g=params.running,m=params.phaseDepth,ab=params.xfmAB,ba=params.xfmBA;
   const val=(p,i)=>p.length===1?p[0]:p[i];
   for(let i=0;i<a.length;i++){
    if(val(g,i)<.5){a[i]=b[i]=0;if(this.started){this.ended=true;a.fill(0,i);b.fill(0,i);this.port.postMessage({type:'ended'});return false;}continue;}
    this.started=true;
    const da=Math.max(0,Math.min(.225,val(fA,i)*Math.pow(2,val(dA,i)/1200)/(2*sampleRate)));
    const db=Math.max(0,Math.min(.225,val(fB,i)*Math.pow(2,val(dB,i)/1200)*(this.syncEnabled?val(r,i):1)/(2*sampleRate)));
-   const depth=this.pmEnabled?val(m,i)/HS_TAU:0;this.sub(da,db,depth);this.sub(da,db,depth);
+   const depth=this.pmEnabled?val(m,i)/HS_TAU:0;
+   const abDepth=this.xfmEnabled?Math.max(0,Math.min(1,val(ab,i)/100)):0;
+   const baDepth=this.xfmEnabled?Math.max(0,Math.min(1,val(ba,i)/100)):0;
+   if(abDepth||baDepth){this.crossSub(da,db,depth,abDepth,baDepth);this.crossSub(da,db,depth,abDepth,baDepth);}
+   else{this.sub(da,db,depth);this.sub(da,db,depth);}
    let aa=0,bb=0;const head=this.head;
    // Symmetric FIR; alternate coefficients are zero except the center.
    const c=(head+HS_CENTER)%HS_TAPS;aa=this.hA[c]*HS_COEFF[HS_CENTER];bb=this.hB[c]*HS_COEFF[HS_CENTER];
