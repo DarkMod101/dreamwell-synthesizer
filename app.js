@@ -1342,7 +1342,7 @@ function genesisApplyNoteTuning(note,state,spread = note.genesisSpreadCents) {
     note.unisonOscillators?.forEach(({osc},i)=>osc.detune.setTargetAtTime(targets[i],now,.035));
 }
 
-// Release 13.0 — Resonance Nexus. Initial sources are the two existing LFOs.
+// Release 13.1 — Resonance Nexus: native LFO, ADSR and Matrix XYZ sources.
 let dbNexusRouteState=dbNexusRoutes.normalize();
 function dbNexusRead(){return dbNexusRoutes.normalize(dbNexusRouteState);}
 function dbNexusLoad(p,paint=true){dbNexusRouteState=dbNexusRoutes.normalize(p?.nexusRoutes);if(paint)dbNexusPaint();}
@@ -1381,7 +1381,7 @@ const genesisFilterDefaults = Object.freeze({filterEnvAmount:0,filterEnvAttack:.
 const genesisFilterIds=Object.keys(genesisFilterDefaults);
 function genesisFilterSettings(){return Object.fromEntries(genesisFilterIds.map(id=>[id,getValue(document.getElementById(id),genesisFilterDefaults[id])]));}
 function genesisFilterDisplay(){for(const id of genesisFilterIds){const el=document.getElementById(id+'Value');if(el)el.textContent=String(Number(document.getElementById(id).value))+(id==='filterKeyTrack'?'%':id==='filterEnvAmount'?' st':id==='filterEnvSustain'?'':' s');}}
-function genesisFilterCreate(ctx,filter,frequency){const s=genesisFilterSettings();filter.detune.value=1200*Math.log2(frequency/261.6255653005986)*s.filterKeyTrack/100;const src=ctx.createConstantSource();src.offset.value=0;src.connect(filter.detune);if(s.filterEnvAmount!==0)dbStartSynthSource(src);const now=ctx.currentTime,peak=s.filterEnvAmount*100;src.offset.setValueAtTime(0,now);src.offset.linearRampToValueAtTime(peak,now+s.filterEnvAttack);src.offset.linearRampToValueAtTime(peak*s.filterEnvSustain,now+s.filterEnvAttack+s.filterEnvDecay);return {src,settings:s};}
+function genesisFilterCreate(ctx,filter,frequency){const s=genesisFilterSettings();filter.detune.value=1200*Math.log2(frequency/261.6255653005986)*s.filterKeyTrack/100;const src=ctx.createConstantSource();src.offset.value=0;src.connect(filter.detune);if(s.filterEnvAmount!==0)dbStartSynthSource(src);const now=ctx.currentTime,peak=s.filterEnvAmount*100;src.offset.setValueAtTime(0,now);src.offset.linearRampToValueAtTime(peak,now+s.filterEnvAttack);src.offset.linearRampToValueAtTime(peak*s.filterEnvSustain,now+s.filterEnvAttack+s.filterEnvDecay);return {src,settings:s,start:now};}
 function genesisFilterRelease(note,ctx,ampRelease){const e=note.genesisFilterEnv;if(!e)return;const t=ctx.currentTime,p=e.src.offset;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{const v=p.value;p.cancelScheduledValues(t);p.setValueAtTime(v,t);}p.linearRampToValueAtTime(0,t+Math.min(e.settings.filterEnvRelease,ampRelease));dbStopSynthSource(e.src,t+ampRelease+.05);}
 function genesisFilterLive(note,id,value,ctx){const e=note?.genesisFilterEnv;if(!e)return;e.settings[id]=value;if(id==='filterKeyTrack'){note.filter.detune.setTargetAtTime(1200*Math.log2(note.fmFrequency/261.6255653005986)*value/100,ctx.currentTime,.035);note.agSecond?.detune.setTargetAtTime(1200*Math.log2(note.fmFrequency/261.6255653005986)*value/100,ctx.currentTime,.035);return;}if(id==='filterEnvAmount'||id==='filterEnvSustain'){if(e.settings.filterEnvAmount!==0)dbStartSynthSource(e.src);const p=e.src.offset,t=ctx.currentTime;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else p.cancelScheduledValues(t);p.setTargetAtTime(e.settings.filterEnvAmount*100*e.settings.filterEnvSustain,t,.035);}}
 
@@ -3908,7 +3908,6 @@ stereoPanner.connect(delayNode);
   fmFrequency: frequency,
   fmRelease
 };
-  dbNexusRoutes.apply(voice,dbNexusRouteState,ctx,dbStartSynthSource);
   dbTextureApplyVoice(voice,ctx,dbTextureInitial,getValue(noiseAmountSlider,0),true);
   oscillatorA.start();
   oscillatorB.start();
@@ -3923,6 +3922,7 @@ stereoPanner.connect(delayNode);
   noteGain.gain.exponentialRampToValueAtTime(dbAmpEnvelope.peak,dbAmpEnvelope.start+dbAmpEnvelope.attack);
   noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.sustain,dbAmpEnvelope.start+dbAmpEnvelope.attack+dbAmpEnvelope.decay);
   sfStartEnvelope(voice);
+  dbNexusRoutes.apply(voice,dbNexusRouteState,ctx,dbStartSynthSource);
   queueMicrotask(()=>dbTextureVizKick());
   return voice;
 }
@@ -4210,6 +4210,7 @@ function dbSynthEnvelopeAt(e, t) {
 }
 function dbScheduleSynthRelease(note, now, seconds) {
   sfReleaseEnvelope(note,now,seconds);
+  dbNexusRoutes.release(note,now,seconds);
   const gain=note.noteGain.gain;
   const held=Math.max(0,note.dbAmpEnvelope?dbSynthEnvelopeAt(note.dbAmpEnvelope,now):gain.value);
   const end=now+seconds;
@@ -4250,6 +4251,7 @@ function dbRetireSynthTail(note,ctx) {
     note.genesisFilterEnv?.src,...(note.agSources||[]),...(note.livingTextureNodes||[]),...(note.unisonOscillators||[]).map(x=>x.osc)];
   for(const source of sources)try{source?.stop?.(stop);}catch(_){}
   sfReleaseEnvelope(note,now,.04);
+  dbNexusRoutes.release(note,now,.04,true);
   sfReleaseVoice(note,.06);
   for(const effect of [note.resonantField,note.dbRing,note.dbSH,note.dbGate])effect?.shorten?.(.06);
   // V5 spectral voice has public parts and a release flag; stop its oscillators
