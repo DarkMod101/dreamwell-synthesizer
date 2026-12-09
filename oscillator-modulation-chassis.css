@@ -65,3 +65,49 @@
 
 /* Keep readouts centered even when older global span rules are present. */
 #hsCore .om-switch-face,#hsCore .om-switch-face b,#hsCore .om-switch-face small,#hsCore .om-knob>.om-label,#hsCore .om-knob .db-neon-value{text-align:center!important;justify-content:center!important;justify-items:center!important;align-items:center!important;}
+
+/* 12.3.1 — register switch text to the center of each physical cap.
+   The independent checkbox hit area retains its minimum 44px target. */
+#hsCore .om-metal[data-om-art] .om-switch > .om-switch-face {
+  position:absolute!important; left:50%!important; top:50%!important;
+  right:auto!important; bottom:auto!important; transform:translate(-50%,-50%)!important;
+  display:flex!important; flex-direction:column!important; flex-wrap:nowrap!important;
+  width:100%!important; height:auto!important; min-width:0!important; min-height:0!important;
+  max-width:none!important; max-height:none!important;
+  padding:0!important; margin:0!important; border:0!important;
+  align-items:center!important; justify-content:center!important; gap:0!important;
+  text-align:center!important; line-height:1!important;
+  font-size:clamp(7px,2.5cqw,15px)!important;
+  box-sizing:border-box!important; pointer-events:none!important;
+}
+#hsCore .om-metal[data-om-art="landscape"] .om-switch > .om-switch-face {
+  font-size:clamp(7px,1.25cqw,15px)!important;
+}
+#hsCore .om-metal[data-om-art] .om-switch-face > b,
+#hsCore .om-metal[data-om-art] .om-switch-face > small {
+  position:static!important; float:none!important; transform:none!important;
+  align-self:center!important; flex:0 0 auto!important; width:100%!important;
+  min-width:0!important; height:auto!important; min-height:0!important;
+  margin:0!important; padding:0!important; text-indent:0!important;
+  text-align:center!important; line-height:1!important;
+  letter-spacing:0!important; white-space:nowrap!important;
+}
+#hsCore .om-metal[data-om-art] .om-switch-face > b {display:block!important;font-size:1em!important;}
+#hsCore .om-metal[data-om-art] .om-switch-face > small {font-size:.82em!important;}
+#hsCore .om-metal[data-om-art] .om-switch input:not(:checked) ~ .om-switch-face > .om-off,
+#hsCore .om-metal[data-om-art] .om-switch input:checked ~ .om-switch-face > .om-on {display:block!important;}
+#hsCore .om-metal[data-om-art] .om-switch input:not(:checked) ~ .om-switch-face > .om-on,
+#hsCore .om-metal[data-om-art] .om-switch input:checked ~ .om-switch-face > .om-off {display:none!important;}
+
+/* The A+B panel is a major Origin module, not a half-width grid tile.
+   Preserve the left SIGNAL / FIELD monitor and all other modules. */
+@media (orientation:landscape) {
+  #dbPaneSource > .db-pane-modules > .db-group-osc {
+    grid-column:1/-1!important; width:100%!important;
+    min-width:0!important; max-width:100%!important; box-sizing:border-box!important;
+  }
+  #dbPaneSource > .db-pane-modules > .db-group-osc > .db-module-content {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+  #dbPaneSource .db-group-osc #hsCore {width:100%!important;max-width:100%!important;}
+}
