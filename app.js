@@ -1449,7 +1449,13 @@ function rfLfoDepth(b,d,amount){
  if(!b.filter?.rfModel||!b.filter.parameters.has(rfParamNames[d]))return 0;
  return Math.max(0,Math.min(1,Number(amount)/3000||0))*(d==='rfCharacter'||d==='rfFeedback'?1:.5);
 }
+// 12.4 — route the existing Dream Wave oscillator to the paired core's native AudioParams.
+// The voice's immutable activation flags (not the current panel switches) decide eligibility.
+function hsLfoTarget(d){switch(d){case 'hsRatio':return ['ratio','syncEnabled',3.5];case 'pmDepth':return ['phaseDepth','pmEnabled',3.14];case 'xfmAB':case 'xfmBA':return [d,'xfmEnabled',50];default:return null;}}
+function hsLfoParam(b,d){const target=hsLfoTarget(d),pair=b?.hsPair;return target&&pair?.[target[1]]?pair[target[0]]:null;}
+function hsLfoDepth(b,d,amount){return hsLfoParam(b,d)?Math.max(0,Math.min(1,Number(amount)/3000||0))*hsLfoTarget(d)[2]:0;}
 function sfLfoDepth(b,d,amount){
+ if(hsLfoTarget(d))return hsLfoDepth(b,d,amount);
  if(rfIsLfoTarget(d))return rfLfoDepth(b,d,amount);
  if(!sfIsLfoTarget(d))return d==='volume'?dbVolumeLfoDepth(amount):amount;
  const w=b.sfVoice;if(!w||!w.settings.sfEnabled)return 0;
@@ -1466,6 +1472,7 @@ function sfRouteLfo(b,d,amount,ctx){
   else if(d==='pitch'){g.connect(b.oscillatorA.frequency);g.connect(b.oscillatorB.frequency);}
   else if(d==='volume')g.connect(b.volumeLfo1.gain);
   else if(rfIsLfoTarget(d)&&b.filter?.rfModel){const param=b.filter.parameters.get(rfParamNames[d]);if(param)g.connect(param);}
+  else if(hsLfoTarget(d)){const param=hsLfoParam(b,d);if(param)g.connect(param);}
   else if(sfIsLfoTarget(d)&&b.sfVoice){
    const w=b.sfVoice;
    if(d==='sfBlend'){
@@ -1629,7 +1636,7 @@ function updateValueDisplays() {
   setDisplay(valueDisplays.cutoff, hz(getValue(cutoffSlider, 4000)));
   setDisplay(valueDisplays.resonance, qValue(getValue(resonanceSlider, 1)));
   setDisplay(valueDisplays.lfoRate, `${getValue(lfoRateSlider, 2).toFixed(1)} Hz`);
-  setDisplay(valueDisplays.lfoAmount, (sfIsLfoTarget(lfoDestinationSelect?.value)||rfIsLfoTarget(lfoDestinationSelect?.value))?`${Math.round(getValue(lfoAmountSlider,0)/30)}%`:`${Math.round(getValue(lfoAmountSlider, 0))}`);
+  setDisplay(valueDisplays.lfoAmount, (sfIsLfoTarget(lfoDestinationSelect?.value)||rfIsLfoTarget(lfoDestinationSelect?.value)||hsLfoTarget(lfoDestinationSelect?.value))?`${Math.round(getValue(lfoAmountSlider,0)/30)}%`:`${Math.round(getValue(lfoAmountSlider, 0))}`);
   setDisplay(valueDisplays.drift, `${getValue(driftSlider, 0).toFixed(1)}`);
   setDisplay(
   valueDisplays.stereoWidth,
@@ -1859,9 +1866,15 @@ function hsCreatePair(ctx,settings,waves={waveA:'sine',waveB:'sawtooth'}){if(!(s
 function hsApplyRatio(voice,value,ctx){if(voice?.hsPair?.syncEnabled&&ctx)voice.hsPair.ratio.setTargetAtTime(hsState({hsRatio:value}).hsRatio,ctx.currentTime,.02);}
 function pmApplyDepth(voice,value,ctx){if(voice?.hsPair?.pmEnabled&&ctx)voice.hsPair.phaseDepth.setTargetAtTime(hsState({pmDepth:value}).pmDepth,ctx.currentTime,.02);}
 function xfmApply(voice,id,value,ctx){if(voice?.hsPair?.xfmEnabled&&ctx&&(id==='xfmAB'||id==='xfmBA'))voice.hsPair[id].setTargetAtTime(hsState({[id]:value})[id],ctx.currentTime,.02);}
+function hsApplyLive(voice,id,value,ctx){
+ if(id==='hsRatio')hsApplyRatio(voice,value,ctx);
+ else if(id==='pmDepth')pmApplyDepth(voice,value,ctx);
+ else xfmApply(voice,id,value,ctx);
+}
+function hsParameterDisplay(id,value){const el=document.getElementById(id+'Value');if(!el)return;const text=id==='hsRatio'?value.toFixed(2)+'×':id==='pmDepth'?value.toFixed(2)+' rad':Math.round(value)+'%';if(el.textContent!==text)el.textContent=text;}
 function hsInitUI(){
  for(const id of ['hsEnabled','pmEnabled','xfmEnabled'])document.getElementById(id)?.addEventListener('change',()=>{const s=hsRead();if(s.hsEnabled||s.pmEnabled||s.xfmEnabled)hsEnsureAudio(getAudioContext());hsDisplay();});
- for(const [id,apply] of [['hsRatio',hsApplyRatio],['pmDepth',pmApplyDepth],['xfmAB',(v,n,c)=>xfmApply(v,'xfmAB',n,c)],['xfmBA',(v,n,c)=>xfmApply(v,'xfmBA',n,c)]])document.getElementById(id)?.addEventListener('input',e=>{hsDisplay();if(!audioContext||dbGetMode()!=='off')return;for(const v of activeNotes.values())apply(v,Number(e.target.value),audioContext);});
+ for(const id of ['hsRatio','pmDepth','xfmAB','xfmBA'])document.getElementById(id)?.addEventListener('input',e=>{const value=Number(e.target.value);hsParameterDisplay(id,value);if(!audioContext||dbGetMode()!=='off')return;for(const v of activeNotes.values())hsApplyLive(v,id,value,audioContext);});
  hsDisplay();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',hsInitUI);else hsInitUI();
@@ -3748,7 +3761,7 @@ addUnisonOscillator(
   // No extra processing for the 300 previously approved bypassed presets.
   const sfSettings=sfRead();
   const sfVoice=sfCreateVoice(ctx,frequency,filter,sfSettings,startFrequency,glideTime,genesisAOffset+driftCents+agOffsetA);
-  if(lfoNodes){lfoNodes.sfVoice=sfVoice;lfoNodes.sfAmount=getValue(lfoAmountSlider,0);lfoNodes.sfRouteReady=!(sfIsLfoTarget(lfoNodes.destination)||rfIsLfoTarget(lfoNodes.destination));if(!lfoNodes.sfRouteReady)sfRouteLfo(lfoNodes,lfoNodes.destination,lfoNodes.sfAmount,ctx);}
+  if(lfoNodes){lfoNodes.hsPair=hsPair;lfoNodes.sfVoice=sfVoice;lfoNodes.sfAmount=getValue(lfoAmountSlider,0);lfoNodes.sfRouteReady=!(sfIsLfoTarget(lfoNodes.destination)||rfIsLfoTarget(lfoNodes.destination)||hsLfoTarget(lfoNodes.destination));if(!lfoNodes.sfRouteReady)sfRouteLfo(lfoNodes,lfoNodes.destination,lfoNodes.sfAmount,ctx);}
   if(sfVoice){oscAGain.connect(sfVoice.dry);oscBGain.connect(sfVoice.dry);sfVoice.dry.connect(filter);}
   else {oscAGain.connect(filter);oscBGain.connect(filter);}
   subGain.connect(filter);
@@ -19632,7 +19645,7 @@ function dbBindingHandleEdit(event) {
  }
  if(rfCharacterIds.includes(id)){if(event.type==='input'&&audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(layer.engine==='synth'&&sides.includes(layer.side))rfApplyParam(layer.voice?.filter,id,value,audioContext);return;}
  if(id==='hsEnabled'||id==='pmEnabled'||id==='xfmEnabled'){hsDisplay();return;} // Oscillator architecture changes apply to new notes.
- if(id==='hsRatio'||id==='pmDepth'||id==='xfmAB'||id==='xfmBA'){const apply=id==='hsRatio'?hsApplyRatio:id==='pmDepth'?pmApplyDepth:(v,n,c)=>xfmApply(v,id,n,c);if(event.type==='input'&&audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(layer.engine==='synth'&&sides.includes(layer.side))apply(layer.voice,value,audioContext);hsDisplay();return;}
+ if(hsLfoTarget(id)){if(event.type==='input'&&audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(layer.engine==='synth'&&sides.includes(layer.side))hsApplyLive(layer.voice,id,value,audioContext);return;}
  if(id==='rfModel'){rfDisplay();return;} // New notes only, including latched Binding voices.
  if(agIds.includes(id)){agDisplay();return;} // Analog structure changes apply to the next note.
  if(event.dbDreamMatrix) return; // Never retrigger held Binding voices for Matrix automation.
