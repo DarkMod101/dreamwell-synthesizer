@@ -1342,7 +1342,7 @@ function genesisApplyNoteTuning(note,state,spread = note.genesisSpreadCents) {
     note.unisonOscillators?.forEach(({osc},i)=>osc.detune.setTargetAtTime(targets[i],now,.035));
 }
 
-// Release 13.1 — Resonance Nexus: native LFO, ADSR and Matrix XYZ sources.
+// Release 13.2 — Resonance Nexus: expanded native voice destinations.
 let dbNexusRouteState=dbNexusRoutes.normalize();
 function dbNexusRead(){return dbNexusRoutes.normalize(dbNexusRouteState);}
 function dbNexusLoad(p,paint=true){dbNexusRouteState=dbNexusRoutes.normalize(p?.nexusRoutes);if(paint)dbNexusPaint();}
@@ -2721,6 +2721,7 @@ function dbRingCreate(ctx, noteFrequency, input, output) {
   carrier.start();
   let stopped = false;
   const voice = {
+    nexusPitchParam:carrier.detune,
     update(override) {
       if (stopped) return;
       const s = override ? Object.assign(state, override) : Object.assign(state, dbRingRead());
@@ -2846,6 +2847,7 @@ function dbDriveCreate(ctx, input, output) {
   wet.connect(output);
   let stopped = false;
   const voice = {
+    nexusToneParam:lowpass.detune,
     matrixUpdate(id,value){
       if(stopped)return;const now=ctx.currentTime;
       if(id==="dbDriveTone")lowpass.frequency.setTargetAtTime(value,now,.035);
@@ -3922,6 +3924,10 @@ stereoPanner.connect(delayNode);
   noteGain.gain.exponentialRampToValueAtTime(dbAmpEnvelope.peak,dbAmpEnvelope.start+dbAmpEnvelope.attack);
   noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.sustain,dbAmpEnvelope.start+dbAmpEnvelope.attack+dbAmpEnvelope.decay);
   sfStartEnvelope(voice);
+  // 13.2: expose only native parameters already belonging to this voice.
+  if(lfoNodes)lfoNodes.nexusTargets={subPitch:subOscillator.detune,voicePan:stereoPanner.pan,
+    ringPitch:dbRing?.nexusPitchParam,driveTone:dbDrive?.nexusToneParam,
+    spectralPan:spectralVoice?.nexusPanParams};
   dbNexusRoutes.apply(voice,dbNexusRouteState,ctx,dbStartSynthSource);
   queueMicrotask(()=>dbTextureVizKick());
   return voice;
