@@ -1828,23 +1828,23 @@ function rfDisposeFilter(filter){if(!filter?.rfModel)return;try{filter.port.post
 function rfInitUI(){document.getElementById('rfModel')?.addEventListener('change',()=>{if(rfRead().rfModel!=='legacy')rfEnsureAudio(getAudioContext());rfDisplay();});for(const id of rfCharacterIds){document.getElementById(id)?.addEventListener('input',event=>{const value=Number(event.target.value);if(event.dbDreamMatrix){const v=document.getElementById(id+'Value'),text=(value>0&&(id==='rfCharacter'||id==='rfFeedback')?'+':'')+Math.round(value)+'%';if(v&&v.textContent!==text)v.textContent=text;}else rfDisplay();if(!audioContext||dbGetMode()!=='off')return;for(const note of activeNotes.values())rfApplyParam(note.filter,id,value,audioContext);});}rfDisplay();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',rfInitUI);else rfInitUI();
 
-// Release 12.1 — Hard Sync + Phase Modulation. Only enabled Synth voices use the paired worklet.
-const hsDefaults=Object.freeze({hsEnabled:false,hsRatio:2.5,pmEnabled:false,pmDepth:2});
+// Release 12.2 — Hard Sync + Phase Modulation + Cross-FM. Only enabled Synth voices use the paired worklet.
+const hsDefaults=Object.freeze({hsEnabled:false,hsRatio:2.5,pmEnabled:false,pmDepth:2,xfmEnabled:false,xfmAB:0,xfmBA:0});
 const hsIds=Object.keys(hsDefaults),hsContexts=new WeakMap();
 function hsState(p={}){
  const bounded=(v,fallback,min,max)=>{const n=v==null?fallback:Number(v);return Math.max(min,Math.min(max,Number.isFinite(n)?n:fallback));};
- return {hsEnabled:p.hsEnabled===true,hsRatio:bounded(p.hsRatio,hsDefaults.hsRatio,1,8),pmEnabled:p.pmEnabled===true,pmDepth:bounded(p.pmDepth,hsDefaults.pmDepth,0,6.28)};
+ return {hsEnabled:p.hsEnabled===true,hsRatio:bounded(p.hsRatio,hsDefaults.hsRatio,1,8),pmEnabled:p.pmEnabled===true,pmDepth:bounded(p.pmDepth,hsDefaults.pmDepth,0,6.28),xfmEnabled:p.xfmEnabled===true,xfmAB:bounded(p.xfmAB,0,0,100),xfmBA:bounded(p.xfmBA,0,0,100)};
 }
-function hsRead(){return hsState({hsEnabled:document.getElementById('hsEnabled')?.checked,hsRatio:document.getElementById('hsRatio')?.value,pmEnabled:document.getElementById('pmEnabled')?.checked,pmDepth:document.getElementById('pmDepth')?.value});}
+function hsRead(){return hsState({hsEnabled:document.getElementById('hsEnabled')?.checked,hsRatio:document.getElementById('hsRatio')?.value,pmEnabled:document.getElementById('pmEnabled')?.checked,pmDepth:document.getElementById('pmDepth')?.value,xfmEnabled:document.getElementById('xfmEnabled')?.checked,xfmAB:document.getElementById('xfmAB')?.value,xfmBA:document.getElementById('xfmBA')?.value});}
 function hsDisplay(){const s=hsRead(),state=audioContext&&hsContexts.get(audioContext),e=document.getElementById('hsStatus'),r=document.getElementById('hsRatioValue'),p=document.getElementById('pmDepthValue');
- const mode=s.hsEnabled?(s.pmEnabled?'SYNC + PM':'A → B SYNC'):'A → B PHASE';
- if(e)e.textContent=!(s.hsEnabled||s.pmEnabled)?'BYPASS · ORIGINAL OSCILLATORS':state?.ready?'READY · '+mode+' · NEW NOTES':state?.error?'UNAVAILABLE · ORIGINAL OSCILLATORS':'LOADING · PLAY AFTER READY';
- if(r)r.textContent=s.hsRatio.toFixed(2)+'×';if(p)p.textContent=s.pmDepth.toFixed(2)+' rad';
+ const mode=[s.hsEnabled?'SYNC':'',s.pmEnabled?'PM':'',s.xfmEnabled?'CROSS-FM':''].filter(Boolean).join(' + ');
+ if(e)e.textContent=!(s.hsEnabled||s.pmEnabled||s.xfmEnabled)?'BYPASS · ORIGINAL OSCILLATORS':state?.ready?'READY · '+mode+' · NEW NOTES':state?.error?'UNAVAILABLE · ORIGINAL OSCILLATORS':'LOADING · PLAY AFTER READY';
+ if(r)r.textContent=s.hsRatio.toFixed(2)+'×';if(p)p.textContent=s.pmDepth.toFixed(2)+' rad';for(const id of ['xfmAB','xfmBA']){const el=document.getElementById(id+'Value');if(el)el.textContent=Math.round(s[id])+'%';}
 }
 function hsLoad(p){const s=hsState(p);for(const id of hsIds){const e=document.getElementById(id);if(!e)continue;if(e.type==='checkbox')e.checked=s[id];else e.value=s[id];}hsDisplay();}
-function hsEnsureAudio(ctx){let state=hsContexts.get(ctx);if(state)return state.promise;state={ready:false,error:null,promise:null};hsContexts.set(ctx,state);if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined'){state.error='AudioWorklet unavailable';hsDisplay();return state.promise=Promise.resolve(false);}state.promise=ctx.audioWorklet.addModule('hard-sync-processor.js?v=12-1-0').then(()=>{state.ready=true;hsDisplay();return true;}).catch(err=>{state.error=String(err);hsDisplay();console.warn('Hard Sync unavailable:',err);return false;});return state.promise;}
-function hsCreatePair(ctx,settings,waves={waveA:'sine',waveB:'sawtooth'}){if(!(settings.hsEnabled||settings.pmEnabled)||!hsContexts.get(ctx)?.ready)return null;let n,A,B;try{
- n=new AudioWorkletNode(ctx,'dream-binder-hard-sync-v12',{numberOfInputs:0,numberOfOutputs:2,outputChannelCount:[1,1],processorOptions:{...waves,syncEnabled:settings.hsEnabled,pmEnabled:settings.pmEnabled},parameterData:{ratio:settings.hsRatio,phaseDepth:settings.pmDepth}});
+function hsEnsureAudio(ctx){let state=hsContexts.get(ctx);if(state)return state.promise;state={ready:false,error:null,promise:null};hsContexts.set(ctx,state);if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined'){state.error='AudioWorklet unavailable';hsDisplay();return state.promise=Promise.resolve(false);}state.promise=ctx.audioWorklet.addModule('hard-sync-processor.js?v=12-2-0').then(()=>{state.ready=true;hsDisplay();return true;}).catch(err=>{state.error=String(err);hsDisplay();console.warn('Hard Sync unavailable:',err);return false;});return state.promise;}
+function hsCreatePair(ctx,settings,waves={waveA:'sine',waveB:'sawtooth'}){if(!(settings.hsEnabled||settings.pmEnabled||settings.xfmEnabled)||!hsContexts.get(ctx)?.ready)return null;let n,A,B;try{
+ n=new AudioWorkletNode(ctx,'dream-binder-hard-sync-v12',{numberOfInputs:0,numberOfOutputs:2,outputChannelCount:[1,1],processorOptions:{...waves,syncEnabled:settings.hsEnabled,pmEnabled:settings.pmEnabled,xfmEnabled:settings.xfmEnabled},parameterData:{ratio:settings.hsRatio,phaseDepth:settings.pmDepth,xfmAB:settings.xfmAB,xfmBA:settings.xfmBA}});
  A=ctx.createGain();B=ctx.createGain();n.connect(A,0);n.connect(B,1);
  const gate=n.parameters.get('running');let started=false,ended=false,stopAt=Infinity,onended=null;
  const finish=()=>{if(ended)return;ended=true;try{n.disconnect();n.port.close();}catch(_){}if(onended)onended();};
@@ -1854,13 +1854,14 @@ function hsCreatePair(ctx,settings,waves={waveA:'sine',waveB:'sawtooth'}){if(!(s
  const stop=(when=ctx.currentTime)=>{if(ended)return;const t=Math.max(ctx.currentTime,when);if(t>=stopAt)return;stopAt=t;gate.cancelScheduledValues(t);gate.setValueAtTime(0,t);};
  for(const [side,node] of [['A',A],['B',B]]){let type=side==='A'?waves.waveA:waves.waveB;Object.defineProperties(node,{hsOsc:{value:true},frequency:{value:n.parameters.get('frequency'+side)},detune:{value:n.parameters.get('detune'+side)},type:{get:()=>type,set:v=>{if(type===v)return;type=v;n.port.postMessage({type:'wave',side,wave:v});}},start:{value:start},stop:{value:stop}});}
  Object.defineProperty(A,'onended',{get:()=>onended,set:fn=>{onended=fn;if(ended&&typeof fn==='function')queueMicrotask(()=>{if(onended===fn)fn();});}});
- return {A,B,node:n,ratio:n.parameters.get('ratio'),phaseDepth:n.parameters.get('phaseDepth'),syncEnabled:settings.hsEnabled,pmEnabled:settings.pmEnabled};
+ return {A,B,node:n,ratio:n.parameters.get('ratio'),phaseDepth:n.parameters.get('phaseDepth'),syncEnabled:settings.hsEnabled,pmEnabled:settings.pmEnabled,xfmEnabled:settings.xfmEnabled,xfmAB:n.parameters.get('xfmAB'),xfmBA:n.parameters.get('xfmBA')};
  }catch(err){try{n?.disconnect();n?.port.close();A?.disconnect();B?.disconnect();}catch(_){}console.warn('Hard Sync voice fallback:',err);const e=document.getElementById('hsStatus');if(e)e.textContent='VOICE FALLBACK · ORIGINAL OSCILLATORS';return null;}}
 function hsApplyRatio(voice,value,ctx){if(voice?.hsPair?.syncEnabled&&ctx)voice.hsPair.ratio.setTargetAtTime(hsState({hsRatio:value}).hsRatio,ctx.currentTime,.02);}
 function pmApplyDepth(voice,value,ctx){if(voice?.hsPair?.pmEnabled&&ctx)voice.hsPair.phaseDepth.setTargetAtTime(hsState({pmDepth:value}).pmDepth,ctx.currentTime,.02);}
+function xfmApply(voice,id,value,ctx){if(voice?.hsPair?.xfmEnabled&&ctx&&(id==='xfmAB'||id==='xfmBA'))voice.hsPair[id].setTargetAtTime(hsState({[id]:value})[id],ctx.currentTime,.02);}
 function hsInitUI(){
- for(const id of ['hsEnabled','pmEnabled'])document.getElementById(id)?.addEventListener('change',()=>{const s=hsRead();if(s.hsEnabled||s.pmEnabled)hsEnsureAudio(getAudioContext());hsDisplay();});
- for(const [id,apply] of [['hsRatio',hsApplyRatio],['pmDepth',pmApplyDepth]])document.getElementById(id)?.addEventListener('input',e=>{hsDisplay();if(!audioContext||dbGetMode()!=='off')return;for(const v of activeNotes.values())apply(v,Number(e.target.value),audioContext);});
+ for(const id of ['hsEnabled','pmEnabled','xfmEnabled'])document.getElementById(id)?.addEventListener('change',()=>{const s=hsRead();if(s.hsEnabled||s.pmEnabled||s.xfmEnabled)hsEnsureAudio(getAudioContext());hsDisplay();});
+ for(const [id,apply] of [['hsRatio',hsApplyRatio],['pmDepth',pmApplyDepth],['xfmAB',(v,n,c)=>xfmApply(v,'xfmAB',n,c)],['xfmBA',(v,n,c)=>xfmApply(v,'xfmBA',n,c)]])document.getElementById(id)?.addEventListener('input',e=>{hsDisplay();if(!audioContext||dbGetMode()!=='off')return;for(const v of activeNotes.values())apply(v,Number(e.target.value),audioContext);});
  hsDisplay();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',hsInitUI);else hsInitUI();
@@ -19630,8 +19631,8 @@ function dbBindingHandleEdit(event) {
    return;
  }
  if(rfCharacterIds.includes(id)){if(event.type==='input'&&audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(layer.engine==='synth'&&sides.includes(layer.side))rfApplyParam(layer.voice?.filter,id,value,audioContext);return;}
- if(id==='hsEnabled'||id==='pmEnabled'){hsDisplay();return;} // Oscillator architecture changes apply to new notes.
- if(id==='hsRatio'||id==='pmDepth'){const apply=id==='hsRatio'?hsApplyRatio:pmApplyDepth;if(event.type==='input'&&audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(layer.engine==='synth'&&sides.includes(layer.side))apply(layer.voice,value,audioContext);hsDisplay();return;}
+ if(id==='hsEnabled'||id==='pmEnabled'||id==='xfmEnabled'){hsDisplay();return;} // Oscillator architecture changes apply to new notes.
+ if(id==='hsRatio'||id==='pmDepth'||id==='xfmAB'||id==='xfmBA'){const apply=id==='hsRatio'?hsApplyRatio:id==='pmDepth'?pmApplyDepth:(v,n,c)=>xfmApply(v,id,n,c);if(event.type==='input'&&audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(layer.engine==='synth'&&sides.includes(layer.side))apply(layer.voice,value,audioContext);hsDisplay();return;}
  if(id==='rfModel'){rfDisplay();return;} // New notes only, including latched Binding voices.
  if(agIds.includes(id)){agDisplay();return;} // Analog structure changes apply to the next note.
  if(event.dbDreamMatrix) return; // Never retrigger held Binding voices for Matrix automation.
