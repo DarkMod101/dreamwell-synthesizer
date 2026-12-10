@@ -1342,29 +1342,84 @@ function genesisApplyNoteTuning(note,state,spread = note.genesisSpreadCents) {
     note.unisonOscillators?.forEach(({osc},i)=>osc.detune.setTargetAtTime(targets[i],now,.035));
 }
 
-// Release 13.2 — Resonance Nexus: expanded native voice destinations.
+// Release 13.5 — separate Single, Binding A/B and Evolution leaf route banks.
+// The editor never overwrites Single state while displaying a Binding bank.
 let dbNexusRouteState=dbNexusRoutes.normalize();
+const dbNexusBindingBanks={A:{selection:null,leaves:{}},B:{selection:null,leaves:{}}};
+let dbNexusEditTarget='A:*';
+let dbNexusMonitorTarget=null,dbNexusMonitorRoutes=dbNexusRoutes.normalize(),dbNexusStoreTimer=null;
 function dbNexusRead(){return dbNexusRoutes.normalize(dbNexusRouteState);}
 function dbNexusLoad(p,paint=true){dbNexusRouteState=dbNexusRoutes.normalize(p?.nexusRoutes);if(paint)dbNexusPaint();}
+function dbNexusResetSide(side){dbNexusBindingBanks[side]={selection:dbUI[side]?.value||'',leaves:{}};}
+function dbNexusSideBank(side){const selection=dbUI[side]?.value||'';if(dbNexusBindingBanks[side].selection!==selection)dbNexusResetSide(side);return dbNexusBindingBanks[side];}
+function dbNexusLeaves(side){
+ const patch=dbSettingsForLayer(dbUI[side]?.value);if(!patch)return [];
+ const leaves=patch.engine==='evolution'?patch.evolution?.leaves||[]:[{patch,weight:1}];
+ return leaves.map((leaf,index)=>({side,index,patch:leaf.patch})).filter(l=>l.patch?.engine==='synth');
+}
+function dbNexusLeafRead(side,index,patch){const bank=dbNexusSideBank(side);return dbNexusRoutes.normalize(bank.leaves[index]??patch?.settings?.nexusRoutes);}
+function dbNexusLeafPatch(patch,side,index){if(patch?.engine!=='synth')return patch;return {...patch,settings:{...patch.settings,nexusRoutes:dbNexusLeafRead(side,index,patch)}};}
+function dbNexusTargets(){
+ if(!dbBindingReady||dbGetMode()==='off')return [];
+ const leaves=[...dbNexusLeaves('A'),...dbNexusLeaves('B')];
+ if(dbNexusEditTarget==='both')return leaves;
+ const [side,index]=dbNexusEditTarget.split(':');return leaves.filter(l=>l.side===side&&(index==='*'||String(l.index)===index));
+}
+function dbNexusRefreshTarget(){
+ const el=document.getElementById('dbNexusEditTarget'),wrap=document.getElementById('dbNexusTargetWrap');if(!el||!wrap)return;
+ const binding=dbBindingReady&&dbGetMode()!=='off';wrap.hidden=!binding;if(!binding)return;
+ const choices=[];const a=dbNexusLeaves('A'),b=dbNexusLeaves('B');
+ for(const [side,leaves] of [['A',a],['B',b]]){
+  if(!leaves.length)continue;
+  choices.push([side+':*',`Source ${side}${leaves.length>1?' · all Synth leaves':''}`]);
+  if(leaves.length>1)for(const l of leaves)choices.push([`${side}:${l.index}`,`${side} · Leaf ${l.index+1} · ${l.patch.name||'Synth'}`]);
+ }
+ if(a.length&&b.length)choices.push(['both','Both sources · all Synth leaves']);
+ if(!choices.some(([v])=>v===dbNexusEditTarget))dbNexusEditTarget=choices[0]?.[0]||'none';
+ const sig=JSON.stringify(choices);if(el.dataset.choices!==sig){el.replaceChildren(...choices.map(([v,label])=>new Option(label,v)));el.dataset.choices=sig;}
+ el.value=dbNexusEditTarget;el.disabled=!choices.length;
+}
+function dbNexusEditorRead(){if(!dbBindingReady||dbGetMode()==='off')return dbNexusRead();const l=dbNexusTargets()[0];return l?dbNexusLeafRead(l.side,l.index,l.patch):dbNexusRoutes.normalize();}
 function dbNexusPaint(){
  const panel=document.getElementById('dbNexusRoutesPanel');if(!panel)return;
- const binding=dbBindingReady&&dbGetMode()!=='off';
- document.getElementById('dbNexusRouteFields').disabled=binding;
- for(let i=0;i<dbNexusRoutes.COUNT;i++){const r=dbNexusRouteState[i];const row=panel.querySelector(`[data-nexus-route="${i}"]`);if(!row)continue;
+ const binding=dbBindingReady&&dbGetMode()!=='off';dbNexusRefreshTarget();
+ const targets=binding?dbNexusTargets():[],routes=dbNexusEditorRead();
+ document.getElementById('dbNexusRouteFields').disabled=binding&&!targets.length;
+ dbNexusMonitorTarget=targets[0]||null;dbNexusMonitorRoutes=routes;
+ const banks=targets.map(l=>dbNexusLeafRead(l.side,l.index,l.patch));
+ for(let i=0;i<dbNexusRoutes.COUNT;i++){const r=routes[i];const row=panel.querySelector(`[data-nexus-route="${i}"]`);if(!row)continue;
   for(const k of ['enabled','source','destination','depth']){const e=row.querySelector(`[data-nexus-field="${k}"]`);if(k==='enabled')e.checked=r.enabled;else e.value=r[k];}
-  row.querySelector('strong').textContent=(r.depth>0?'+':'')+r.depth+'%';row.classList.toggle('db-nexus-on',r.enabled);row.querySelector('[data-nexus-switch-text]').textContent=r.enabled?'ON':'OFF';
+  row.querySelector('strong').textContent=(r.depth>0?'+':'')+r.depth+'%';
+  // The existing rotary wrapper listens for change; no audio edit is dispatched.
+  row.querySelector('[data-nexus-field="depth"]').dispatchEvent(new Event('change'));
+  row.classList.toggle('db-nexus-on',r.enabled);row.querySelector('[data-nexus-switch-text]').textContent=r.enabled?'ON':'OFF';
+  const mixed=banks.some(bank=>JSON.stringify(bank[i])!==JSON.stringify(r));row.classList.toggle('db-nexus-mixed',mixed);row.querySelector('[data-nexus-mixed]').hidden=!mixed;
  }
- const count=dbNexusRouteState.filter(r=>r.enabled&&r.depth!==0).length;
- document.getElementById('dbNexusRouteStatus').textContent=binding?'BINDING · Saved leaf routes play; editor available in Single mode':`${count} / 8 CONFIGURED · SYNTH ONLY`;
+ const count=routes.filter(r=>r.enabled&&r.depth!==0).length;
+ const first=targets[0];document.getElementById('dbNexusRouteStatus').textContent=binding?(first?`${count} / 8 · SOURCE ${first.side} · LEAF ${first.index+1} · ${targets.length} TARGET${targets.length===1?'':'S'} · LIVE EDIT`:'NO SYNTH LEAF · PIANO / CHOIR UNAFFECTED'):`${count} / 8 CONFIGURED · SYNTH ONLY`;
 }
-function dbNexusApplyHeld(){if(!audioContext||dbGetMode()!=='off')return;for(const v of activeNotes.values())dbNexusRoutes.apply(v,dbNexusRouteState,audioContext,dbStartSynthSource);}
+function dbNexusApplyVoice(v,routes){if(!v||!audioContext)return;v.dbNexusVoiceRoutes=dbNexusRoutes.normalize(routes);dbNexusRoutes.apply(v,v.dbNexusVoiceRoutes,audioContext,dbStartSynthSource);}
+function dbNexusApplyHeld(targets=[]){
+ if(!audioContext)return;
+ if(dbGetMode()==='off'){for(const v of activeNotes.values())dbNexusApplyVoice(v,dbNexusRouteState);return;}
+ const selected=new Map(targets.map(l=>[`${l.side}:${l.index}`,l]));
+ for(const entry of dbHeldLayers.values())for(const layer of entry.layers){const l=selected.get(`${layer.side}:${layer.leafIndex}`);if(layer.engine==='synth'&&l)dbNexusApplyVoice(layer.voice,dbNexusLeafRead(l.side,l.index,l.patch));}
+}
+// Field-level multi-target edits preserve every unrelated route and field.
+function dbNexusEdit(mutator){
+ if(dbGetMode()==='off'){dbNexusRouteState=dbNexusRoutes.normalize(mutator(dbNexusRead()));dbNexusApplyHeld();}
+ else {const targets=dbNexusTargets();for(const l of targets){dbNexusSideBank(l.side).leaves[l.index]=dbNexusRoutes.normalize(mutator(dbNexusLeafRead(l.side,l.index,l.patch)));}dbNexusApplyHeld(targets);clearTimeout(dbNexusStoreTimer);dbNexusStoreTimer=setTimeout(dbStoreBinding,180);}
+ dbNexusPaint();
+}
 function dbNexusInit(){const panel=document.getElementById('dbNexusRoutesPanel');if(!panel)return;
- const edit=e=>{const el=e.target,row=el.closest('[data-nexus-route]'),key=el.dataset.nexusField;if(!row||!key||dbGetMode()!=='off')return;
+ const edit=e=>{const el=e.target,row=el.closest('[data-nexus-route]'),key=el.dataset.nexusField;if(!row||!key)return;
   if(e.type==='input'&&key!=='depth')return;if(e.type==='change'&&key==='depth')return;
-  const i=Number(row.dataset.nexusRoute);const routes=dbNexusRead();routes[i][key]=key==='enabled'?el.checked:key==='depth'?Number(el.value):el.value;
-  dbNexusRouteState=dbNexusRoutes.normalize(routes);dbNexusPaint();dbNexusApplyHeld();};
+  const i=Number(row.dataset.nexusRoute);if(!Number.isInteger(i)||i<0||i>=dbNexusRoutes.COUNT)return;
+  const value=key==='enabled'?el.checked:key==='depth'?Number(el.value):el.value;
+  dbNexusEdit(routes=>{routes[i][key]=value;return routes;});};
  panel.addEventListener('input',edit,true);panel.addEventListener('change',edit,true);
- document.getElementById('dbNexusBypass').addEventListener('click',()=>{if(dbGetMode()!=='off')return;dbNexusRouteState=dbNexusRead().map(r=>({...r,enabled:false}));dbNexusPaint();dbNexusApplyHeld();});dbNexusPaint();
+ document.getElementById('dbNexusEditTarget').addEventListener('change',e=>{dbNexusEditTarget=e.target.value;dbNexusPaint();});
+ document.getElementById('dbNexusBypass').addEventListener('click',()=>dbNexusEdit(routes=>routes.map(r=>({...r,enabled:false}))));window.addEventListener('pagehide',()=>{clearTimeout(dbNexusStoreTimer);dbStoreBinding();});dbNexusPaint();
 }
 document.addEventListener('DOMContentLoaded',dbNexusInit);
 
@@ -3928,7 +3983,8 @@ stereoPanner.connect(delayNode);
   if(lfoNodes)lfoNodes.nexusTargets={subPitch:subOscillator.detune,voicePan:stereoPanner.pan,
     ringPitch:dbRing?.nexusPitchParam,driveTone:dbDrive?.nexusToneParam,
     spectralPan:spectralVoice?.nexusPanParams};
-  dbNexusRoutes.apply(voice,dbNexusRouteState,ctx,dbStartSynthSource);
+  voice.dbNexusVoiceRoutes=dbNexusRead();
+  dbNexusRoutes.apply(voice,voice.dbNexusVoiceRoutes,ctx,dbStartSynthSource);
   queueMicrotask(()=>dbTextureVizKick());
   return voice;
 }
@@ -19969,6 +20025,7 @@ function dbReadSavedBinding() {
         for (const side of ['A','B']) if (data.captures?.[side]) dbCapture[side] = data.captures[side];
         if (data.A && dbUI.A && [...dbUI.A.options].some(o=>o.value===data.A)) dbUI.A.value = data.A;
         if (data.B && dbUI.B && [...dbUI.B.options].some(o=>o.value===data.B)) dbUI.B.value = data.B;
+        for(const side of ['A','B']){const saved=data.nexusBanks?.[side];if(saved?.selection===dbUI[side]?.value&&saved.leaves&&typeof saved.leaves==='object'){const bank=dbNexusSideBank(side);for(const l of dbNexusLeaves(side))if(Array.isArray(saved.leaves[l.index]))bank.leaves[l.index]=dbNexusRoutes.normalize(saved.leaves[l.index]);}}
         // Restore source choices, but never restore an active performance on reload.
         if (dbUI.mode) dbUI.mode.value = 'off';
         if (dbUI.balance && Number.isFinite(Number(data.balance))) dbUI.balance.value = Math.max(0,Math.min(100,data.balance));
@@ -19978,7 +20035,7 @@ function dbReadSavedBinding() {
 function dbStoreBinding() {
     try { localStorage.setItem(DB_BINDING_STORAGE,JSON.stringify({
         A:dbUI.A?.value, B:dbUI.B?.value, mode:dbGetMode(),
-        balance:Number(dbUI.balance?.value || 50), split:Number(dbUI.split?.value || 60),captures:dbCapture
+        balance:Number(dbUI.balance?.value || 50), split:Number(dbUI.split?.value || 60),captures:dbCapture,nexusBanks:dbNexusBindingBanks
     })); } catch (_) { /* Not essential to the instrument. */ }
 }
 // Snapshot a preset into the EXISTING voice factory without loading a global
@@ -20097,7 +20154,7 @@ function dbAttachEcho(ctx, entry, patch) {
 }
 function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0) {
     if (!patch) return null;
-    return dbWithPreset(dbBindingEditablePatch(patch,side), () => {
+    return dbWithPreset(dbNexusLeafPatch(dbBindingEditablePatch(patch,side),side,leafIndex), () => {
         const ctx = getAudioContext();
         if (patch.engine === 'piano') {
             const voice = createPianoNote(frequency,`binding:${side}:${leafIndex}`);
@@ -20120,7 +20177,8 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafInd
         const voice = createNote(frequency,/Android/i.test(navigator.userAgent));
         voice.dbBindingReleaseSeconds=getValue(releaseSlider,.5);
         const gain = dbInsertGain(ctx, voice.stereoPanner,dbLayerWeight(side)*evolutionWeight);
-        const entry={engine:'synth',voice,gain,side,evolutionWeight};
+        voice.dbNexusBindingRef={side,index:leafIndex,selection:dbUI[side]?.value};
+        const entry={engine:'synth',voice,gain,side,evolutionWeight,leafIndex};
         dbAttachEcho(ctx,entry,patch);
         voice.dbReleaseCleanup=[gain,...(entry.extraCleanup||[])];
         return entry;
@@ -20264,6 +20322,7 @@ function dbSyncMode() {
     stopActivePianoNodes();
     stopActiveChoirNodes();
     const mode = dbGetMode();
+    for(const side of ['A','B'])dbNexusSideBank(side);
     dbNexusPaint();
     if (mode !== 'off') dbLastBindingMode = mode;
     const toggle = document.getElementById('dbBindingToggle');
@@ -20331,6 +20390,7 @@ function dbRandomizeBinding() {
     dbReleaseAllBindings();
     dbUI.A.value = first;
     dbUI.B.value = second;
+    dbNexusResetSide('A');dbNexusResetSide('B');
     dbUI.balance.value = '50';
     dbUI.mode.value = 'layer';
     dbSyncMode();
@@ -20359,6 +20419,7 @@ function dbCaptureSound(side) {
     dbReleaseAllBindings();
     dbCapture[side] = getCurrentPresetSettings();
     dbUI[side].value = `capture:${side}`;
+    dbNexusResetSide(side);
     dbSyncMode();
     dbSetStatus(`CURRENT SOUND CAPTURED INTO SOURCE ${side}. ${dbGetMode()==='off' ? 'Select Bind or Split to audition.' : 'Play notes to audition.'}`);
     dbStoreBinding();
@@ -20527,20 +20588,20 @@ function dbSelectSource(source) {
 function dbEvolutionFlatten(selection,side){
     // Stage XI: freeze the same per-side overrides used by Binding playback.
     // Copy only recognized editor fields; never mutate a factory or saved leaf.
-    const tuned=patch=>{
+    const tuned=(patch,index=0)=>{
         const copy=structuredClone(patch);
         copy.settings={...(copy.settings||{})};
         for(const [id,value] of Object.entries(dbBindingEdits[side]||{})) {
             if(dbBindingEditorIds.has(id)) copy.settings[id]=structuredClone(value);
         }
-        return copy;
+        return dbNexusLeafPatch(copy,side,index);
     };
     const patch=dbSettingsForLayer(selection);
     if(!patch) throw Error('Select a valid source preset.');
     if(patch.engine==='evolution'){
         const item=patch.evolution;
         if(!Array.isArray(item.leaves)||!item.leaves.length||item.leaves.length>dbEvolutionMaxLeaves) throw Error('This Evolution exceeds the device layer budget.');
-        return {depth:Number(item.depth)||1,leaves:item.leaves.map(leaf=>({patch:tuned(leaf.patch),weight:Number(leaf.weight)}))};
+        return {depth:Number(item.depth)||1,leaves:item.leaves.map((leaf,index)=>({patch:tuned(leaf.patch,index),weight:Number(leaf.weight)}))};
     }
     return {depth:0,leaves:[{patch:tuned({name:patch.name,engine:patch.engine,settings:patch.settings}),weight:1}]};
 }
@@ -20652,6 +20713,7 @@ function dbEvolutionLoad(){
                 }
                 dbReleaseAllBindings();
                 dbUI[side].value=value;
+                dbNexusResetSide(side);
                 dbUI.mode.value='layer';
                 dbSyncMode();dbUpdateBlend();dbEvolutionUpdateLimit();
                 dialog.close();
@@ -20678,7 +20740,8 @@ dbSyncMode();
 dbUpdateBlend();
 dbUpdateAlgebraStatus();
 dbInitSpectrumVisual();
-for(const id of ['dbLayerA','dbLayerB','dbSplitNote']) document.getElementById(id)?.addEventListener('change',dbSyncMode);
+for(const side of ['A','B'])dbUI[side]?.addEventListener('change',()=>{dbNexusResetSide(side);dbSyncMode();});
+document.getElementById('dbSplitNote')?.addEventListener('change',dbSyncMode);
 dbUI.mode?.addEventListener('change',dbSyncMode);
 document.getElementById('dbBindingToggle')?.addEventListener('click',dbToggleBinding);
 dbUI.balance?.addEventListener('input',dbUpdateBlend);
