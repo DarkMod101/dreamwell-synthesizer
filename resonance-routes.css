@@ -1,21 +1,68 @@
-/* Interim 13.0 metal rack, no new artwork. Scoped to the new Motion module. */
-#dbNexusRoutesPanel{grid-column:1/-1!important;width:100%!important;min-width:0!important;box-sizing:border-box}
-#dbNexusRoutesPanel .db-nexus-content{display:block!important;padding:10px!important;min-width:0}
-#dbNexusRoutesPanel .db-nexus-top{padding:9px;border:1px solid #535963;border-radius:6px;background:linear-gradient(110deg,#282d34,#14191f);color:#b6cbd9;font-size:11px;letter-spacing:.06em;text-align:center}
-#dbNexusRouteFields{min-width:0;margin:8px 0 0;padding:0;border:0}
-#dbNexusRoutesPanel .db-nexus-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px}
-#dbNexusRoutesPanel .db-nexus-route{min-width:0;border:1px solid #454a54;border-radius:6px;background:linear-gradient(155deg,#2b3037,#10151b 24%,#141a23);padding:8px;box-shadow:inset 0 1px 1px #ffffff12}
-#dbNexusRoutesPanel .db-nexus-route.db-nexus-on{border-color:#8c78b5}
-#dbNexusRoutesPanel .db-nexus-route header{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#b9bfcc;font-size:11px;letter-spacing:.08em}
-#dbNexusRoutesPanel .db-nexus-toggle{display:flex!important;align-items:center;justify-content:center;gap:6px;min-height:36px;margin:0;padding:0 5px;font-size:11px;cursor:pointer}
-#dbNexusRoutesPanel .db-nexus-toggle input{width:18px;height:18px;accent-color:#aa8cdd}
-#dbNexusRoutesPanel .db-nexus-routing{display:grid;grid-template-columns:minmax(0,1fr) 82px;gap:6px;align-items:center}
-#dbNexusRoutesPanel .db-nexus-selectors{display:grid;gap:5px;min-width:0}
-#dbNexusRoutesPanel .db-nexus-selectors label{display:grid!important;gap:3px;min-width:0;margin:0;font-size:10px;color:#b2bac5}
-#dbNexusRoutesPanel .db-nexus-selectors select{width:100%;min-width:0;max-width:100%;min-height:36px;font-size:11px;padding-inline:5px}
-#dbNexusRoutesPanel .db-nexus-depth{display:grid!important;justify-items:center;align-content:center;gap:2px;margin:0;min-width:0;font-size:10px}
-#dbNexusRoutesPanel .db-nexus-depth>span{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
-#dbNexusRoutesPanel .db-nexus-depth .db-neon-control{width:69px;height:69px;max-width:100%;touch-action:none}
-#dbNexusBypass{width:100%;min-height:42px;margin-top:10px;font-size:11px;letter-spacing:.07em}
-#dbNexusRouteFields:disabled{opacity:.55;pointer-events:none}
-#dbNexusRoutesPanel .db-pane-note{margin:9px 0 0;line-height:1.5}
+/* Dream Binder 13.3 — Resonance Nexus hardware rack. Visual only.
+   Artwork is split into metal backplates, vent rail and knob bezel. Native
+   controls remain in normal flow; no absolute-positioned touch targets. */
+#dbPaneMotion > .db-pane-modules > #dbNexusRoutesPanel {
+  grid-column:1/-1!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;
+}
+#dbNexusRoutesPanel .db-nexus-content{display:block!important;padding:clamp(4px,1vw,10px)!important;min-width:0;container:db-nexus / inline-size;}
+#dbNexusRoutesPanel .db-nexus-metal{position:relative;isolation:isolate;box-sizing:border-box;min-width:0;padding:5px clamp(6px,1.7cqw,14px);border:1px solid #797a7d;border-radius:8px;background:#202124 url('assets/ui/resonance-nexus/nexus-portrait-4k.webp') center/100% 100% no-repeat;box-shadow:inset 0 1px 1px #ccc8,inset 0 -3px 5px #000e,0 2px 5px #000b;overflow:hidden;}
+#dbNexusRoutesPanel .db-nexus-vent{position:relative;isolation:isolate;height:clamp(24px,10cqw,56px);background:url('assets/ui/resonance-nexus/nexus-vent-rail.webp') center/100% 100% no-repeat;border-radius:4px;overflow:hidden;}
+/* Small warm patches, clipped to the actual black mesh openings. No animation
+   or audio polling in this release; signal visualization is 13.4. */
+#dbNexusRoutesPanel .db-nexus-vent::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 9% 47% at 27% 50%,#f8b46b8c,transparent 100%),radial-gradient(ellipse 8% 48% at 52% 52%,#f4aa6070,transparent 100%),radial-gradient(ellipse 8% 45% at 76% 48%,#efab626b,transparent 100%);mask:url('assets/ui/resonance-nexus/nexus-vent-mask.webp') center/100% 100% no-repeat;opacity:.65;}
+:root[data-db-visual-effective="eco"] #dbNexusRoutesPanel .db-nexus-vent::after{opacity:.2;}
+:root[data-db-visual-effective="cinematic"] #dbNexusRoutesPanel .db-nexus-vent::after{opacity:.95;}
+#dbNexusRoutesPanel .db-nexus-vent-bottom{transform:rotate(180deg);margin-top:5px;}
+#dbNexusRoutesPanel .db-nexus-nameplate{margin:5px 0;padding:9px 4px 8px;text-align:center;line-height:1.2;font-family:Georgia,'Times New Roman',serif;font-size:clamp(16px,5.6cqw,29px);font-weight:500;letter-spacing:.10em;color:#d0d1d3;text-shadow:0 -1px #050506,0 1px #000,0 2px 4px #000;border:1px solid #85868a;border-radius:4px;background:linear-gradient(180deg,#393b3e 0%,#181a1e 13%,#101216 87%,#3e4044);box-shadow:0 2px 3px #000b,inset 0 0 0 2px #08090b;}
+#dbNexusRoutesPanel .db-nexus-nameplate small{display:block;margin-top:4px;font:600 clamp(8px,2.6cqw,11px)/1.2 system-ui,sans-serif;letter-spacing:.12em;color:#aaaeb6;}
+#dbNexusRoutesPanel .db-nexus-top{padding:8px 5px;margin:5px 0 8px;border:1px solid #5c626c;border-radius:4px;background:linear-gradient(#090d13,#141c25);box-shadow:inset 0 2px 6px #000;color:#a2d9e4;font-size:10px;letter-spacing:.065em;text-align:center;overflow-wrap:anywhere;}
+#dbNexusRouteFields{min-width:0;margin:0;padding:0;border:0;}
+#dbNexusRoutesPanel .db-nexus-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0;}
+#dbNexusRoutesPanel .db-nexus-route{min-width:0;position:relative;border:1px solid #777a7d;border-radius:6px;background:linear-gradient(145deg,#45484b22,#07090c70),url('assets/ui/resonance-nexus/nexus-route-metal.webp') center/cover;padding:7px;box-shadow:inset 0 0 0 2px #101214,inset 0 3px 1px #a1a2a22c,0 2px 3px #000a;}
+#dbNexusRoutesPanel .db-nexus-route.db-nexus-on{border-color:#8f8580;}
+#dbNexusRoutesPanel .db-nexus-route header{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:0 2px 5px;margin-bottom:4px;border-bottom:1px solid #74777b66;font-size:11px;color:#d0d1d2;letter-spacing:.13em;font-weight:650;text-shadow:0 -1px #000,0 1px #000;}
+#dbNexusRoutesPanel .db-nexus-route header>span::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;border:1px solid #606168;background:#101214;margin-right:6px;vertical-align:1px;box-shadow:inset 0 1px 2px #000;}
+#dbNexusRoutesPanel .db-nexus-route.db-nexus-on header>span::before{background:#e9ad68;border-color:#b9854e;box-shadow:0 0 5px #e6a25b80;}
+#dbNexusRoutesPanel .db-nexus-toggle{position:relative;display:grid!important;place-items:center!important;box-sizing:border-box!important;width:72px!important;height:44px!important;min-height:44px!important;min-width:44px!important;max-width:none!important;padding:0!important;margin:0!important;border:1px solid #737579!important;border-radius:5px!important;gap:0!important;background:linear-gradient(#303235,#0a0c0e 17%,#202327 85%,#44464a)!important;box-shadow:inset 0 0 0 3px #060709,0 1px 2px #000;cursor:pointer;}
+#dbNexusRoutesPanel .db-nexus-toggle input{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;opacity:0!important;margin:0!important;padding:0!important;cursor:pointer;}
+#dbNexusRoutesPanel .db-nexus-toggle [data-nexus-switch-text]{position:absolute!important;inset:0!important;display:grid!important;place-items:center!important;min-height:0!important;min-width:0!important;width:100%!important;height:100%!important;line-height:1!important;font-size:11px!important;letter-spacing:.12em!important;pointer-events:none;color:#b0b3b8;}
+#dbNexusRoutesPanel .db-nexus-route.db-nexus-on .db-nexus-toggle{border-color:#b78e61!important;background:linear-gradient(#494039,#221b14 18%,#2e241b 84%,#51483c)!important;}
+#dbNexusRoutesPanel .db-nexus-route.db-nexus-on [data-nexus-switch-text]{color:#ffd09b;text-shadow:0 0 5px #ecb57155;}
+#dbNexusRoutesPanel .db-nexus-toggle:focus-within{outline:2px solid #9be3ed;outline-offset:2px;}
+#dbNexusRoutesPanel .db-nexus-routing{display:grid;grid-template-columns:minmax(0,1fr) 80px;gap:5px;align-items:center;min-width:0;}
+#dbNexusRoutesPanel .db-nexus-selectors{display:grid;gap:5px;min-width:0;}
+#dbNexusRoutesPanel .db-nexus-selectors label{display:grid!important;justify-items:stretch!important;align-items:center!important;grid-template-columns:minmax(0,1fr);gap:3px!important;min-width:0!important;min-height:0!important;width:100%!important;box-sizing:border-box!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;text-align:left!important;font-size:10px!important;font-weight:600;color:#b9bfc6!important;letter-spacing:.035em!important;}
+#dbNexusRoutesPanel .db-nexus-selectors select{box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;min-height:44px!important;height:44px!important;font-size:clamp(11px,2.8cqw,13px)!important;padding:5px 18px 5px 6px!important;color:#e3e8ed!important;background:linear-gradient(#0b1017,#15202a)!important;border:1px solid #777e87!important;border-radius:4px!important;box-shadow:inset 0 2px 5px #000,inset 0 0 0 2px #05070a,0 1px 1px #bfc0c233!important;text-overflow:ellipsis;}
+#dbNexusRoutesPanel .db-nexus-depth{display:grid!important;justify-items:center!important;align-content:center!important;gap:4px!important;min-height:0!important;min-width:0!important;width:100%!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;font-size:10px!important;}
+#dbNexusRoutesPanel .db-nexus-depth>span{display:block!important;min-height:0!important;text-align:center!important;color:#c4c7cc;font-size:9px!important;line-height:1.1!important;letter-spacing:.06em!important;}
+#dbNexusRoutesPanel .db-nexus-depth>span strong{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;}
+#dbNexusRoutesPanel .db-nexus-depth .db-neon-control{width:76px!important;height:76px!important;max-width:none!important;border-radius:50%!important;background:#111215 url('assets/ui/resonance-nexus/nexus-knob-well.webp') center/100% 100% no-repeat!important;box-shadow:0 2px 4px #000a!important;touch-action:none;}
+#dbNexusRoutesPanel .db-nexus-depth .db-neon-control svg{width:60px!important;height:60px!important;max-width:none!important;}
+#dbNexusRoutesPanel .db-nexus-depth .db-neon-value{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;display:grid!important;place-items:center!important;text-align:center!important;line-height:1!important;font-size:12px!important;color:#e7edf0!important;}
+#dbNexusRoutesPanel .db-nexus-depth .db-knob-well{fill:#11161d;stroke:#313741;stroke-width:4;}
+#dbNexusRoutesPanel .db-nexus-depth .db-knob-track{stroke:#343a44;}
+#dbNexusRoutesPanel .db-nexus-depth .db-knob-progress{stroke:#95d7e4;}
+#dbNexusRoutesPanel .db-nexus-route:not(.db-nexus-on) .db-knob-progress{opacity:.38;filter:none!important;}
+#dbNexusRoutesPanel .db-nexus-route:not(.db-nexus-on) .db-knob-pointer{opacity:.6;}
+#dbNexusBypass{box-sizing:border-box;width:100%!important;min-height:44px!important;margin-top:9px!important;padding:6px!important;font-size:11px!important;letter-spacing:.09em;background:linear-gradient(#414347,#17191d)!important;border:1px solid #888b90!important;border-radius:5px!important;color:#dedfe2!important;box-shadow:inset 0 1px 1px #aaa5,0 2px 3px #000b;}
+#dbNexusRouteFields:disabled{opacity:.55;pointer-events:none;}
+#dbNexusRoutesPanel .db-pane-note{margin:9px 0 0!important;line-height:1.5!important;}
+@media (orientation:landscape){
+ #dbNexusRoutesPanel .db-nexus-metal{background-image:url('assets/ui/resonance-nexus/nexus-landscape-4k.webp');}
+ @container db-nexus (min-width:470px){
+  #dbNexusRoutesPanel .db-nexus-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  #dbNexusRoutesPanel .db-nexus-vent{height:clamp(24px,6cqw,56px);}
+  #dbNexusRoutesPanel .db-nexus-selectors select{font-size:11px!important;}
+ }
+ @container db-nexus (min-width:740px){
+  #dbNexusRoutesPanel .db-nexus-routing{grid-template-columns:minmax(0,1fr) 96px;gap:10px;}
+  #dbNexusRoutesPanel .db-nexus-selectors select{font-size:13px!important;}
+  #dbNexusRoutesPanel .db-nexus-depth .db-neon-control{width:88px!important;height:88px!important;}
+  #dbNexusRoutesPanel .db-nexus-depth .db-neon-control svg{width:69px!important;height:69px!important;}
+ }
+}
+@media (prefers-reduced-motion:reduce){#dbNexusRoutesPanel .db-nexus-vent::after{opacity:.2;}}
+/* Override the older global readout translation and preserve native arrows. */
+#dbNexusRoutesPanel .db-nexus-depth .db-neon-value{transform:none!important;translate:none!important;margin:0!important;padding:0!important;max-width:none!important;max-height:none!important;pointer-events:none!important;}
+#dbNexusRoutesPanel .db-nexus-selectors select{appearance:auto!important;-webkit-appearance:menulist!important;}
+#dbNexusRoutesPanel .db-nexus-depth .db-neon-value{justify-content:center!important;align-content:center!important;}
