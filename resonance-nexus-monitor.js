@@ -8,14 +8,17 @@
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
  const sourceFor=(b,id)=>id==='lfo1'?b.lfo:id==='lfo2'?b.second:b.nexusSources?.[id];
  function referenceVoice(){
-  // Binding editors do not yet expose their independent leaf routes (13.5).
-  if(typeof dbGetMode!=='function'||dbGetMode()!=='off')return {kind:'binding',voice:null};
-  if(typeof audioContext==='undefined'||!audioContext||audioContext.state!=='running')return {kind:'idle',voice:null};
+  if(typeof dbGetMode!=='function'||typeof audioContext==='undefined'||!audioContext||audioContext.state!=='running')return {kind:'idle',voice:null};
+  const binding=dbGetMode()!=='off',target=binding?dbNexusMonitorTarget:null;
+  if(binding&&!target)return {kind:'unavailable',voice:null};
+  const matches=v=>v?.lfoNodes&&(binding?v.dbNexusBindingRef?.side===target.side&&v.dbNexusBindingRef?.index===target.index&&v.dbNexusBindingRef?.selection===dbUI[target.side]?.value:!v.dbNexusBindingRef);
+  const tag=binding?`SOURCE ${target.side} · LEAF ${target.index+1}`:'SYNTH';
   let voice=null;
-  for(const v of activeNotes.values())if(v?.lfoNodes)voice=v;
-  if(voice)return {kind:'held',voice};
-  if(typeof dbSynthReleaseTails!=='undefined')for(const v of dbSynthReleaseTails)if(v?.lfoNodes)voice=v;
-  return {kind:voice?'tail':'idle',voice};
+  if(binding){for(const entry of dbHeldLayers.values())for(const layer of entry.layers)if(matches(layer.voice))voice=layer.voice;}
+  else for(const v of activeNotes.values())if(matches(v))voice=v;
+  if(voice)return {kind:'held',voice,tag};
+  if(typeof dbSynthReleaseTails!=='undefined')for(const v of dbSynthReleaseTails)if(matches(v))voice=v;
+  return {kind:voice?'tail':'idle',voice,tag};
  }
  function matchingSlot(voice,route,i){
   const b=voice?.lfoNodes;if(!b)return {status:'WAITING FOR NOTE'};
@@ -57,15 +60,15 @@
   function wake(){if(visible())gate.requestAt();else stop();}
   function frame(ts){
    if(!visible()){stop();return;}
-   const ref=referenceVoice(), routes=dbNexusRead(), reduced=quality.isReducedMotion(), mode=quality.getEffectiveMode();
+   const ref=referenceVoice(), routes=dbNexusMonitorRoutes, reduced=quality.isReducedMotion(), mode=quality.getEffectiveMode();
    const fps=reduced?4:(budgets[mode]||20);
-   label(ref.kind==='binding'?'MONITOR PAUSED · BINDING LEAF EDITING IN 13.5':ref.kind==='held'?`LIVE · LAST HELD SYNTH NOTE · ${fps} FPS CAP`:ref.kind==='tail'?`LIVE · LAST RELEASE TAIL · ${fps} FPS CAP`:'SIGNAL MONITOR · PLAY A SYNTH NOTE');
+   label(ref.kind==='unavailable'?'MONITOR · NO SYNTH LEAF':ref.kind==='held'?`LIVE · ${ref.tag} · LAST HELD NOTE · ${fps} FPS CAP`:ref.kind==='tail'?`LIVE · ${ref.tag} · RELEASE TAIL · ${fps} FPS CAP`:`SIGNAL MONITOR · ${ref.tag||'SYNTH'} · PLAY A NOTE`);
    let sampling=false;
    const tailPlan=ref.kind==='tail'?dbNexusRoutes.plan(ref.voice.lfoNodes,routes):null;
    for(const row of rows){
     if(!row.visible){pause(row);continue;}
     const r=routes[row.i];
-    if(ref.kind==='binding'){pause(row,'BINDING');continue;}
+    if(ref.kind==='unavailable'){pause(row,'NO SYNTH LEAF');continue;}
     if(!r?.enabled){pause(row,'OFF');continue;}
     if(!r.depth){pause(row,'ZERO DEPTH');continue;}
     const match=matchingSlot(ref.voice,r,row.i);
@@ -74,7 +77,7 @@
     // the current editor's depth if the patch was changed after key release.
     if(ref.kind==='tail'){
      const expected=tailPlan[row.i];
-     if(!expected?.eligible||Math.abs(expected.gain-match.slot.gain)>1e-7){pause(row,'TAIL ROUTE DIFFERS');continue;}
+     if(JSON.stringify(ref.voice.dbNexusVoiceRoutes?.[row.i])!==JSON.stringify(r)||!expected?.eligible||Math.abs(expected.gain-match.slot.gain)>1e-7){pause(row,'TAIL ROUTE DIFFERS');continue;}
     }
     const tap=ensureTap(row,match.slot);if(!tap.analyser){paint(row,'MONITOR UNAVAILABLE');continue;}
     try{
