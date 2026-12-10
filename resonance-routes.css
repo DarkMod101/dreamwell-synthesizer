@@ -98,3 +98,14 @@
 #dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-link i{background:linear-gradient(90deg,var(--nexus-signal-color),var(--nexus-signal-color)) center/100% 100% no-repeat;opacity:var(--nexus-link-strength,.35);}
 #dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-link i::before,#dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-link i::after{background:var(--nexus-signal-color);}
 :root[data-db-visual-effective="cinematic"] #dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-link i{box-shadow:0 0 5px var(--nexus-signal-color);}
+
+/* 13.5 — independent Binding/leaf target; leave the approved backplates intact. */
+#dbNexusRoutesPanel .db-nexus-target{margin:8px 0 12px;padding:9px;border:1px solid #62666e;border-radius:5px;background:#11161e;display:grid;gap:5px;min-width:0;}
+#dbNexusRoutesPanel .db-nexus-target[hidden],#dbNexusRoutesPanel [data-nexus-mixed][hidden]{display:none!important;}
+#dbNexusRoutesPanel .db-nexus-target label{font-size:10px;letter-spacing:.07em;color:#d5c7ad;margin:0;}
+#dbNexusRoutesPanel .db-nexus-target select{width:100%;min-height:44px;min-width:0;margin:0;}
+#dbNexusRoutesPanel .db-nexus-target small{font-size:10px;line-height:1.35;color:#b5bdc8;}
+#dbNexusRoutesPanel [data-nexus-mixed]{font-size:9px;letter-spacing:.03em;color:#e9bf84;margin-left:auto;}
+
+#dbNexusRoutesPanel .db-nexus-route header>[data-nexus-mixed]::before{display:none;}
+#dbNexusRoutesPanel .db-nexus-target label{display:block!important;min-height:0!important;padding:0!important;border:0!important;background:transparent!important;text-align:left!important;}
