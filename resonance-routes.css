@@ -66,3 +66,35 @@
 #dbNexusRoutesPanel .db-nexus-depth .db-neon-value{transform:none!important;translate:none!important;margin:0!important;padding:0!important;max-width:none!important;max-height:none!important;pointer-events:none!important;}
 #dbNexusRoutesPanel .db-nexus-selectors select{appearance:auto!important;-webkit-appearance:menulist!important;}
 #dbNexusRoutesPanel .db-nexus-depth .db-neon-value{justify-content:center!important;align-content:center!important;}
+
+/* 13.4: recessed read-only route meters. No new touch controls, no CSS animation. */
+#dbNexusRoutesPanel .db-nexus-monitor-status{margin-top:5px;padding-top:5px;border-top:1px solid #52647355;font-size:9px;line-height:1.4;color:#b9bbce;letter-spacing:.045em;}
+#dbNexusRoutesPanel .db-nexus-monitor{--nexus-signal-pct:0;--nexus-signal-color:#8de1ec;box-sizing:border-box;min-width:0;margin-top:7px;padding:5px 6px 6px;border:1px solid #545d67;border-radius:4px;background:linear-gradient(#080b10,#111821);box-shadow:inset 0 1px 3px #000c;}
+#dbNexusRoutesPanel .db-nexus-monitor[data-polarity="negative"]{--nexus-signal-color:#c49cf8;}
+#dbNexusRoutesPanel .db-nexus-signal-head{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;font-size:9px;letter-spacing:.045em;line-height:1.35;color:#8b96a4;font-weight:600;}
+#dbNexusRoutesPanel .db-nexus-signal-head>span:first-child{white-space:nowrap;}
+#dbNexusRoutesPanel .db-nexus-signal-value{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere;color:#adb6c2;}
+#dbNexusRoutesPanel .db-nexus-signal-scale{display:grid;grid-template-columns:9px minmax(0,1fr) 9px;gap:4px;align-items:center;margin-top:5px;text-align:center;font-size:10px;line-height:12px;color:#88939e;}
+#dbNexusRoutesPanel .db-nexus-signal-rail{position:relative;height:8px;border:1px solid #394755;border-radius:2px;background:repeating-linear-gradient(90deg,#293443 0px,#293443 1px,transparent 1px,transparent 10%),#090e16;overflow:hidden;}
+#dbNexusRoutesPanel .db-nexus-signal-zero{position:absolute;left:50%;height:100%;width:1px;background:#a1a9b4;opacity:.65;}
+#dbNexusRoutesPanel .db-nexus-signal-fill{position:absolute;top:1px;bottom:1px;left:50%;width:0;background:var(--nexus-signal-color);opacity:0;}
+/* Avoid CSS abs() on older Android Chromium. */
+#dbNexusRoutesPanel .db-nexus-monitor[data-polarity="positive"] .db-nexus-signal-fill{left:50%;width:calc(var(--nexus-signal-pct)*0.5%);}
+#dbNexusRoutesPanel .db-nexus-monitor[data-polarity="negative"] .db-nexus-signal-fill{left:calc(50% + var(--nexus-signal-pct)*0.5%);width:calc(var(--nexus-signal-pct)*-0.5%);}
+#dbNexusRoutesPanel .db-nexus-signal-point{position:absolute;top:0;bottom:0;left:clamp(0px,calc(50% + var(--nexus-signal-pct)*0.5% - 1px),calc(100% - 2px));width:2px;background:var(--nexus-signal-color);opacity:0;}
+#dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-value{color:var(--nexus-signal-color);}
+#dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-head>span:first-child{color:#bfd4dc;}
+#dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-fill,#dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-point{opacity:1;}
+:root[data-db-visual-effective="balanced"] #dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-point{box-shadow:0 0 4px var(--nexus-signal-color);}
+:root[data-db-visual-effective="cinematic"] #dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-point{box-shadow:0 0 6px var(--nexus-signal-color),0 0 12px var(--nexus-signal-color);}
+:root[data-db-visual-effective="cinematic"] #dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-value{text-shadow:0 0 6px var(--nexus-signal-color);}
+
+/* Signal connection indicator: brightness follows the measured output, not a
+   decorative oscillator. The meter itself stays centered and bipolar. */
+#dbNexusRoutesPanel .db-nexus-signal-link{display:flex;align-items:center;gap:4px;flex:0 0 auto;white-space:nowrap;}
+#dbNexusRoutesPanel .db-nexus-signal-link i{position:relative;display:block;width:31px;height:3px;border-radius:2px;background:#37404b;}
+#dbNexusRoutesPanel .db-nexus-signal-link i::before,#dbNexusRoutesPanel .db-nexus-signal-link i::after{content:'';position:absolute;top:-1px;width:5px;height:5px;border-radius:50%;background:#59636d;}
+#dbNexusRoutesPanel .db-nexus-signal-link i::before{left:0;}#dbNexusRoutesPanel .db-nexus-signal-link i::after{right:0;}
+#dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-link i{background:linear-gradient(90deg,var(--nexus-signal-color),var(--nexus-signal-color)) center/100% 100% no-repeat;opacity:var(--nexus-link-strength,.35);}
+#dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-link i::before,#dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-link i::after{background:var(--nexus-signal-color);}
+:root[data-db-visual-effective="cinematic"] #dbNexusRoutesPanel .db-nexus-monitor[data-signal="live"] .db-nexus-signal-link i{box-shadow:0 0 5px var(--nexus-signal-color);}
