@@ -1358,7 +1358,7 @@ function dbNexusLeaves(side){
  return leaves.map((leaf,index)=>({side,index,patch:leaf.patch})).filter(l=>l.patch?.engine==='synth');
 }
 function dbNexusLeafRead(side,index,patch){const bank=dbNexusSideBank(side);return dbNexusRoutes.normalize(bank.leaves[index]??patch?.settings?.nexusRoutes);}
-function dbNexusLeafPatch(patch,side,index){if(patch?.engine!=='synth')return patch;return {...patch,settings:{...patch.settings,nexusRoutes:dbNexusLeafRead(side,index,patch)}};}
+function dbNexusLeafPatch(patch,side,index){if(patch?.engine!=='synth')return patch;const edits=dbNexusSideBank(side).discovery?.[index]||{};return {...patch,settings:{...patch.settings,...edits,nexusRoutes:dbNexusLeafRead(side,index,patch)}};}
 function dbNexusTargets(){
  if(!dbBindingReady||dbGetMode()==='off')return [];
  const leaves=[...dbNexusLeaves('A'),...dbNexusLeaves('B')];
@@ -1396,6 +1396,7 @@ function dbNexusPaint(){
   const mixed=banks.some(bank=>JSON.stringify(bank[i])!==JSON.stringify(r));row.classList.toggle('db-nexus-mixed',mixed);row.querySelector('[data-nexus-mixed]').hidden=!mixed;
  }
  const count=routes.filter(r=>r.enabled&&r.depth!==0).length;
+ globalThis.dbDiscoveryUI?.paint();
  const first=targets[0];document.getElementById('dbNexusRouteStatus').textContent=binding?(first?`${count} / 8 · SOURCE ${first.side} · LEAF ${first.index+1} · ${targets.length} TARGET${targets.length===1?'':'S'} · LIVE EDIT`:'NO SYNTH LEAF · PIANO / CHOIR UNAFFECTED'):`${count} / 8 CONFIGURED · SYNTH ONLY`;
 }
 function dbNexusApplyVoice(v,routes){if(!v||!audioContext)return;v.dbNexusVoiceRoutes=dbNexusRoutes.normalize(routes);dbNexusRoutes.apply(v,v.dbNexusVoiceRoutes,audioContext,dbStartSynthSource);}
@@ -18472,6 +18473,7 @@ return pianoVoice;
 }
 
 function applyPresetSettings(preset) {
+    globalThis.dbDiscoveryUI?.resetSingle();
     if (preset) { g7Load(preset.genesisModFx); g8Load(preset.genesisFx); }
     dbPitchEnvApplyPreset(preset);
     dbRingApplyPreset(preset);
@@ -18967,6 +18969,7 @@ if (fmReleaseDisplay) {
     stopAllNotes();
     stopActivePianoNodes();
     stopActiveChoirNodes();
+    globalThis.dbDiscoveryUI?.paint();
 }
 
 function renderPresetBank(bankName) {
@@ -19642,7 +19645,9 @@ function dbBindingEditorLoad() {
  if (!patch || patch.engine==='evolution') {
    const leaf=patch?.evolution?.leaves?.find(x=>x.patch?.engine==='synth');
    if(leaf) {
-       const settings={...agDefaults,...sfDefaults,...rfDefaults,...hsDefaults,...dbTextureDefaults,...genesisTuningDefaults,...dbSpectral.defaults,...leaf.patch.settings,...dbBindingEdits[side]};
+       const index=patch.evolution.leaves.indexOf(leaf);
+       const settings=dbReleaseCompletePatch(dbNexusLeafPatch(dbBindingEditablePatch(leaf.patch,side),side,index).settings,'synth');
+       for(const id of dbBindingEditorIds){const el=document.getElementById(id);if(!el||settings[id]===undefined)continue;if(el.type==='checkbox')el.checked=Boolean(settings[id]);else el.value=settings[id];}
        agLoad(settings);
        rfLoad(settings);
        hsLoad(settings);
@@ -19659,7 +19664,7 @@ function dbBindingEditorLoad() {
    } else dbSetStatus('No Synth leaf available for oscillator tuning in this source.');
    return;
  }
- const settings={...agDefaults,...sfDefaults,...rfDefaults,...hsDefaults,...dbTextureDefaults,genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...dbSpectral.defaults,...patch.settings,...dbBindingEdits[side]};
+ const settings={...agDefaults,...sfDefaults,...rfDefaults,...hsDefaults,...dbTextureDefaults,genesisMode:'legacy',genesisWidth:85,...genesisTuningDefaults,...dbSpectral.defaults,...dbNexusLeafPatch(dbBindingEditablePatch(patch,side),side,0).settings};
  dbSpectral.load(settings);
  // Display source parameters without mutating audio engine state or active voices.
  for(const id of dbBindingEditorIds) {
@@ -19709,7 +19714,7 @@ function dbBindingHandleEdit(event) {
  const el=event.target;
  const value=el.type==='checkbox'?el.checked:(el.type==='range'?Number(el.value):el.value);
  const sides=dbBindingEditTarget==='both'?['A','B']:[dbBindingEditTarget];
- for(const side of sides) dbBindingEdits[side][id]=value;
+ for(const side of sides){dbBindingEdits[side][id]=value;const edits=dbNexusSideBank(side).discovery;for(const leaf of Object.values(edits||{}))delete leaf[id];}
  if(['lfoDestination','lfoAmount','lfoRate','gLfo1Wave','gLfo1Sync'].includes(id)){
   if(audioContext)for(const entry of dbHeldLayers.values())for(const layer of entry.layers){
    if(layer.engine!=='synth'||!sides.includes(layer.side))continue;
@@ -20025,7 +20030,7 @@ function dbReadSavedBinding() {
         for (const side of ['A','B']) if (data.captures?.[side]) dbCapture[side] = data.captures[side];
         if (data.A && dbUI.A && [...dbUI.A.options].some(o=>o.value===data.A)) dbUI.A.value = data.A;
         if (data.B && dbUI.B && [...dbUI.B.options].some(o=>o.value===data.B)) dbUI.B.value = data.B;
-        for(const side of ['A','B']){const saved=data.nexusBanks?.[side];if(saved?.selection===dbUI[side]?.value&&saved.leaves&&typeof saved.leaves==='object'){const bank=dbNexusSideBank(side);for(const l of dbNexusLeaves(side))if(Array.isArray(saved.leaves[l.index]))bank.leaves[l.index]=dbNexusRoutes.normalize(saved.leaves[l.index]);}}
+        for(const side of ['A','B']){const saved=data.nexusBanks?.[side];if(saved?.selection===dbUI[side]?.value&&saved.leaves&&typeof saved.leaves==='object'){const bank=dbNexusSideBank(side);for(const l of dbNexusLeaves(side)){if(Array.isArray(saved.leaves[l.index]))bank.leaves[l.index]=dbNexusRoutes.normalize(saved.leaves[l.index]);if(saved.discovery?.[l.index]&&globalThis.dbDiscoveryCore){bank.discovery||(bank.discovery={});bank.discovery[l.index]=dbDiscoveryCore.overrides(saved.discovery[l.index]);}}}}
         // Restore source choices, but never restore an active performance on reload.
         if (dbUI.mode) dbUI.mode.value = 'off';
         if (dbUI.balance && Number.isFinite(Number(data.balance))) dbUI.balance.value = Math.max(0,Math.min(100,data.balance));
