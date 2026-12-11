@@ -1123,21 +1123,30 @@ let arpPlayedOrder = [];
 let arpActiveNote = null;
 let arpGateTimer = null;
 let arpClockGeneration=0, arpNextDeadline=0;
-let arpActiveVoice=null,arpActiveGateAt=0,arpUiTimer=null,arpTieUntil=-1;
+let arpActiveVoice=null,arpActiveGateAt=0,arpUiTimer=null,arpTieUntil=-1,arpSkipUntil=-1,arpClockSwing=0;
 // DreamWalker 13.8.0: one audio-clock grid, no catch-up bursts.
 const DB_WALKER_LEAD=.045, DB_WALKER_GATE_LEAD=.018;
 const dbWalkerDefault=[0,null,7,12,null,0,3,null,0,7,null,12,null,3,7,null];
 // 13.8.2: separate articulation arrays retain the established pitch-only preset format.
-const DW_ART_KEYS=['velocity','accent','gate','tie'];
-function dwArtDefault(){return {velocity:100,accent:false,gate:0,tie:false};}
-function dwArtNormalize(raw){const n=(v,f,min,max)=>v===null||v===undefined||!Number.isFinite(Number(v))?f:Math.max(min,Math.min(max,Math.round(Number(v))));return {velocity:n(raw?.velocity,100,1,100),accent:raw?.accent===true,gate:Number(raw?.gate)===0||raw?.gate==null?0:Math.round(n(raw.gate,0,10,100)/5)*5,tie:raw?.tie===true};}
-function dbWalkerNormalize(raw){const length=Number(raw?.length)===32?32:16;const values=Array.isArray(raw?.steps)?raw.steps:dbWalkerDefault;return {length,steps:Array.from({length:32},(_,i)=>{const v=values[i];return v===null||v===undefined||!Number.isFinite(Number(v))?null:Math.max(-24,Math.min(24,Math.round(Number(v))));}),articulation:Array.from({length:32},(_,i)=>dwArtNormalize(raw?.articulation?.[i]))};}
+const DW_ART_KEYS=['velocity','accent','gate','tie','probability'];
+// 13.8.3: bounded, deterministic performance variation. No per-voice timers or DSP nodes.
+function dwPercent(v,f,max=100){return v==null||!Number.isFinite(Number(v))?f:Math.max(0,Math.min(max,Math.round(Number(v)/5)*5));}
+function dwPhysicsNormalize(raw){return {swing:dwPercent(raw?.swing,0,50),density:dwPercent(raw?.density,100),evolution:dwPercent(raw?.evolution,0),humanize:dwPercent(raw?.humanize,0),seed:Number.isFinite(Number(raw?.seed))&&raw?.seed!=null?Math.max(1,Math.min(2147483647,Math.trunc(Number(raw.seed)))):1};}
+function dwRandom(seed,index,salt){let x=(seed^Math.imul(index+1,0x9e3779b1)^Math.imul(salt,0x85ebca6b))|0;x=Math.imul(x^(x>>>16),0x7feb352d);x=Math.imul(x^(x>>>15),0x846ca68b);return ((x^(x>>>16))>>>0)/4294967296;}
+function dwPerformancePlan(p,index,globalGate){const i=index%p.length,art=dwArtPlan(p,index,globalGate),base=p.steps[i],phys=p.physics;const chance=p.articulation[i].probability*phys.density/10000;const play=base!==null&&(chance>=1||(chance>0&&dwRandom(phys.seed,index,1)<chance));let pitch=base;let velocity=art.velocity;if(play){if(index>=p.length&&phys.evolution>0&&dwRandom(phys.seed,index,2)<phys.evolution/100){const candidates=[base-12,base+12].filter(v=>v>=-24&&v<=24);if(candidates.length)pitch=candidates[Math.floor(dwRandom(phys.seed,index,3)*candidates.length)];}if(phys.humanize>0)velocity=Math.max(.01,Math.min(1.2,velocity*(1+(dwRandom(phys.seed,index,4)*2-1)*.1*phys.humanize/100)));}return {...art,play,pitch,velocity};}
+// Swing is expressed as a percentage of the straight subdivision. Each even/odd pair retains its exact length.
+function dwClockDuration(index,interval,swing){return interval*(1+(index%2===0?1:-1)*swing);}
+function dwClockSpan(index,count,interval,swing){return Math.floor(count/2)*2*interval+(count%2?dwClockDuration(index,interval,swing):0);}
+function dwClockPlan(now,deadline,interval,index,swing){const pairs=Math.floor(Math.max(0,now-deadline)/(2*interval));let missed=pairs*2,due=deadline+pairs*2*interval;let duration=dwClockDuration(index+missed,interval,swing);if(now-due>=duration){due+=duration;missed++;duration=dwClockDuration(index+missed,interval,swing);}return {due,next:due+duration,missed,play:now-due<duration*.5};}
+function dwArtDefault(){return {velocity:100,accent:false,gate:0,tie:false,probability:100};}
+function dwArtNormalize(raw){const n=(v,f,min,max)=>v===null||v===undefined||!Number.isFinite(Number(v))?f:Math.max(min,Math.min(max,Math.round(Number(v))));return {velocity:n(raw?.velocity,100,1,100),accent:raw?.accent===true,gate:Number(raw?.gate)===0||raw?.gate==null?0:Math.round(n(raw.gate,0,10,100)/5)*5,tie:raw?.tie===true,probability:dwPercent(raw?.probability,100)};}
+function dbWalkerNormalize(raw){const length=Number(raw?.length)===32?32:16;const values=Array.isArray(raw?.steps)?raw.steps:dbWalkerDefault;return {length,steps:Array.from({length:32},(_,i)=>{const v=values[i];return v===null||v===undefined||!Number.isFinite(Number(v))?null:Math.max(-24,Math.min(24,Math.round(Number(v))));}),articulation:Array.from({length:32},(_,i)=>dwArtNormalize(raw?.articulation?.[i])),physics:dwPhysicsNormalize(raw?.physics)};}
 function dwRotate(p,delta){for(const s of [p.steps,p.articulation]){const n=p.length;if(delta>0){const v=s[n-1];for(let i=n-1;i>0;i--)s[i]=s[i-1];s[0]=v;}else{const v=s[0];for(let i=0;i<n-1;i++)s[i]=s[i+1];s[n-1]=v;}}}
 // Outgoing ties join equal pitches only, never rests. A group is bounded to one cycle.
 function dwTieValid(p,i){const next=(i+1)%p.length;return p.steps[i]!==null&&p.articulation[i].tie&&p.steps[i]===p.steps[next];}
 function dwArtPlan(p,index,globalGate){const i=index%p.length,art=p.articulation[i];let span=1;if(p.steps[i]!==null)while(span<p.length&&dwTieValid(p,(i+span-1)%p.length))span++;const end=p.articulation[(i+span-1)%p.length];return {span,velocity:art.velocity/100*(art.accent?1.2:1),gate:end.gate?end.gate/100:globalGate};}
 let dbWalkerPattern=dbWalkerNormalize({}),dbWalkerSelected=0,dbWalkerPlayhead=-1;
-function dbWalkerSnapshot(){return {length:dbWalkerPattern.length,steps:[...dbWalkerPattern.steps],articulation:dbWalkerPattern.articulation.map(v=>({...v}))};}
+function dbWalkerSnapshot(){return {length:dbWalkerPattern.length,steps:[...dbWalkerPattern.steps],articulation:dbWalkerPattern.articulation.map(v=>({...v})),physics:{...dbWalkerPattern.physics}};}
 let dwPage=0,dwLow=0,dwUndoStack=[],dwRedoStack=[],dwSliderGesture=false;
 function dbWalkerLoad(raw){dbWalkerPattern=dbWalkerNormalize(raw);dbWalkerSelected=0;dwPage=0;dwLow=0;dwUndoStack=[];dwRedoStack=[];dwSliderGesture=false;dwReveal();dbWalkerPaint();}
 function dbWalkerStep(index,notes){const value=dbWalkerPattern.steps[index%dbWalkerPattern.length];return value===null||!notes.length?null:Math.min(...notes)*Math.pow(2,value/12);}
@@ -1156,12 +1165,13 @@ function dbWalkerPaint(){
  const custom=arpMode==='pattern';document.getElementById('dbWalkerEditor').hidden=!custom;document.getElementById('dbWalkerStop').disabled=!dreamArpEnabled;document.getElementById('dbWalkerReset').disabled=!dreamArpEnabled;
  const status=document.getElementById('dbWalkerStatus');status.textContent=custom?'PATTERN · '+dbWalkerPattern.length+' STEPS · '+(dbWalkerPlayhead<0?'READY':'STEP '+String(dbWalkerPlayhead+1).padStart(2,'0')):'CLASSIC ARP · AUDIO CLOCK';
  const length=document.getElementById('dbWalkerLength');length.value=String(dbWalkerPattern.length);
- panel.replaceChildren();for(let i=0;i<dbWalkerPattern.length;i++){const b=document.createElement('button'),v=dbWalkerPattern.steps[i];b.type='button';b.dataset.walkerStep=String(i);b.className='db-walker-step';b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);b.classList.toggle('rest',v===null);b.setAttribute('aria-pressed',String(i===dbWalkerSelected));const n=document.createElement('small');n.textContent=String(i+1).padStart(2,'0');const p=document.createElement('strong');p.textContent=v===null?'REST':(v>0?'+':'')+v;b.append(n,p);const art=dbWalkerPattern.articulation[i];b.classList.toggle('accent',v!==null&&art.accent);b.classList.toggle('tied',dwTieValid(dbWalkerPattern,i));if(v!==null&&(art.velocity!==100||art.accent||art.gate||art.tie)){const detail=document.createElement('small');detail.className='dw-art-detail';detail.textContent=`${art.accent?'A ':''}${art.velocity}%${art.gate?' · G'+art.gate:''}${art.tie?(dwTieValid(dbWalkerPattern,i)?' · T':' · T?'):''}`;b.append(detail);}panel.append(b);}
+ panel.replaceChildren();for(let i=0;i<dbWalkerPattern.length;i++){const b=document.createElement('button'),v=dbWalkerPattern.steps[i];b.type='button';b.dataset.walkerStep=String(i);b.className='db-walker-step';b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);b.classList.toggle('rest',v===null);b.setAttribute('aria-pressed',String(i===dbWalkerSelected));const n=document.createElement('small');n.textContent=String(i+1).padStart(2,'0');const p=document.createElement('strong');p.textContent=v===null?'REST':(v>0?'+':'')+v;b.append(n,p);const art=dbWalkerPattern.articulation[i];b.classList.toggle('accent',v!==null&&art.accent);b.classList.toggle('tied',dwTieValid(dbWalkerPattern,i));if(v!==null&&(art.velocity!==100||art.accent||art.gate||art.tie||art.probability!==100)){const detail=document.createElement('small');detail.className='dw-art-detail';detail.textContent=`${art.accent?'A ':''}${art.velocity}%${art.gate?' · G'+art.gate:''}${art.tie?(dwTieValid(dbWalkerPattern,i)?' · T':' · T?'):''}${art.probability!==100?' · P'+art.probability:''}`;b.append(detail);}panel.append(b);}
  const pitch=document.getElementById('dbWalkerPitch'),v=dbWalkerPattern.steps[dbWalkerSelected];pitch.value=v??0;document.getElementById('dbWalkerPitchValue').textContent=v===null?'REST':(v>0?'+':'')+v+' st';document.getElementById('dbWalkerRest').textContent=v===null?'ACTIVATE STEP':'MAKE REST';document.getElementById('dbWalkerRest').setAttribute('aria-pressed',String(v===null));
- if(custom){dwPaintRoll();dwArtPaint();}
+ if(custom){dwPaintRoll();dwArtPaint();dwPhysicsPaint();}
 }
 function dwArtPaint(){const el=id=>document.getElementById(id),i=dbWalkerSelected,art=dbWalkerPattern.articulation[i],v=dbWalkerPattern.steps[i];if(!el('dwArtVelocity'))return;el('dwArtStep').textContent=String(i+1).padStart(2,'0')+(v===null?' · REST':'');el('dwArtVelocity').value=art.velocity;el('dwArtVelocityValue').textContent=art.velocity+'%';el('dwArtGate').value=String(art.gate);el('dwArtAccent').textContent=art.accent?'ACCENT ON':'ACCENT OFF';el('dwArtAccent').setAttribute('aria-pressed',String(art.accent));el('dwArtTie').textContent=art.tie?'TIE ON':'TIE OFF';el('dwArtTie').setAttribute('aria-pressed',String(art.tie));el('dwArtStatus').textContent=v===null?'Rest · articulation retained for later note entry.':art.tie?(dwTieValid(dbWalkerPattern,i)?'Tied to next matching pitch · no retrigger.':'Tie waiting for next step with matching pitch.'): 'Gate '+(art.gate?art.gate+'%':'follows global Gate')+' · '+(art.accent?'accent +20%':'normal attack');}
-function dbWalkerMark(index){const old=dbWalkerPlayhead;dbWalkerPlayhead=index;const p=document.getElementById('dbWalkerSteps');if(!p||arpMode!=='pattern')return;const grid=document.getElementById('dwPitchGrid');if(old!==index){if(old>=0){p.children[old]?.classList.remove('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${old}"]`))b.classList.remove('playing');}if(index>=0){p.children[index]?.classList.add('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${index}"]`))b.classList.add('playing');}}document.getElementById('dbWalkerStatus').textContent='PATTERN · '+dbWalkerPattern.length+' STEPS · '+(index<0?'READY':'STEP '+String(index+1).padStart(2,'0'));}
+function dwPhysicsPaint(){const el=id=>document.getElementById(id);if(!el('dwSwing'))return;const p=dbWalkerPattern.physics;for(const [id,key] of [['dwSwing','swing'],['dwDensity','density'],['dwEvolution','evolution'],['dwHumanize','humanize']])el(id).value=String(p[key]);el('dwProbability').value=String(dbWalkerPattern.articulation[dbWalkerSelected].probability);el('dwPhysicsStep').textContent=String(dbWalkerSelected+1).padStart(2,'0');const pending=arpMode==='pattern'&&arpTimer&&Math.abs(arpClockSwing-p.swing/100)>1e-8;el('dwPhysicsStatus').textContent=`Seed ${p.seed} · ${pending?'Swing '+Math.round(arpClockSwing*100)+'% active; Reset Phase to apply '+p.swing+'%.':'Swing '+p.swing+'% · quantized pair timing.'}`;}
+function dbWalkerMark(index,performance=''){const old=dbWalkerPlayhead;dbWalkerPlayhead=index;const p=document.getElementById('dbWalkerSteps');if(!p||arpMode!=='pattern')return;const grid=document.getElementById('dwPitchGrid');if(old!==index){if(old>=0){p.children[old]?.classList.remove('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${old}"]`))b.classList.remove('playing');}if(index>=0){p.children[index]?.classList.add('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${index}"]`))b.classList.add('playing');}}document.getElementById('dbWalkerStatus').textContent='PATTERN · '+dbWalkerPattern.length+' STEPS · '+(index<0?'READY':'STEP '+String(index+1).padStart(2,'0')+(performance?' · '+performance:''));}
 function dbWalkerStop(){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];refreshLatchedKeyHighlights();}
 function dbWalkerInit(){const el=id=>document.getElementById(id);if(!el('dbWalkerSteps'))return;
  el('dbWalkerSteps').addEventListener('click',e=>{const b=e.target.closest('[data-walker-step]');if(!b)return;dbWalkerSelected=Number(b.dataset.walkerStep);dwSliderGesture=false;dwReveal();dbWalkerPaint();});
@@ -1173,6 +1183,12 @@ function dbWalkerInit(){const el=id=>document.getElementById(id);if(!el('dbWalke
  el('dbWalkerStop').addEventListener('click',()=>{if(dreamArpEnabled)dbWalkerStop();});
  el('dbWalkerRotate').addEventListener('click',()=>dwCommit(p=>dwRotate(p,1)));
  if(el('dwArtVelocity')){el('dwArtVelocity').addEventListener('input',e=>dwCommit(p=>{p.articulation[dbWalkerSelected].velocity=Math.max(1,Math.min(100,Math.round(Number(e.target.value))));},true));for(const ev of ['change','pointerdown','pointercancel'])el('dwArtVelocity').addEventListener(ev,()=>{dwSliderGesture=false;});el('dwArtGate').addEventListener('change',e=>{dwSliderGesture=false;dwCommit(p=>{p.articulation[dbWalkerSelected].gate=Number(e.target.value);});});for(const [id,key] of [['dwArtAccent','accent'],['dwArtTie','tie']])el(id).addEventListener('click',()=>{dwSliderGesture=false;dwCommit(p=>{const art=p.articulation[dbWalkerSelected];art[key]=!art[key];});});el('dwArtReset').addEventListener('click',()=>dwCommit(p=>{p.articulation[dbWalkerSelected]=dwArtDefault();}));}
+ if(el('dwSwing')){
+ for(const [id,key] of [['dwSwing','swing'],['dwDensity','density'],['dwEvolution','evolution'],['dwHumanize','humanize']])el(id).addEventListener('change',e=>{dwSliderGesture=false;dwCommit(p=>{p.physics[key]=dwPercent(e.target.value,key==='density'?100:0,key==='swing'?50:100);});});
+ el('dwProbability').addEventListener('change',e=>{dwSliderGesture=false;dwCommit(p=>{p.articulation[dbWalkerSelected].probability=dwPercent(e.target.value,100);});});
+ el('dwNextVariation').addEventListener('click',()=>{dwSliderGesture=false;dwCommit(p=>{p.physics.seed=p.physics.seed%2147483647+1;});});
+ el('dwPhysicsReset').addEventListener('click',()=>{dwSliderGesture=false;dwCommit(p=>{p.physics=dwPhysicsNormalize({});for(const art of p.articulation)art.probability=100;});});
+ }
  if(el('dwPitchGrid')){
  el('dwPitchGrid').addEventListener('click',e=>{const b=e.target.closest('[data-dw-col]');if(!b)return;dbWalkerSelected=Number(b.dataset.dwCol);dwSliderGesture=false;if(b.dataset.dwPitch===undefined){dwReveal();dbWalkerPaint();return;}const pitch=Number(b.dataset.dwPitch);dwCommit(p=>{p.steps[dbWalkerSelected]=p.steps[dbWalkerSelected]===pitch?null:pitch;});});
  el('dwPage').addEventListener('change',e=>{dwPage=Number(e.target.value);dbWalkerSelected=dwPage*8;dwSliderGesture=false;dbWalkerPaint();});
@@ -4580,20 +4596,26 @@ function playArpStep(deadline=getAudioContext().currentTime) {
  else if(arpMode==='random')note=notes[Math.floor(Math.random()*notes.length)];
  else note=notes[index%notes.length];
  const generation=arpClockGeneration,interval=getArpIntervalMs()/1000;
+ const art=pattern?dwPerformancePlan(dbWalkerPattern,index,arpGate):{span:1,velocity:1,gate:arpGate,play:true,pitch:null};
+ const skipped=pattern&&index<=arpSkipUntil;
+ if(!native){art.span=1;const g=pattern?dbWalkerPattern.articulation[index%dbWalkerPattern.length].gate:0;art.gate=g?g/100:arpGate;}
+ const status=continuing?'TIE':skipped||(!art.play&&note!==null)?'SKIP':note===null?'REST':pattern&&art.pitch!==dbWalkerPattern.steps[index%dbWalkerPattern.length]?'OCTAVE VARIATION':'';
  if(arpMode==='pattern'){
   if(arpUiTimer)clearTimeout(arpUiTimer);
-  arpUiTimer=setTimeout(()=>{arpUiTimer=null;if(generation===arpClockGeneration)dbWalkerMark(index%dbWalkerPattern.length);},Math.max(0,(deadline-ctx.currentTime)*1000));
+  arpUiTimer=setTimeout(()=>{arpUiTimer=null;if(generation===arpClockGeneration)dbWalkerMark(index%dbWalkerPattern.length,status);},Math.max(0,(deadline-ctx.currentTime)*1000));
  }
  if(continuing)return; // Prepared tied group retains its root and articulation until its final gate.
+ if(skipped)return;
  if(note===null||!Number.isFinite(note))return;
- const art=pattern?dwArtPlan(dbWalkerPattern,index,arpGate):{span:1,velocity:1,gate:arpGate};
- if(!native){art.span=1;art.gate=arpGate;}
+ if(!art.play){arpSkipUntil=index+art.span-1;return;}
+ if(pattern)note=Math.min(...notes)*Math.pow(2,art.pitch/12);
  playNote(note,native?deadline:null,native?art.velocity:1);
  arpActiveNote=note;arpActiveVoice=activeNotes.get(String(note))||null;
  if(arpActiveVoice&&!arpActiveVoice.release)arpActiveVoice.dbArpVoice=true;
  const actual=arpActiveVoice?.dbAmpEnvelope?.onset??Math.max(deadline,ctx.currentTime);
  arpTieUntil=index+art.span-1;
- arpActiveGateAt=Math.max(actual+.003,deadline+interval*(art.span-1+art.gate));
+ const swing=pattern?arpClockSwing:0;
+ arpActiveGateAt=Math.max(actual+.003,deadline+dwClockSpan(index,art.span-1,interval,swing)+dwClockDuration(index+art.span-1,interval,swing)*art.gate);
  const releaseLead=arpActiveVoice&&!arpActiveVoice.release?DB_WALKER_GATE_LEAD:0;
  function gate(){
   if(generation!==arpClockGeneration)return;
@@ -4617,7 +4639,7 @@ function dbArpSchedule(generation){
   if(ctx.state!=='running'){dbArpSchedule(generation);return;}
   const interval=getArpIntervalMs()/1000,now=ctx.currentTime;
   if(now+.002<arpNextDeadline-lead){dbArpSchedule(generation);return;}
-  const tick=dbArpClockPlan(now,arpNextDeadline,interval,arpGate);arpNextDeadline=tick.next;
+  const tick=arpMode==='pattern'&&arpClockSwing?dwClockPlan(now,arpNextDeadline,interval,arpStepIndex,arpClockSwing):dbArpClockPlan(now,arpNextDeadline,interval,arpGate);arpNextDeadline=tick.next;
   if(tick.missed&&arpTieUntil>=arpStepIndex){if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}dbArpReleaseActive();}
   arpStepIndex+=tick.missed;
   if(tick.play)playArpStep(tick.due);
@@ -4627,9 +4649,9 @@ function dbArpSchedule(generation){
 }
 function startDreamArp(){
  if(arpTimer||!dreamArpEnabled||!arpHeldNotes.size)return;
- const ctx=getAudioContext();arpStepIndex=0;arpDirection=1;
+ const ctx=getAudioContext();arpStepIndex=0;arpDirection=1;arpSkipUntil=-1;arpClockSwing=arpMode==='pattern'?dbWalkerPattern.physics.swing/100:0;
  const generation=++arpClockGeneration;arpNextDeadline=ctx.currentTime+DB_WALKER_LEAD+.012;
- dbArpSchedule(generation);
+ dbArpSchedule(generation);dwPhysicsPaint();
 }
 function stopDreamArp(){
  ++arpClockGeneration;
@@ -4639,7 +4661,7 @@ function stopDreamArp(){
  dbArpReleaseActive();
  // Cancel prepared future notes, including ones already scheduled to release.
  if(audioContext)for(const v of dbSynthReleaseTails)if(v.dbArpVoice&&v.dbReleaseEnvelope?.start>audioContext.currentTime)dbRetireSynthTail(v,audioContext);
- arpStepIndex=0;arpDirection=1;dbWalkerMark(-1);
+ arpStepIndex=0;arpDirection=1;arpSkipUntil=-1;arpClockSwing=0;dbWalkerMark(-1);dwPhysicsPaint();
 }
 
 function setKeyActive(frequency, active) {
