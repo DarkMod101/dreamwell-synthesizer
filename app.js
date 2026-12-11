@@ -1123,13 +1123,21 @@ let arpPlayedOrder = [];
 let arpActiveNote = null;
 let arpGateTimer = null;
 let arpClockGeneration=0, arpNextDeadline=0;
-let arpActiveVoice=null,arpActiveGateAt=0,arpUiTimer=null;
+let arpActiveVoice=null,arpActiveGateAt=0,arpUiTimer=null,arpTieUntil=-1;
 // DreamWalker 13.8.0: one audio-clock grid, no catch-up bursts.
 const DB_WALKER_LEAD=.045, DB_WALKER_GATE_LEAD=.018;
 const dbWalkerDefault=[0,null,7,12,null,0,3,null,0,7,null,12,null,3,7,null];
-function dbWalkerNormalize(raw){const length=Number(raw?.length)===32?32:16;const values=Array.isArray(raw?.steps)?raw.steps:dbWalkerDefault;return {length,steps:Array.from({length:32},(_,i)=>{const v=values[i];return v===null||v===undefined||!Number.isFinite(Number(v))?null:Math.max(-24,Math.min(24,Math.round(Number(v))));})};}
+// 13.8.2: separate articulation arrays retain the established pitch-only preset format.
+const DW_ART_KEYS=['velocity','accent','gate','tie'];
+function dwArtDefault(){return {velocity:100,accent:false,gate:0,tie:false};}
+function dwArtNormalize(raw){const n=(v,f,min,max)=>v===null||v===undefined||!Number.isFinite(Number(v))?f:Math.max(min,Math.min(max,Math.round(Number(v))));return {velocity:n(raw?.velocity,100,1,100),accent:raw?.accent===true,gate:Number(raw?.gate)===0||raw?.gate==null?0:Math.round(n(raw.gate,0,10,100)/5)*5,tie:raw?.tie===true};}
+function dbWalkerNormalize(raw){const length=Number(raw?.length)===32?32:16;const values=Array.isArray(raw?.steps)?raw.steps:dbWalkerDefault;return {length,steps:Array.from({length:32},(_,i)=>{const v=values[i];return v===null||v===undefined||!Number.isFinite(Number(v))?null:Math.max(-24,Math.min(24,Math.round(Number(v))));}),articulation:Array.from({length:32},(_,i)=>dwArtNormalize(raw?.articulation?.[i]))};}
+function dwRotate(p,delta){for(const s of [p.steps,p.articulation]){const n=p.length;if(delta>0){const v=s[n-1];for(let i=n-1;i>0;i--)s[i]=s[i-1];s[0]=v;}else{const v=s[0];for(let i=0;i<n-1;i++)s[i]=s[i+1];s[n-1]=v;}}}
+// Outgoing ties join equal pitches only, never rests. A group is bounded to one cycle.
+function dwTieValid(p,i){const next=(i+1)%p.length;return p.steps[i]!==null&&p.articulation[i].tie&&p.steps[i]===p.steps[next];}
+function dwArtPlan(p,index,globalGate){const i=index%p.length,art=p.articulation[i];let span=1;if(p.steps[i]!==null)while(span<p.length&&dwTieValid(p,(i+span-1)%p.length))span++;const end=p.articulation[(i+span-1)%p.length];return {span,velocity:art.velocity/100*(art.accent?1.2:1),gate:end.gate?end.gate/100:globalGate};}
 let dbWalkerPattern=dbWalkerNormalize({}),dbWalkerSelected=0,dbWalkerPlayhead=-1;
-function dbWalkerSnapshot(){return {length:dbWalkerPattern.length,steps:[...dbWalkerPattern.steps]};}
+function dbWalkerSnapshot(){return {length:dbWalkerPattern.length,steps:[...dbWalkerPattern.steps],articulation:dbWalkerPattern.articulation.map(v=>({...v}))};}
 let dwPage=0,dwLow=0,dwUndoStack=[],dwRedoStack=[],dwSliderGesture=false;
 function dbWalkerLoad(raw){dbWalkerPattern=dbWalkerNormalize(raw);dbWalkerSelected=0;dwPage=0;dwLow=0;dwUndoStack=[];dwRedoStack=[];dwSliderGesture=false;dwReveal();dbWalkerPaint();}
 function dbWalkerStep(index,notes){const value=dbWalkerPattern.steps[index%dbWalkerPattern.length];return value===null||!notes.length?null:Math.min(...notes)*Math.pow(2,value/12);}
@@ -1139,7 +1147,7 @@ function dwCommit(fn,coalesce=false){const before=dbWalkerSnapshot();fn(dbWalker
 function dwRecall(from,to){dwSliderGesture=false;if(!from.length)return;const old=dbWalkerSnapshot();to.push(old);dbWalkerPattern=dbWalkerNormalize(from.pop());dbWalkerSelected=Math.min(dbWalkerSelected,dbWalkerPattern.length-1);dwReveal();dbWalkerPaint();if(old.length!==dbWalkerPattern.length)refreshPlayingArpClock();}
 function dwCanTranspose(delta){return dbWalkerPattern.steps.slice(0,dbWalkerPattern.length).every(v=>v===null||(v+delta>=-24&&v+delta<=24));}
 function dwPaintRoll(){const grid=document.getElementById('dwPitchGrid');if(!grid)return;const page=document.getElementById('dwPage'),count=dbWalkerPattern.length/8;dwPage=Math.min(dwPage,count-1);if(page.options.length!==count){page.replaceChildren();for(let i=0;i<count;i++){const o=document.createElement('option');o.value=String(i);o.textContent=`${i*8+1}–${i*8+8}`;page.append(o);}}page.value=String(dwPage);document.getElementById('dwRange').value=String(dwLow);
- const focus=grid.contains(document.activeElement)?document.activeElement.dataset.dwKey:null;const frag=document.createDocumentFragment();const label=t=>{const d=document.createElement('span');d.className='dw-pitch-label';d.textContent=t;frag.append(d);};const format=v=>v===null?'REST':(v>0?'+':'')+v;const button=(i,p)=>{const b=document.createElement('button'),v=dbWalkerPattern.steps[i],head=p===null;b.type='button';b.dataset.dwCol=String(i);b.dataset.dwKey=i+':'+(head?'head':p);b.className=head?'dw-step-head':'dw-pitch-cell';if(!head)b.dataset.dwPitch=String(p);b.classList.toggle('beat',i%4===0);b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);if(head){const n=document.createElement('span');n.textContent=String(i+1).padStart(2,'0');const small=document.createElement('small');small.textContent=format(v);b.append(n,small);b.setAttribute('aria-label',`Select step ${i+1}, ${format(v)}`);}else{const on=v===p;b.classList.toggle('note',on);b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',`Step ${i+1}, pitch ${format(p)} semitones${on?', active':''}`);if(on)b.textContent='◆';}frag.append(b);};
+ const focus=grid.contains(document.activeElement)?document.activeElement.dataset.dwKey:null;const frag=document.createDocumentFragment();const label=t=>{const d=document.createElement('span');d.className='dw-pitch-label';d.textContent=t;frag.append(d);};const format=v=>v===null?'REST':(v>0?'+':'')+v;const button=(i,p)=>{const b=document.createElement('button'),v=dbWalkerPattern.steps[i],head=p===null;b.type='button';b.dataset.dwCol=String(i);b.dataset.dwKey=i+':'+(head?'head':p);b.className=head?'dw-step-head':'dw-pitch-cell';if(!head)b.dataset.dwPitch=String(p);b.classList.toggle('beat',i%4===0);b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);if(head){const n=document.createElement('span');n.textContent=String(i+1).padStart(2,'0');const small=document.createElement('small');small.textContent=format(v);b.append(n,small);const art=dbWalkerPattern.articulation[i];b.classList.toggle('accent',v!==null&&art.accent);b.classList.toggle('tied',dwTieValid(dbWalkerPattern,i));b.setAttribute('aria-label',`Select step ${i+1}, ${format(v)}${art.accent?', accented':''}${dwTieValid(dbWalkerPattern,i)?', tied to next':''}`);}else{const on=v===p;b.classList.toggle('note',on);b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',`Step ${i+1}, pitch ${format(p)} semitones${on?', active':''}`);if(on)b.textContent='◆';}frag.append(b);};
  label('STEP');for(let j=0;j<8;j++)button(dwPage*8+j,null);for(let pitch=dwLow+12;pitch>=dwLow;pitch--){label(format(pitch));for(let j=0;j<8;j++)button(dwPage*8+j,pitch);}grid.replaceChildren(frag);if(focus){const target=[...grid.children].find(b=>b.dataset.dwKey===focus);target?.focus({preventScroll:true});}
  document.getElementById('dwUndo').disabled=!dwUndoStack.length;document.getElementById('dwRedo').disabled=!dwRedoStack.length;document.getElementById('dwDuplicate').disabled=dbWalkerPattern.length!==16;document.getElementById('dwTransposeDown').disabled=!dwCanTranspose(-1);document.getElementById('dwTransposeUp').disabled=!dwCanTranspose(1);const active=dbWalkerPattern.steps.slice(0,dbWalkerPattern.length).filter(v=>v!==null).length;document.getElementById('dwEditStatus').textContent=`${active}/${dbWalkerPattern.length} notes · ${dwUndoStack.length} undo · ${dwRedoStack.length} redo`;
 }
@@ -1148,10 +1156,11 @@ function dbWalkerPaint(){
  const custom=arpMode==='pattern';document.getElementById('dbWalkerEditor').hidden=!custom;document.getElementById('dbWalkerStop').disabled=!dreamArpEnabled;document.getElementById('dbWalkerReset').disabled=!dreamArpEnabled;
  const status=document.getElementById('dbWalkerStatus');status.textContent=custom?'PATTERN · '+dbWalkerPattern.length+' STEPS · '+(dbWalkerPlayhead<0?'READY':'STEP '+String(dbWalkerPlayhead+1).padStart(2,'0')):'CLASSIC ARP · AUDIO CLOCK';
  const length=document.getElementById('dbWalkerLength');length.value=String(dbWalkerPattern.length);
- panel.replaceChildren();for(let i=0;i<dbWalkerPattern.length;i++){const b=document.createElement('button'),v=dbWalkerPattern.steps[i];b.type='button';b.dataset.walkerStep=String(i);b.className='db-walker-step';b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);b.classList.toggle('rest',v===null);b.setAttribute('aria-pressed',String(i===dbWalkerSelected));const n=document.createElement('small');n.textContent=String(i+1).padStart(2,'0');const p=document.createElement('strong');p.textContent=v===null?'REST':(v>0?'+':'')+v;b.append(n,p);panel.append(b);}
+ panel.replaceChildren();for(let i=0;i<dbWalkerPattern.length;i++){const b=document.createElement('button'),v=dbWalkerPattern.steps[i];b.type='button';b.dataset.walkerStep=String(i);b.className='db-walker-step';b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);b.classList.toggle('rest',v===null);b.setAttribute('aria-pressed',String(i===dbWalkerSelected));const n=document.createElement('small');n.textContent=String(i+1).padStart(2,'0');const p=document.createElement('strong');p.textContent=v===null?'REST':(v>0?'+':'')+v;b.append(n,p);const art=dbWalkerPattern.articulation[i];b.classList.toggle('accent',v!==null&&art.accent);b.classList.toggle('tied',dwTieValid(dbWalkerPattern,i));if(v!==null&&(art.velocity!==100||art.accent||art.gate||art.tie)){const detail=document.createElement('small');detail.className='dw-art-detail';detail.textContent=`${art.accent?'A ':''}${art.velocity}%${art.gate?' · G'+art.gate:''}${art.tie?(dwTieValid(dbWalkerPattern,i)?' · T':' · T?'):''}`;b.append(detail);}panel.append(b);}
  const pitch=document.getElementById('dbWalkerPitch'),v=dbWalkerPattern.steps[dbWalkerSelected];pitch.value=v??0;document.getElementById('dbWalkerPitchValue').textContent=v===null?'REST':(v>0?'+':'')+v+' st';document.getElementById('dbWalkerRest').textContent=v===null?'ACTIVATE STEP':'MAKE REST';document.getElementById('dbWalkerRest').setAttribute('aria-pressed',String(v===null));
- if(custom)dwPaintRoll();
+ if(custom){dwPaintRoll();dwArtPaint();}
 }
+function dwArtPaint(){const el=id=>document.getElementById(id),i=dbWalkerSelected,art=dbWalkerPattern.articulation[i],v=dbWalkerPattern.steps[i];if(!el('dwArtVelocity'))return;el('dwArtStep').textContent=String(i+1).padStart(2,'0')+(v===null?' · REST':'');el('dwArtVelocity').value=art.velocity;el('dwArtVelocityValue').textContent=art.velocity+'%';el('dwArtGate').value=String(art.gate);el('dwArtAccent').textContent=art.accent?'ACCENT ON':'ACCENT OFF';el('dwArtAccent').setAttribute('aria-pressed',String(art.accent));el('dwArtTie').textContent=art.tie?'TIE ON':'TIE OFF';el('dwArtTie').setAttribute('aria-pressed',String(art.tie));el('dwArtStatus').textContent=v===null?'Rest · articulation retained for later note entry.':art.tie?(dwTieValid(dbWalkerPattern,i)?'Tied to next matching pitch · no retrigger.':'Tie waiting for next step with matching pitch.'): 'Gate '+(art.gate?art.gate+'%':'follows global Gate')+' · '+(art.accent?'accent +20%':'normal attack');}
 function dbWalkerMark(index){const old=dbWalkerPlayhead;dbWalkerPlayhead=index;const p=document.getElementById('dbWalkerSteps');if(!p||arpMode!=='pattern')return;const grid=document.getElementById('dwPitchGrid');if(old!==index){if(old>=0){p.children[old]?.classList.remove('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${old}"]`))b.classList.remove('playing');}if(index>=0){p.children[index]?.classList.add('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${index}"]`))b.classList.add('playing');}}document.getElementById('dbWalkerStatus').textContent='PATTERN · '+dbWalkerPattern.length+' STEPS · '+(index<0?'READY':'STEP '+String(index+1).padStart(2,'0'));}
 function dbWalkerStop(){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];refreshLatchedKeyHighlights();}
 function dbWalkerInit(){const el=id=>document.getElementById(id);if(!el('dbWalkerSteps'))return;
@@ -1162,17 +1171,18 @@ function dbWalkerInit(){const el=id=>document.getElementById(id);if(!el('dbWalke
  el('dbWalkerRest').addEventListener('click',()=>dwCommit(p=>{p.steps[dbWalkerSelected]=p.steps[dbWalkerSelected]===null?0:null;}));
  el('dbWalkerReset').addEventListener('click',()=>{if(arpTimer)refreshPlayingArpClock();else{arpStepIndex=0;dbWalkerMark(-1);}});
  el('dbWalkerStop').addEventListener('click',()=>{if(dreamArpEnabled)dbWalkerStop();});
- el('dbWalkerRotate').addEventListener('click',()=>dwCommit(p=>{const n=p.length,s=p.steps;const v=s[n-1];for(let i=n-1;i>0;i--)s[i]=s[i-1];s[0]=v;}));
+ el('dbWalkerRotate').addEventListener('click',()=>dwCommit(p=>dwRotate(p,1)));
+ if(el('dwArtVelocity')){el('dwArtVelocity').addEventListener('input',e=>dwCommit(p=>{p.articulation[dbWalkerSelected].velocity=Math.max(1,Math.min(100,Math.round(Number(e.target.value))));},true));for(const ev of ['change','pointerdown','pointercancel'])el('dwArtVelocity').addEventListener(ev,()=>{dwSliderGesture=false;});el('dwArtGate').addEventListener('change',e=>{dwSliderGesture=false;dwCommit(p=>{p.articulation[dbWalkerSelected].gate=Number(e.target.value);});});for(const [id,key] of [['dwArtAccent','accent'],['dwArtTie','tie']])el(id).addEventListener('click',()=>{dwSliderGesture=false;dwCommit(p=>{const art=p.articulation[dbWalkerSelected];art[key]=!art[key];});});el('dwArtReset').addEventListener('click',()=>dwCommit(p=>{p.articulation[dbWalkerSelected]=dwArtDefault();}));}
  if(el('dwPitchGrid')){
  el('dwPitchGrid').addEventListener('click',e=>{const b=e.target.closest('[data-dw-col]');if(!b)return;dbWalkerSelected=Number(b.dataset.dwCol);dwSliderGesture=false;if(b.dataset.dwPitch===undefined){dwReveal();dbWalkerPaint();return;}const pitch=Number(b.dataset.dwPitch);dwCommit(p=>{p.steps[dbWalkerSelected]=p.steps[dbWalkerSelected]===pitch?null:pitch;});});
  el('dwPage').addEventListener('change',e=>{dwPage=Number(e.target.value);dbWalkerSelected=dwPage*8;dwSliderGesture=false;dbWalkerPaint();});
  el('dwRange').addEventListener('change',e=>{dwLow=Number(e.target.value);dwSliderGesture=false;dwPaintRoll();});
  el('dwUndo').addEventListener('click',()=>dwRecall(dwUndoStack,dwRedoStack));el('dwRedo').addEventListener('click',()=>dwRecall(dwRedoStack,dwUndoStack));
  for(const [id,delta] of [['dwTransposeDown',-1],['dwTransposeUp',1]])el(id).addEventListener('click',()=>{if(dwCanTranspose(delta))dwCommit(p=>{for(let i=0;i<p.length;i++)if(p.steps[i]!==null)p.steps[i]+=delta;});});
- el('dwRotateLeft').addEventListener('click',()=>dwCommit(p=>{const v=p.steps[0];for(let i=0;i<p.length-1;i++)p.steps[i]=p.steps[i+1];p.steps[p.length-1]=v;}));
- el('dwDuplicate').addEventListener('click',()=>{if(dbWalkerPattern.length===16)dwCommit(p=>{p.steps.splice(16,16,...p.steps.slice(0,16));p.length=32;});});
- el('dwClear').addEventListener('click',()=>dwCommit(p=>{for(let i=0;i<p.length;i++)p.steps[i]=null;}));
- el('dwDefault').addEventListener('click',()=>dwCommit(p=>{p.steps=dbWalkerNormalize({}).steps;p.length=16;}));
+ el('dwRotateLeft').addEventListener('click',()=>dwCommit(p=>dwRotate(p,-1)));
+ el('dwDuplicate').addEventListener('click',()=>{if(dbWalkerPattern.length===16)dwCommit(p=>{p.steps.splice(16,16,...p.steps.slice(0,16));p.articulation.splice(16,16,...p.articulation.slice(0,16).map(v=>({...v})));p.length=32;});});
+ el('dwClear').addEventListener('click',()=>dwCommit(p=>{for(let i=0;i<p.length;i++){p.steps[i]=null;p.articulation[i]=dwArtDefault();}}));
+ el('dwDefault').addEventListener('click',()=>dwCommit(p=>{Object.assign(p,dbWalkerNormalize({}));}));
  }
  dbWalkerPaint();
 }
@@ -3630,7 +3640,7 @@ function agBuild(ctx,s,oscA,oscB,filter,field,env,nodes,sources){
  output.connect(field);return second;
 }
 
-function createNote(frequency, compactBinding=false, scheduledOnset=null) {
+function createNote(frequency, compactBinding=false, scheduledOnset=null, stepVelocity=1) {
   const ctx = getAudioContext();
 
   const ag=agRead(),agNodes=[],agSources=[];
@@ -3876,8 +3886,9 @@ addUnisonOscillator(
 
   // Use one clock anchor for the complete ADSR so note-off can compute the
   // intrinsic gain exactly, independently of browser cancel-and-hold behavior.
+  const dbStepGain=Math.max(.01,Math.min(1.2,Number.isFinite(stepVelocity)?stepVelocity:1));
   const dbAmpEnvelope = {start:0, onset:0, attack:Math.max(.0001,attack),
-    decay:Math.max(.0001,decay), initial:.001, peak:.8, sustain:Math.max(0,sustain*.8)};
+    decay:Math.max(.0001,decay), initial:.001*dbStepGain, peak:.8*dbStepGain, sustain:Math.max(0,sustain*.8*dbStepGain)};
   const lfoNodes = createLFO(ctx, oscillatorA, oscillatorB, filter, noteGain,volumeLfo1,volumeLfo2);
 
   if (genesisCoreGains) {
@@ -4237,7 +4248,7 @@ function playToyPianoKeyReleaseClick() {
     };
 }
 
-function playNote(frequency, scheduledOnset=null) {
+function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
     
   if (currentResonanceSource === "piano") {
     createPianoNote(frequency);
@@ -4301,7 +4312,7 @@ function playNote(frequency, scheduledOnset=null) {
     activeNotes.delete(oldestNoteId);
   }
 
-    const note = createNote(frequency,false,scheduledOnset);
+    const note = createNote(frequency,false,scheduledOnset,stepVelocity);
 
   if (toyPianoKeyClickEnabled) {
       playToyPianoKeyDownClick();
@@ -4553,15 +4564,16 @@ function getArpNotes() {
 
 function dbArpReleaseActive(at=null){
  const note=arpActiveNote,voice=arpActiveVoice;
- arpActiveNote=null;arpActiveVoice=null;arpActiveGateAt=0;
+ arpActiveNote=null;arpActiveVoice=null;arpActiveGateAt=0;arpTieUntil=-1;
  if(note!==null&&(!voice||activeNotes.get(String(note))===voice))stopNote(note,voice&&!voice.release?at:null);
 }
 function playArpStep(deadline=getAudioContext().currentTime) {
  const notes=getArpNotes(),ctx=getAudioContext();
  if(!dreamArpEnabled||!notes.length){stopDreamArp();return;}
- if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}
- if(arpActiveNote!==null)dbArpReleaseActive(arpActiveGateAt);
  const index=arpStepIndex++;let note;
+ const native=currentResonanceSource==='synth',pattern=arpMode==='pattern';
+ const continuing=pattern&&native&&index<=arpTieUntil&&arpActiveVoice&&activeNotes.get(String(arpActiveNote))===arpActiveVoice;
+ if(!continuing){if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}if(arpActiveNote!==null)dbArpReleaseActive(arpActiveGateAt);}
  if(arpMode==='pattern')note=dbWalkerStep(index,notes);
  else if(arpMode==='down')note=notes[notes.length-1-index%notes.length];
  else if(arpMode==='updown'){const period=Math.max(1,2*(notes.length-1)),p=index%period;note=notes[p<notes.length?p:period-p];}
@@ -4572,13 +4584,16 @@ function playArpStep(deadline=getAudioContext().currentTime) {
   if(arpUiTimer)clearTimeout(arpUiTimer);
   arpUiTimer=setTimeout(()=>{arpUiTimer=null;if(generation===arpClockGeneration)dbWalkerMark(index%dbWalkerPattern.length);},Math.max(0,(deadline-ctx.currentTime)*1000));
  }
+ if(continuing)return; // Prepared tied group retains its root and articulation until its final gate.
  if(note===null||!Number.isFinite(note))return;
- const native=currentResonanceSource==='synth';
- playNote(note,native?deadline:null);
+ const art=pattern?dwArtPlan(dbWalkerPattern,index,arpGate):{span:1,velocity:1,gate:arpGate};
+ if(!native){art.span=1;art.gate=arpGate;}
+ playNote(note,native?deadline:null,native?art.velocity:1);
  arpActiveNote=note;arpActiveVoice=activeNotes.get(String(note))||null;
  if(arpActiveVoice&&!arpActiveVoice.release)arpActiveVoice.dbArpVoice=true;
  const actual=arpActiveVoice?.dbAmpEnvelope?.onset??Math.max(deadline,ctx.currentTime);
- arpActiveGateAt=Math.max(actual+.003,deadline+interval*arpGate);
+ arpTieUntil=index+art.span-1;
+ arpActiveGateAt=Math.max(actual+.003,deadline+interval*(art.span-1+art.gate));
  const releaseLead=arpActiveVoice&&!arpActiveVoice.release?DB_WALKER_GATE_LEAD:0;
  function gate(){
   if(generation!==arpClockGeneration)return;
@@ -4603,6 +4618,7 @@ function dbArpSchedule(generation){
   const interval=getArpIntervalMs()/1000,now=ctx.currentTime;
   if(now+.002<arpNextDeadline-lead){dbArpSchedule(generation);return;}
   const tick=dbArpClockPlan(now,arpNextDeadline,interval,arpGate);arpNextDeadline=tick.next;
+  if(tick.missed&&arpTieUntil>=arpStepIndex){if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}dbArpReleaseActive();}
   arpStepIndex+=tick.missed;
   if(tick.play)playArpStep(tick.due);
   else{arpStepIndex++;if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}dbArpReleaseActive();}
