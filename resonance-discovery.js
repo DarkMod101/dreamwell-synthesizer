@@ -1,4 +1,4 @@
-/* Dream Binder 13.5.1 — Resonance Discovery. Pure generator + UI adapter.
+/* Dream Binder 13.5.3 — Resonance Discovery. Pure generator + UI adapter.
    Group-wise recombination of authored factory voicings, not a DSP engine. */
 (function(root){'use strict';
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -17,7 +17,7 @@ const groups=[
  ['industrial','Industrial DSP','dbPitchEnvEnabled dbPitchEnvAmount dbPitchEnvAttack dbPitchEnvDecay dbPitchEnvCurve dbRingEnabled dbRingFrequency dbRingDepth dbRingMode dbDriveEnabled dbDriveAmount dbDriveMix dbDriveTone dbDriveCharacter dbSHEnabled dbSHRate dbSHDepth dbSHDestination dbGateEnabled dbGateBpm dbGateDivision dbGateDepth dbGateDuty'],
  ['envelopes','Envelopes & LFOs','attack decay sustain release filterEnvAmount filterEnvAttack filterEnvDecay filterEnvSustain filterEnvRelease lfoRate lfoAmount lfoDestination gLfo1Wave gLfo1Sync gLfo2Wave gLfo2Sync gLfo2Rate gLfo2Amount gLfo2Dest'],
  ['arp','Arpeggiator (Single only)','arpEnabled arpRate arpMode arpGate arpTempo',true],
- ['fx','Atmospheric / global FX (Single only)','reverbMix reverbDecay delayMix delayTime delayFeedback genesisModFx genesisFx',true]
+ ['fx','Atmospheric / global FX (Single only)','reverbMix reverbDecay delayMix delayFeedback genesisModFx genesisFx',true]
 ].map(([id,label,keys,single=false])=>({id,label,keys:keys.split(' '),single}));
 const fields=new Set(groups.flatMap(g=>g.keys));
 const deps={hsRatio:'advanced',pmDepth:'advanced',xfmAB:'advanced',xfmBA:'advanced',rfDrive:'filter',rfCharacter:'filter',rfFeedback:'filter',rfMix:'filter',subPitch:'core',oscPitchB:'core',sfPosition:'wavetable',sfTravel:'wavetable',sfRate:'wavetable',sfBrightness:'wavetable',sfEdge:'wavetable',spectralLevel:'spectral',spectralPan:'spectral',ringPitch:'industrial',driveTone:'industrial'};
@@ -25,7 +25,13 @@ const flags={advanced:['hsEnabled','pmEnabled','xfmEnabled'],analog:['agEnabled'
 const active=(s,g)=>flags[g]?.some(k=>s[k]===true)||(g==='fm'&&s.fmAmount>0);
 function compatible(s,d){if(d==='hsRatio')return s.hsEnabled===true;if(d==='pmDepth')return s.pmEnabled===true;if(d==='xfmAB'||d==='xfmBA')return s.xfmEnabled===true;if(d.startsWith('rf'))return s.rfModel!=='legacy'&&!!s.rfModel;if(d.startsWith('sf'))return s.sfEnabled===true&&s.sfBlend>0;if(d.startsWith('spectral'))return s.spectralEnabled===true&&s.spectralLevel>0;if(d==='ringPitch')return s.dbRingEnabled===true&&s.dbRingDepth>0;if(d==='driveTone')return s.dbDriveEnabled===true&&s.dbDriveMix>0&&s.dbDriveAmount>0;if(d==='subPitch')return s.subLevel>0;if(d==='oscPitchB')return s.oscBLevel>0;return true;}
 function protect(s,locks,routeLocks,api){return new Set([...locks,...api.normalize(s.nexusRoutes).flatMap((r,i)=>routeLocks.includes(i)&&r.enabled&&deps[r.destination]?[deps[r.destination]]:[])]);}
-const configs={musical:{depth:35,routes:3,groups:4},evolving:{depth:60,routes:5,groups:7},experimental:{depth:100,routes:8,groups:15}};
+const configs={musical:{depth:35,groups:4},evolving:{depth:60,groups:7},experimental:{depth:100,groups:15}};
+// Route density is independent of modulation character and resource profile.
+// Missing / invalid settings use full utilization; Random samples per leaf.
+function routeCount(value,count,rng){
+ if(value==='random')return Math.max(1,Math.min(count,1+Math.floor(rng()*count)));
+ const n=Number(value);return Number.isInteger(n)&&n>=1&&n<=count?n:count;
+}
 const caps={light:1,balanced:2,wide:4};
 // Relative resource heuristic, not a measured CPU budget. Count expensive families.
 const costly=['advanced','analog','wavetable','spectral','industrial','fm'];
@@ -47,7 +53,7 @@ function generation(base,donors,opts,api,rng=Math.random){const out=copy(base), 
    if(cost(trial)<=Math.max(limit,cost(out)))assign(out,trial,g);
   }
  }
- if(routes){const old=api.normalize(base.nexusRoutes),dest=Object.keys(api.destinations).filter(d=>compatible(out,d)&&!((opts.character==='musical')&&['ringPitch','driveTone','xfmAB','xfmBA'].includes(d)));const sources=Object.keys(api.sources).filter(s=>opts.character!=='musical'||!s.startsWith('matrix'));let left=Math.max(0,cfg.routes-old.filter((r,i)=>opts.routeLocks.includes(i)&&r.enabled).length);const used=new Set(old.filter((r,i)=>opts.routeLocks.includes(i)&&r.enabled).map(r=>r.source+'|'+r.destination));out.nexusRoutes=old.map((r,i)=>{if(opts.routeLocks.includes(i))return r;if(!left||!dest.length)return {...r,enabled:false};let pairs=dest.flatMap(d=>sources.map(s=>[s,d])).filter(([s,d])=>!used.has(s+'|'+d));if(!pairs.length)return {...r,enabled:false};const [source,destination]=pick(pairs,rng);used.add(source+'|'+destination);left--;return {enabled:true,source,destination,depth:(rng()<.35?-1:1)*(8+Math.floor(rng()*(cfg.depth-7)))};});}
+ if(routes){const old=api.normalize(base.nexusRoutes),dest=Object.keys(api.destinations).filter(d=>d!=='delayTime'&&compatible(out,d)&&!((opts.character==='musical')&&['ringPitch','driveTone','xfmAB','xfmBA'].includes(d)));const sources=Object.keys(api.sources).filter(s=>opts.character!=='musical'||!s.startsWith('matrix'));let left=Math.max(0,routeCount(opts.routeCount,old.length,rng)-old.filter((r,i)=>opts.routeLocks.includes(i)&&r.enabled).length);const used=new Set(old.filter((r,i)=>opts.routeLocks.includes(i)&&r.enabled).map(r=>r.source+'|'+r.destination));out.nexusRoutes=old.map((r,i)=>{if(opts.routeLocks.includes(i))return r;if(!left||!dest.length)return {...r,enabled:false};let pairs=dest.flatMap(d=>sources.map(s=>[s,d])).filter(([s,d])=>!used.has(s+'|'+d));if(!pairs.length)return {...r,enabled:false};const [source,destination]=pick(pairs,rng);used.add(source+'|'+destination);left--;return {enabled:true,source,destination,depth:(rng()<.35?-1:1)*(8+Math.floor(rng()*(cfg.depth-7)))};});}
  return out;
 }
 function recall(base,snapshot,opts,api){const out=copy(base),locked=protect(base,opts.locks,opts.routeLocks,api);if(snapshot.scope!=='routes'){for(const g of groups)if(opts.allowed.includes(g.id)&&!locked.has(g.id)&&(!g.single||opts.single))assign(out,snapshot.settings,g);const limit=Math.max(caps[opts.profile]??2,cost(base),cost(snapshot.settings));for(const g of groups.slice().reverse())if(cost(out)>limit&&costly.includes(g.id)&&!locked.has(g.id)&&!active(base,g.id)&&active(out,g.id))assign(out,base,g);}if(snapshot.scope!=='engines'){const old=api.normalize(base.nexusRoutes),past=api.normalize(snapshot.settings.nexusRoutes);out.nexusRoutes=old.map((r,i)=>opts.routeLocks.includes(i)?r:(past[i].enabled&&compatible(snapshot.settings,past[i].destination)&&!compatible(out,past[i].destination)?{...past[i],enabled:false}:past[i]));}return out;}
@@ -66,13 +72,14 @@ function targets(){if(!dbBindingReady||dbGetMode()==='off')return currentResonan
  return dbNexusTargets().map(l=>({...l,single:false,record:record(dbNexusSideBank(l.side),l.index),settings:dbReleaseCompletePatch(dbNexusLeafPatch(dbBindingEditablePatch(l.patch,l.side),l.side,l.index).settings,'synth')}));}
 function resetSingle(){if(!internal)singleKey={};}
 function paint(){const panel=$('dbDiscovery');if(!panel||!initialized)return;const ts=targets(),first=ts[0],rs=first?.record;const scope=$('dbDiscoveryScope').value;
+ $('dbDiscoveryRouteCount').disabled=!first||scope==='engines';
  for(const el of panel.querySelectorAll('[data-discovery-group]')){const g=core.groups.find(x=>x.id===el.dataset.discoveryGroup);const button=el.querySelector('button');const input=el.querySelector('input');const all=ts.length>0&&ts.every(t=>t.record.locks.includes(g.id));const some=ts.some(t=>t.record.locks.includes(g.id));button.textContent=all?'LOCKED':some?'MIXED':'LOCK';button.setAttribute('aria-pressed',String(all));button.disabled=!first||(!first.single&&g.single);input.disabled=!first||(!first.single&&g.single)||scope==='routes';}
  for(const el of document.querySelectorAll('[data-discovery-route-lock]')){const i=Number(el.dataset.discoveryRouteLock),all=ts.length>0&&ts.every(t=>t.record.routeLocks.includes(i)),some=ts.some(t=>t.record.routeLocks.includes(i));el.textContent=all?'🔒':some?'◐':'🔓';el.title=all?'Unlock route':some?'Mixed locks — lock all selected':'Lock route';el.setAttribute('aria-label',`Route ${i+1}: ${el.title}`);el.setAttribute('aria-pressed',String(all));el.disabled=!first;}
  $('dbDiscoveryRandom').disabled=!first;$('dbDiscoveryPrevious').disabled=!first||!ts.some(t=>t.record.previous);$('dbDiscoveryCurrent').disabled=!first||!ts.some(t=>t.record.current);
  $('dbDiscoveryTarget').textContent=first?(first.single?'SINGLE SYNTH':`${ts.length} SYNTH LEAF${ts.length===1?'':'S'} · Nexus target selector`):'NO SYNTH TARGET · Piano / Choir unchanged';
 }
 function status(text){$('dbDiscoveryStatus').textContent=text;}
-function options(t,scope){return {scope,character:$('dbDiscoveryCharacter').value,profile:$('dbDiscoveryProfile').value,allowed:[...document.querySelectorAll('[data-discovery-allow]:checked')].map(e=>e.value),single:t.single,locks:t.record.locks,routeLocks:t.record.routeLocks};}
+function options(t,scope){return {scope,character:$('dbDiscoveryCharacter').value,profile:$('dbDiscoveryProfile').value,routeCount:$('dbDiscoveryRouteCount').value,allowed:[...document.querySelectorAll('[data-discovery-allow]:checked')].map(e=>e.value),single:t.single,locks:t.record.locks,routeLocks:t.record.routeLocks};}
 function donors(){const out=[];for(const bank of Object.values(presetBanks))for(const p of Object.values(bank)){if(p?.settings&&(p.engine||p.settings.engine||'synth')==='synth')out.push(dbReleaseCompletePatch(p.settings,'synth'));}return out;}
 function isHeld(){return dbGetMode()==='off'?activeNotes.size>0||arpHeldNotes.size>0:dbHeldLayers.size>0;}
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
@@ -83,7 +90,10 @@ function act(op){try{const ts=targets(),scope=$('dbDiscoveryScope').value;if(!ts
  for(const p of plans){const {t,before,next,patch,routeChanged}=p;if(t.single){if(Object.keys(patch).length){internal=true;try{applyPresetSettings({...before,...patch,nexusRoutes:api.normalize(next.nexusRoutes),engine:'synth'});selectedUserPresetName=null;dbLoadedSound('Resonance Discovery','Generated Synth','Save as a named preset');}finally{internal=false;}}else if(routeChanged){dbNexusRouteState=api.normalize(next.nexusRoutes);dbNexusApplyHeld();}}else{const bank=dbNexusSideBank(t.side);bank.discovery||(bank.discovery={});bank.discovery[t.index]={...(bank.discovery[t.index]||{}),...patch};if(routeChanged)bank.leaves[t.index]=api.normalize(next.nexusRoutes);}}
  if(!ts[0].single){if(!structural)dbNexusApplyHeld(ts);else dbBindingEditorLoad();dbStoreBinding();dbRefreshLoadedSound();}
  if(op==='random'){const actual=new Map(targets().map(t=>[t.record,t.settings]));for(const p of plans){p.t.record.previous={scope:p.scope,settings:core.copy(p.before)};p.t.record.current={scope:p.scope,settings:core.copy(actual.get(p.t.record)||p.next)};}}
- dbNexusPaint();paint();status(`${op==='random'?'GENERATED':op==='previous'?'PREVIOUS RECALLED':'CURRENT RECALLED'} · ${plans.length} target${plans.length===1?'':'s'} · locks preserved${structural?' · play fresh notes':''}. Save the sound to keep it.`);
+ dbNexusPaint();paint();
+ const counts=plans.map(p=>api.normalize(p.next.nexusRoutes).filter(r=>r.enabled&&r.depth!==0).length);
+ const lo=Math.min(...counts),hi=Math.max(...counts),density=lo===hi?`${lo} / ${api.COUNT}`:`${lo}–${hi} / ${api.COUNT}`;
+ status(`${op==='random'?'GENERATED':op==='previous'?'PREVIOUS RECALLED':'CURRENT RECALLED'} · ${plans.length} target${plans.length===1?'':'s'} · ${density} configured routes per target · locks preserved${structural?' · play fresh notes':''}. Save the sound to keep it.`);
  }catch(e){console.error('Resonance Discovery',e);status('Could not complete generation. Check the console.');}}
 function init(){const el=$('dbDiscovery');if(!el)return;const wrap=$('dbDiscoveryGroups');for(const g of core.groups){const row=document.createElement('div');row.dataset.discoveryGroup=g.id;const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=true;check.value=g.id;check.dataset.discoveryAllow='';label.append(check,document.createTextNode(g.label));const b=document.createElement('button');b.type='button';b.textContent='LOCK';b.addEventListener('click',()=>{const ts=targets(),all=ts.length&&ts.every(t=>t.record.locks.includes(g.id));for(const t of ts)t.record.locks=all?t.record.locks.filter(x=>x!==g.id):[...new Set([...t.record.locks,g.id])];paint();});row.append(label,b);wrap.append(row);}
  for(const row of document.querySelectorAll('[data-nexus-route]')){const i=Number(row.dataset.nexusRoute),b=document.createElement('button');b.type='button';b.dataset.discoveryRouteLock=String(i);b.addEventListener('click',()=>{const ts=targets(),all=ts.length&&ts.every(t=>t.record.routeLocks.includes(i));for(const t of ts)t.record.routeLocks=all?t.record.routeLocks.filter(x=>x!==i):[...new Set([...t.record.routeLocks,i])];paint();});row.querySelector('header').append(b);}
