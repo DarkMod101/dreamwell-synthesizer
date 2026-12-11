@@ -1122,6 +1122,8 @@ let arpDirection = 1;
 let arpPlayedOrder = [];
 let arpActiveNote = null;
 let arpGateTimer = null;
+let arpClockGeneration=0, arpNextDeadline=0;
+let arpActiveVoice=null;
 
 const arpRateLabels = {
   1: "1/4",
@@ -1905,7 +1907,7 @@ function rfEnsureAudio(ctx){
  let s=rfContexts.get(ctx);if(s)return s.promise;
  s={ready:false,error:null,promise:null};rfContexts.set(ctx,s);
  if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined'){s.error='AudioWorklet unavailable';rfDisplay();return s.promise=Promise.resolve(false);}
- s.promise=ctx.audioWorklet.addModule('resonant-filter-processor.js?v=11-1-0').then(()=>{s.ready=true;rfDisplay();return true;}).catch(err=>{s.error=String(err);rfDisplay();console.warn('Resonant Filter unavailable:',err);return false;});return s.promise;
+ s.promise=ctx.audioWorklet.addModule('resonant-filter-processor.js?v=13-7-0').then(()=>{s.ready=true;rfDisplay();return true;}).catch(err=>{s.error=String(err);rfDisplay();console.warn('Resonant Filter unavailable:',err);return false;});return s.promise;
 }
 function rfCreateFilter(ctx){
  const settings=rfRead(),model=settings.rfModel;
@@ -1936,7 +1938,7 @@ function hsDisplay(){const s=hsRead(),state=audioContext&&hsContexts.get(audioCo
  if(r)r.textContent=s.hsRatio.toFixed(2)+'×';if(p)p.textContent=s.pmDepth.toFixed(2)+' rad';for(const id of ['xfmAB','xfmBA']){const el=document.getElementById(id+'Value');if(el)el.textContent=Math.round(s[id])+'%';}
 }
 function hsLoad(p){const s=hsState(p);for(const id of hsIds){const e=document.getElementById(id);if(!e)continue;if(e.type==='checkbox')e.checked=s[id];else e.value=s[id];}hsDisplay();}
-function hsEnsureAudio(ctx){let state=hsContexts.get(ctx);if(state)return state.promise;state={ready:false,error:null,promise:null};hsContexts.set(ctx,state);if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined'){state.error='AudioWorklet unavailable';hsDisplay();return state.promise=Promise.resolve(false);}state.promise=ctx.audioWorklet.addModule('hard-sync-processor.js?v=12-2-0').then(()=>{state.ready=true;hsDisplay();return true;}).catch(err=>{state.error=String(err);hsDisplay();console.warn('Hard Sync unavailable:',err);return false;});return state.promise;}
+function hsEnsureAudio(ctx){let state=hsContexts.get(ctx);if(state)return state.promise;state={ready:false,error:null,promise:null};hsContexts.set(ctx,state);if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined'){state.error='AudioWorklet unavailable';hsDisplay();return state.promise=Promise.resolve(false);}state.promise=ctx.audioWorklet.addModule('hard-sync-processor.js?v=13-7-0').then(()=>{state.ready=true;hsDisplay();return true;}).catch(err=>{state.error=String(err);hsDisplay();console.warn('Hard Sync unavailable:',err);return false;});return state.promise;}
 function hsCreatePair(ctx,settings,waves={waveA:'sine',waveB:'sawtooth'}){if(!(settings.hsEnabled||settings.pmEnabled||settings.xfmEnabled)||!hsContexts.get(ctx)?.ready)return null;let n,A,B;try{
  n=new AudioWorkletNode(ctx,'dream-binder-hard-sync-v12',{numberOfInputs:0,numberOfOutputs:2,outputChannelCount:[1,1],processorOptions:{...waves,syncEnabled:settings.hsEnabled,pmEnabled:settings.pmEnabled,xfmEnabled:settings.xfmEnabled},parameterData:{ratio:settings.hsRatio,phaseDepth:settings.pmDepth,xfmAB:settings.xfmAB,xfmBA:settings.xfmBA}});
  A=ctx.createGain();B=ctx.createGain();n.connect(A,0);n.connect(B,1);
@@ -2926,14 +2928,11 @@ function dbDriveCreate(ctx, input, output) {
       // Approximate compensation; final loudness tuning remains for later.
       trim.gain.setTargetAtTime(1 / (1 + state.amount * 0.008), now, 0.025);
     },
+    dispose() { for(const node of [dry, wet, shaper, lowpass, trim])try{node.disconnect();}catch(_){} },
     stop(delay = 0) {
       if (stopped) return;
       stopped = true;
-      setTimeout(() => {
-        for (const node of [dry, wet, shaper, lowpass, trim]) {
-          try { node.disconnect(); } catch (_) {}
-        }
-      }, Math.ceil((Math.max(0, delay) + 0.15) * 1000));
+      // Parent voice owns audio-clock cleanup; no wall-clock disconnect.
     }
   };
   voice.update();
@@ -3019,16 +3018,13 @@ function dbSHCreate(ctx, oscillatorA, oscillatorB, subOscillator, filter) {
       filterGain.gain.setTargetAtTime(s.destination === "filter" ? 2400 * active : 0, now, 0.015);
     },
     shorten(delay) { if(stopped) try { source.stop(ctx.currentTime+Math.max(0,delay)); } catch (_) {} },
+    dispose() { for(const node of [source, pitchGain, filterGain])try{node.disconnect();}catch(_){} },
     stop(delay = 0) {
       if (stopped) return;
       stopped = true;
       const seconds = Math.max(0, delay);
       try { source.stop(ctx.currentTime + seconds); } catch (_) {}
-      setTimeout(() => {
-        for (const node of [source, pitchGain, filterGain]) {
-          try { node.disconnect(); } catch (_) {}
-        }
-      }, Math.ceil((seconds + 0.15) * 1000));
+      // Parent voice owns audio-clock cleanup; no wall-clock disconnect.
     }
   };
   voice.update();
@@ -3141,16 +3137,13 @@ function dbGateCreate(ctx, input, output) {
       wet.gain.setTargetAtTime(mix, now, 0.015);
     },
     shorten(delay) { if(stopped) try { source.stop(ctx.currentTime+Math.max(0,delay)); } catch (_) {} },
+    dispose() { for(const node of [source, dry, wet, modulated])try{node.disconnect();}catch(_){} },
     stop(delay = 0) {
       if (stopped) return;
       stopped = true;
       const seconds = Math.max(0, delay);
       try { source.stop(ctx.currentTime + seconds); } catch (_) {}
-      setTimeout(() => {
-        for (const node of [source, dry, wet, modulated]) {
-          try { node.disconnect(); } catch (_) {}
-        }
-      }, Math.ceil((seconds + 0.15) * 1000));
+      // Parent voice owns audio-clock cleanup; no wall-clock disconnect.
     }
   };
   voice.update();
@@ -4299,8 +4292,8 @@ const dbSynthReleaseTails=new Set();
 const DB_SYNTH_TAIL_CAP=/Android/i.test(navigator.userAgent)?5:8;
 function dbSynthReleaseValue(e,t) {
   if(t<=e.start)return e.held;
-  if(t<e.end){const x=(t-e.start)/(e.end-e.start);return e.held>.001?e.held*Math.pow(.001/e.held,x):e.held*(1-x);}
-  return e.held>.001?.001*Math.max(0,1-(t-e.end)/.04):0;
+  if(t<e.end){const x=(t-e.start)/(e.end-e.start);return !e.linear&&e.held>.001?e.held*Math.pow(.001/e.held,x):e.held*(1-x);}
+  return !e.linear&&e.held>.001?.001*Math.max(0,1-(t-e.end)/.04):0;
 }
 function dbRetireSynthTail(note,ctx) {
   if(!note.dbReleaseEnvelope)return;
@@ -4310,6 +4303,7 @@ function dbRetireSynthTail(note,ctx) {
   const gain=note.noteGain.gain,held=dbSynthReleaseValue(note.dbReleaseEnvelope,now);
   gain.cancelScheduledValues(now);gain.setValueAtTime(held,now);
   gain.linearRampToValueAtTime(0,now+.04);
+  note.dbReleaseEnvelope={start:now,end:now+.04,held,linear:true};
   // Only shorten source lifetimes; the audio-time onended handler disconnects
   // this voice after the fade, including its modulation and routing nodes.
   const sources=[note.oscillatorA,note.oscillatorB,note.subOscillator,note.fmModulator,
@@ -4326,6 +4320,12 @@ function dbRetireSynthTail(note,ctx) {
 }
 function dbTrackSynthTail(note,ctx){
   dbSynthReleaseTails.add(note);
+  // Fast sequences should not spend the mobile voice budget on old notes.
+  // Preserve their authored release until pressure requires a 40 ms fade.
+  if(note.dbArpVoice && /Android/i.test(navigator.userAgent)){
+    const tails=[...dbSynthReleaseTails].filter(v=>v.dbArpVoice);
+    while(tails.length>2){const oldest=tails.shift();dbSynthReleaseTails.delete(oldest);dbRetireSynthTail(oldest,ctx);}
+  }
   while(dbSynthReleaseTails.size>DB_SYNTH_TAIL_CAP){
     const oldest=dbSynthReleaseTails.values().next().value;
     dbSynthReleaseTails.delete(oldest);dbRetireSynthTail(oldest,ctx);
@@ -4450,6 +4450,7 @@ if (note.unisonOscillators) {
     rfDisposeFilter(note.filter);
     note.resonantField?.dispose?.();
     note.polynomialRing?.dispose?.();
+    note.dbDrive?.dispose?.();note.dbSH?.dispose?.();note.dbGate?.dispose?.();
     const nodes=[note.oscillatorA,note.oscillatorB,note.oscAGain,note.oscBGain,note.filter,note.noteGain,note.stereoPanner,note.spectralHeadroomGain,note.volumeLfo1,note.volumeLfo2,note.fmModulator,note.fmEnvelope,note.fmDepth,
       ...(note.dbInternalNodes||[]),
       note.subOscillator,note.subGain,note.noiseSource,note.noiseGain,note.textureCrossfadeGain,note.dbTextureLayerGate,...(note.dbTextureShaper?.nodes||[]),
@@ -4488,7 +4489,12 @@ function getArpNotes() {
   return notes.sort((a, b) => a - b);
 }
 
-function playArpStep() {
+function dbArpReleaseActive(){
+  const note=arpActiveNote,voice=arpActiveVoice;
+  arpActiveNote=null;arpActiveVoice=null;
+  if(note!==null&&(!voice||activeNotes.get(String(note))===voice))stopNote(note);
+}
+function playArpStep(deadline=performance.now()) {
   const notes = getArpNotes();
 
   if (!dreamArpEnabled || notes.length === 0) {
@@ -4501,11 +4507,7 @@ function playArpStep() {
     arpGateTimer = null;
   }
 
-  if (arpActiveNote !== null) {
-    stopNote(arpActiveNote);
-    arpActiveNote = null;
-  }
-
+  dbArpReleaseActive();
   let note;
 
 if (arpMode === "down") {
@@ -4532,31 +4534,52 @@ if (arpMode === "down") {
   playNote(note);
 
   arpActiveNote = note;
-
-  const gateDuration =
-    getArpIntervalMs() * arpGate;
-
-  arpGateTimer = setTimeout(() => {
-    if (arpActiveNote !== null) {
-      stopNote(arpActiveNote);
-      arpActiveNote = null;
-    }
-  }, gateDuration);
+  arpActiveVoice=activeNotes.get(String(note))||null;
+  if(arpActiveVoice&&!arpActiveVoice.release)arpActiveVoice.dbArpVoice=true;
+  const generation=arpClockGeneration;
+  const interval=getArpIntervalMs();
+  const gateDuration=Math.max(0,Math.min(interval*arpGate,deadline+interval-performance.now()));
+  arpGateTimer=setTimeout(()=>{
+    if(generation!==arpClockGeneration)return;
+    arpGateTimer=null;dbArpReleaseActive();
+  },gateDuration);
 }
 
   
+// Deadline-based clock: timing errors never accumulate into the next beat.
+// A missed step is skipped, not replayed in a CPU-heavy burst. Full sample-
+// accurate lookahead scheduling and authored patterns are a separate release.
+function dbArpClockPlan(now,deadline,interval,gate){
+  const elapsed=Math.max(0,now-deadline),missed=Math.floor(elapsed/interval);
+  const due=deadline+missed*interval;
+  return {due,next:due+interval,play:now-due<interval*.5};
+}
+function dbArpSchedule(generation){
+  arpTimer=setTimeout(()=>{
+    if(generation!==arpClockGeneration)return;
+    if(!dreamArpEnabled||!arpHeldNotes.size){stopDreamArp();return;}
+    const interval=getArpIntervalMs(),now=performance.now();
+    if(now+0.5<arpNextDeadline){dbArpSchedule(generation);return;}
+    const tick=dbArpClockPlan(now,arpNextDeadline,interval,arpGate);
+    arpNextDeadline=tick.next;
+    if(tick.play&&(!audioContext||audioContext.state==='running'))playArpStep(tick.due);
+    else {if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}dbArpReleaseActive();}
+    if(generation===arpClockGeneration)dbArpSchedule(generation);
+  },Math.max(0,arpNextDeadline-performance.now()));
+}
 function startDreamArp() {
-  if (arpTimer) return;
-
-  arpStepIndex = 0;
-  playArpStep();
-
-  arpTimer = setInterval(playArpStep, getArpIntervalMs());
+  if (arpTimer||!dreamArpEnabled||!arpHeldNotes.size) return;
+  arpStepIndex=0;arpDirection=1;
+  const generation=++arpClockGeneration,now=performance.now();
+  arpNextDeadline=now+getArpIntervalMs();
+  playArpStep(now);
+  if(generation===arpClockGeneration)dbArpSchedule(generation);
 }
 
 function stopDreamArp() {
+  ++arpClockGeneration;
   if (arpTimer) {
-    clearInterval(arpTimer);
+    clearTimeout(arpTimer);
     arpTimer = null;
   }
 
@@ -4565,12 +4588,8 @@ if (arpGateTimer) {
     arpGateTimer = null;
 }
   
-  if (arpActiveNote !== null) {
-    stopNote(arpActiveNote);
-    arpActiveNote = null;
-  }
-
-  arpStepIndex = 0;
+  dbArpReleaseActive();
+  arpStepIndex = 0;arpDirection=1;
 }
 
 function setKeyActive(frequency, active) {
