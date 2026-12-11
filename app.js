@@ -1130,8 +1130,19 @@ const dbWalkerDefault=[0,null,7,12,null,0,3,null,0,7,null,12,null,3,7,null];
 function dbWalkerNormalize(raw){const length=Number(raw?.length)===32?32:16;const values=Array.isArray(raw?.steps)?raw.steps:dbWalkerDefault;return {length,steps:Array.from({length:32},(_,i)=>{const v=values[i];return v===null||v===undefined||!Number.isFinite(Number(v))?null:Math.max(-24,Math.min(24,Math.round(Number(v))));})};}
 let dbWalkerPattern=dbWalkerNormalize({}),dbWalkerSelected=0,dbWalkerPlayhead=-1;
 function dbWalkerSnapshot(){return {length:dbWalkerPattern.length,steps:[...dbWalkerPattern.steps]};}
-function dbWalkerLoad(raw){dbWalkerPattern=dbWalkerNormalize(raw);dbWalkerSelected=0;dbWalkerPaint();}
+let dwPage=0,dwLow=0,dwUndoStack=[],dwRedoStack=[],dwSliderGesture=false;
+function dbWalkerLoad(raw){dbWalkerPattern=dbWalkerNormalize(raw);dbWalkerSelected=0;dwPage=0;dwLow=0;dwUndoStack=[];dwRedoStack=[];dwSliderGesture=false;dwReveal();dbWalkerPaint();}
 function dbWalkerStep(index,notes){const value=dbWalkerPattern.steps[index%dbWalkerPattern.length];return value===null||!notes.length?null:Math.min(...notes)*Math.pow(2,value/12);}
+// DreamWalker 13.8.1: edits are snapshots; only length changes reset the audio clock.
+function dwReveal(){dwPage=Math.floor(dbWalkerSelected/8);const v=dbWalkerPattern.steps[dbWalkerSelected];if(v!==null&&(v<dwLow||v>dwLow+12))dwLow=Math.max(-24,Math.min(12,Math.floor(v/12)*12));}
+function dwCommit(fn,coalesce=false){const before=dbWalkerSnapshot();fn(dbWalkerPattern);const changed=JSON.stringify(before)!==JSON.stringify(dbWalkerSnapshot());if(changed){if(!coalesce||!dwSliderGesture){dwUndoStack.push(before);if(dwUndoStack.length>32)dwUndoStack.shift();}dwRedoStack=[];}dwSliderGesture=coalesce;dbWalkerSelected=Math.min(dbWalkerSelected,dbWalkerPattern.length-1);dwReveal();dbWalkerPaint();if(before.length!==dbWalkerPattern.length)refreshPlayingArpClock();}
+function dwRecall(from,to){dwSliderGesture=false;if(!from.length)return;const old=dbWalkerSnapshot();to.push(old);dbWalkerPattern=dbWalkerNormalize(from.pop());dbWalkerSelected=Math.min(dbWalkerSelected,dbWalkerPattern.length-1);dwReveal();dbWalkerPaint();if(old.length!==dbWalkerPattern.length)refreshPlayingArpClock();}
+function dwCanTranspose(delta){return dbWalkerPattern.steps.slice(0,dbWalkerPattern.length).every(v=>v===null||(v+delta>=-24&&v+delta<=24));}
+function dwPaintRoll(){const grid=document.getElementById('dwPitchGrid');if(!grid)return;const page=document.getElementById('dwPage'),count=dbWalkerPattern.length/8;dwPage=Math.min(dwPage,count-1);if(page.options.length!==count){page.replaceChildren();for(let i=0;i<count;i++){const o=document.createElement('option');o.value=String(i);o.textContent=`${i*8+1}–${i*8+8}`;page.append(o);}}page.value=String(dwPage);document.getElementById('dwRange').value=String(dwLow);
+ const focus=grid.contains(document.activeElement)?document.activeElement.dataset.dwKey:null;const frag=document.createDocumentFragment();const label=t=>{const d=document.createElement('span');d.className='dw-pitch-label';d.textContent=t;frag.append(d);};const format=v=>v===null?'REST':(v>0?'+':'')+v;const button=(i,p)=>{const b=document.createElement('button'),v=dbWalkerPattern.steps[i],head=p===null;b.type='button';b.dataset.dwCol=String(i);b.dataset.dwKey=i+':'+(head?'head':p);b.className=head?'dw-step-head':'dw-pitch-cell';if(!head)b.dataset.dwPitch=String(p);b.classList.toggle('beat',i%4===0);b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);if(head){const n=document.createElement('span');n.textContent=String(i+1).padStart(2,'0');const small=document.createElement('small');small.textContent=format(v);b.append(n,small);b.setAttribute('aria-label',`Select step ${i+1}, ${format(v)}`);}else{const on=v===p;b.classList.toggle('note',on);b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',`Step ${i+1}, pitch ${format(p)} semitones${on?', active':''}`);if(on)b.textContent='◆';}frag.append(b);};
+ label('STEP');for(let j=0;j<8;j++)button(dwPage*8+j,null);for(let pitch=dwLow+12;pitch>=dwLow;pitch--){label(format(pitch));for(let j=0;j<8;j++)button(dwPage*8+j,pitch);}grid.replaceChildren(frag);if(focus){const target=[...grid.children].find(b=>b.dataset.dwKey===focus);target?.focus({preventScroll:true});}
+ document.getElementById('dwUndo').disabled=!dwUndoStack.length;document.getElementById('dwRedo').disabled=!dwRedoStack.length;document.getElementById('dwDuplicate').disabled=dbWalkerPattern.length!==16;document.getElementById('dwTransposeDown').disabled=!dwCanTranspose(-1);document.getElementById('dwTransposeUp').disabled=!dwCanTranspose(1);const active=dbWalkerPattern.steps.slice(0,dbWalkerPattern.length).filter(v=>v!==null).length;document.getElementById('dwEditStatus').textContent=`${active}/${dbWalkerPattern.length} notes · ${dwUndoStack.length} undo · ${dwRedoStack.length} redo`;
+}
 function dbWalkerPaint(){
  const panel=document.getElementById('dbWalkerSteps');if(!panel)return;
  const custom=arpMode==='pattern';document.getElementById('dbWalkerEditor').hidden=!custom;document.getElementById('dbWalkerStop').disabled=!dreamArpEnabled;document.getElementById('dbWalkerReset').disabled=!dreamArpEnabled;
@@ -1139,17 +1150,30 @@ function dbWalkerPaint(){
  const length=document.getElementById('dbWalkerLength');length.value=String(dbWalkerPattern.length);
  panel.replaceChildren();for(let i=0;i<dbWalkerPattern.length;i++){const b=document.createElement('button'),v=dbWalkerPattern.steps[i];b.type='button';b.dataset.walkerStep=String(i);b.className='db-walker-step';b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);b.classList.toggle('rest',v===null);b.setAttribute('aria-pressed',String(i===dbWalkerSelected));const n=document.createElement('small');n.textContent=String(i+1).padStart(2,'0');const p=document.createElement('strong');p.textContent=v===null?'REST':(v>0?'+':'')+v;b.append(n,p);panel.append(b);}
  const pitch=document.getElementById('dbWalkerPitch'),v=dbWalkerPattern.steps[dbWalkerSelected];pitch.value=v??0;document.getElementById('dbWalkerPitchValue').textContent=v===null?'REST':(v>0?'+':'')+v+' st';document.getElementById('dbWalkerRest').textContent=v===null?'ACTIVATE STEP':'MAKE REST';document.getElementById('dbWalkerRest').setAttribute('aria-pressed',String(v===null));
+ if(custom)dwPaintRoll();
 }
-function dbWalkerMark(index){dbWalkerPlayhead=index;const p=document.getElementById('dbWalkerSteps');if(!p||arpMode!=='pattern')return;for(const b of p.children)b.classList.toggle('playing',Number(b.dataset.walkerStep)===index);document.getElementById('dbWalkerStatus').textContent='PATTERN · '+dbWalkerPattern.length+' STEPS · '+(index<0?'READY':'STEP '+String(index+1).padStart(2,'0'));}
+function dbWalkerMark(index){const old=dbWalkerPlayhead;dbWalkerPlayhead=index;const p=document.getElementById('dbWalkerSteps');if(!p||arpMode!=='pattern')return;const grid=document.getElementById('dwPitchGrid');if(old!==index){if(old>=0){p.children[old]?.classList.remove('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${old}"]`))b.classList.remove('playing');}if(index>=0){p.children[index]?.classList.add('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${index}"]`))b.classList.add('playing');}}document.getElementById('dbWalkerStatus').textContent='PATTERN · '+dbWalkerPattern.length+' STEPS · '+(index<0?'READY':'STEP '+String(index+1).padStart(2,'0'));}
 function dbWalkerStop(){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];refreshLatchedKeyHighlights();}
 function dbWalkerInit(){const el=id=>document.getElementById(id);if(!el('dbWalkerSteps'))return;
- el('dbWalkerSteps').addEventListener('click',e=>{const b=e.target.closest('[data-walker-step]');if(!b)return;dbWalkerSelected=Number(b.dataset.walkerStep);dbWalkerPaint();});
- el('dbWalkerLength').addEventListener('change',e=>{dbWalkerPattern.length=Number(e.target.value)===32?32:16;dbWalkerSelected=Math.min(dbWalkerSelected,dbWalkerPattern.length-1);dbWalkerPaint();refreshPlayingArpClock();});
- el('dbWalkerPitch').addEventListener('input',e=>{dbWalkerPattern.steps[dbWalkerSelected]=Math.round(Number(e.target.value));dbWalkerPaint();});
- el('dbWalkerRest').addEventListener('click',()=>{dbWalkerPattern.steps[dbWalkerSelected]=dbWalkerPattern.steps[dbWalkerSelected]===null?0:null;dbWalkerPaint();});
+ el('dbWalkerSteps').addEventListener('click',e=>{const b=e.target.closest('[data-walker-step]');if(!b)return;dbWalkerSelected=Number(b.dataset.walkerStep);dwSliderGesture=false;dwReveal();dbWalkerPaint();});
+ el('dbWalkerLength').addEventListener('change',e=>dwCommit(p=>{p.length=Number(e.target.value)===32?32:16;}));
+ el('dbWalkerPitch').addEventListener('input',e=>dwCommit(p=>{p.steps[dbWalkerSelected]=Math.max(-24,Math.min(24,Math.round(Number(e.target.value))));},true));
+ el('dbWalkerPitch').addEventListener('change',()=>{dwSliderGesture=false;});el('dbWalkerPitch').addEventListener('pointerdown',()=>{dwSliderGesture=false;});
+ el('dbWalkerRest').addEventListener('click',()=>dwCommit(p=>{p.steps[dbWalkerSelected]=p.steps[dbWalkerSelected]===null?0:null;}));
  el('dbWalkerReset').addEventListener('click',()=>{if(arpTimer)refreshPlayingArpClock();else{arpStepIndex=0;dbWalkerMark(-1);}});
  el('dbWalkerStop').addEventListener('click',()=>{if(dreamArpEnabled)dbWalkerStop();});
- el('dbWalkerRotate').addEventListener('click',()=>{const n=dbWalkerPattern.length,s=dbWalkerPattern.steps;const v=s[n-1];for(let i=n-1;i>0;i--)s[i]=s[i-1];s[0]=v;dbWalkerPaint();});
+ el('dbWalkerRotate').addEventListener('click',()=>dwCommit(p=>{const n=p.length,s=p.steps;const v=s[n-1];for(let i=n-1;i>0;i--)s[i]=s[i-1];s[0]=v;}));
+ if(el('dwPitchGrid')){
+ el('dwPitchGrid').addEventListener('click',e=>{const b=e.target.closest('[data-dw-col]');if(!b)return;dbWalkerSelected=Number(b.dataset.dwCol);dwSliderGesture=false;if(b.dataset.dwPitch===undefined){dwReveal();dbWalkerPaint();return;}const pitch=Number(b.dataset.dwPitch);dwCommit(p=>{p.steps[dbWalkerSelected]=p.steps[dbWalkerSelected]===pitch?null:pitch;});});
+ el('dwPage').addEventListener('change',e=>{dwPage=Number(e.target.value);dbWalkerSelected=dwPage*8;dwSliderGesture=false;dbWalkerPaint();});
+ el('dwRange').addEventListener('change',e=>{dwLow=Number(e.target.value);dwSliderGesture=false;dwPaintRoll();});
+ el('dwUndo').addEventListener('click',()=>dwRecall(dwUndoStack,dwRedoStack));el('dwRedo').addEventListener('click',()=>dwRecall(dwRedoStack,dwUndoStack));
+ for(const [id,delta] of [['dwTransposeDown',-1],['dwTransposeUp',1]])el(id).addEventListener('click',()=>{if(dwCanTranspose(delta))dwCommit(p=>{for(let i=0;i<p.length;i++)if(p.steps[i]!==null)p.steps[i]+=delta;});});
+ el('dwRotateLeft').addEventListener('click',()=>dwCommit(p=>{const v=p.steps[0];for(let i=0;i<p.length-1;i++)p.steps[i]=p.steps[i+1];p.steps[p.length-1]=v;}));
+ el('dwDuplicate').addEventListener('click',()=>{if(dbWalkerPattern.length===16)dwCommit(p=>{p.steps.splice(16,16,...p.steps.slice(0,16));p.length=32;});});
+ el('dwClear').addEventListener('click',()=>dwCommit(p=>{for(let i=0;i<p.length;i++)p.steps[i]=null;}));
+ el('dwDefault').addEventListener('click',()=>dwCommit(p=>{p.steps=dbWalkerNormalize({}).steps;p.length=16;}));
+ }
  dbWalkerPaint();
 }
 
