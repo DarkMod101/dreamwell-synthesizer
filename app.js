@@ -1124,6 +1124,21 @@ let arpActiveNote = null;
 let arpGateTimer = null;
 let arpClockGeneration=0, arpNextDeadline=0;
 let arpActiveVoice=null,arpActiveGateAt=0,arpUiTimer=null,arpTieUntil=-1,arpSkipUntil=-1,arpClockSwing=0;
+// 13.8.5: explicit shared performance clock for Synth-only Bindings.
+let dwBindingEnabled=false,dwBindingClock=false,dwBindingActiveEntry=null;
+function dwBindingMode(){return dbBindingReady&&dbGetMode()!=='off';}
+function dwBindingSupported(){
+ if(!dwBindingMode())return false;
+ const counts=['A','B'].map(side=>{const patch=dbSettingsForLayer(dbUI[side]?.value);if(!patch)return 0;if(patch.engine==='synth')return 1;const leaves=patch.evolution?.leaves;return patch.engine==='evolution'&&Array.isArray(leaves)&&leaves.length>0&&leaves.every(l=>l.patch?.engine==='synth')?leaves.length:0;});
+ return counts.every(n=>n>0)&&(dbGetMode()==='split'?Math.max(...counts):counts[0]+counts[1])<=dbEvolutionMaxLeaves;
+}
+function dwBindingInput(){return dreamArpEnabled&&dwBindingEnabled&&dwBindingSupported();}
+function dwSequenceSnapshot(){return {arpEnabled:true,arpMode:'pattern',arpRate,arpTempo,arpGate,dreamWalkerPattern:dbWalkerSnapshot()};}
+function dwSourceSequence(side){const patch=dbSettingsForLayer(dbUI[side]?.value);const raw=patch?.engine==='evolution'?patch.evolution?.dreamWalkerSequence:patch?.settings;return raw?.arpMode==='pattern'&&raw.dreamWalkerPattern?raw:null;}
+function dwBindingPaint(){const panel=document.getElementById('dwBindingPanel');if(!panel)return;const binding=dwBindingMode();panel.hidden=!binding;if(!binding)return;const eligible=dwBindingSupported();const check=document.getElementById('dwBindingEnable');check.checked=dwBindingEnabled;check.disabled=!eligible;document.getElementById('dwBindingInfo').textContent=!eligible?'Shared sequencing requires Synth-only sources within the device layer budget. Mixed or oversized Bindings play normally.':dwBindingEnabled?'SHARED CLOCK · A + B · independent sounds and Nexus routes. Enable Dream Arpeggiator to play.':'MANUAL BINDING · Enable shared sequencing to use DreamWalker with these sources.';for(const side of ['A','B'])document.getElementById('dwRecall'+side).disabled=!eligible||!dwSourceSequence(side);}
+function dwResetBindingPerformance(){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];dbReleaseAllBindings();clearKeyHighlights();}
+function dwRecallSequence(side){const raw=dwSourceSequence(side);if(!raw||!dwBindingSupported())return;dwResetBindingPerformance();dwBindingEnabled=true;dreamArpEnabled=true;arpMode='pattern';arpRate=Math.max(1,Math.min(4,Math.round(Number(raw.arpRate)||2)));arpTempo=Math.max(40,Math.min(220,Number(raw.arpTempo)||100));arpGate=Math.max(.1,Math.min(1,Number(raw.arpGate)||.7));dreamArpEnabledCheckbox.checked=true;arpModeSelect.value=arpMode;arpRateSlider.value=arpRate;arpRateValue.textContent=arpRateLabels[arpRate];arpTempoSlider.value=arpTempo;arpTempoValue.textContent=`${arpTempo} BPM`;arpGateSlider.value=Math.round(arpGate*100);arpGateValue.textContent=`${Math.round(arpGate*100)}%`;dbWalkerLoad(raw.dreamWalkerPattern);dwBindingPaint();}
+
 // DreamWalker 13.8.0: one audio-clock grid, no catch-up bursts.
 const DB_WALKER_LEAD=.045, DB_WALKER_GATE_LEAD=.018;
 const dbWalkerDefault=[0,null,7,12,null,0,3,null,0,7,null,12,null,3,7,null];
@@ -1168,6 +1183,7 @@ function dbWalkerPaint(){
  panel.replaceChildren();for(let i=0;i<dbWalkerPattern.length;i++){const b=document.createElement('button'),v=dbWalkerPattern.steps[i];b.type='button';b.dataset.walkerStep=String(i);b.className='db-walker-step';b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);b.classList.toggle('rest',v===null);b.setAttribute('aria-pressed',String(i===dbWalkerSelected));const n=document.createElement('small');n.textContent=String(i+1).padStart(2,'0');const p=document.createElement('strong');p.textContent=v===null?'REST':(v>0?'+':'')+v;b.append(n,p);const art=dbWalkerPattern.articulation[i];b.classList.toggle('accent',v!==null&&art.accent);b.classList.toggle('tied',dwTieValid(dbWalkerPattern,i));if(v!==null&&(art.velocity!==100||art.accent||art.gate||art.tie||art.probability!==100)){const detail=document.createElement('small');detail.className='dw-art-detail';detail.textContent=`${art.accent?'A ':''}${art.velocity}%${art.gate?' · G'+art.gate:''}${art.tie?(dwTieValid(dbWalkerPattern,i)?' · T':' · T?'):''}${art.probability!==100?' · P'+art.probability:''}`;b.append(detail);}panel.append(b);}
  const pitch=document.getElementById('dbWalkerPitch'),v=dbWalkerPattern.steps[dbWalkerSelected];pitch.value=v??0;document.getElementById('dbWalkerPitchValue').textContent=v===null?'REST':(v>0?'+':'')+v+' st';document.getElementById('dbWalkerRest').textContent=v===null?'ACTIVATE STEP':'MAKE REST';document.getElementById('dbWalkerRest').setAttribute('aria-pressed',String(v===null));
  if(custom){dwPaintRoll();dwArtPaint();dwPhysicsPaint();}
+ dwBindingPaint();
  window.dbCrystalRefresh?.();
 }
 function dwArtPaint(){const el=id=>document.getElementById(id),i=dbWalkerSelected,art=dbWalkerPattern.articulation[i],v=dbWalkerPattern.steps[i];if(!el('dwArtVelocity'))return;el('dwArtStep').textContent=String(i+1).padStart(2,'0')+(v===null?' · REST':'');el('dwArtVelocity').value=art.velocity;el('dwArtVelocityValue').textContent=art.velocity+'%';el('dwArtGate').value=String(art.gate);el('dwArtAccent').textContent=art.accent?'ACCENT ON':'ACCENT OFF';el('dwArtAccent').setAttribute('aria-pressed',String(art.accent));el('dwArtTie').textContent=art.tie?'TIE ON':'TIE OFF';el('dwArtTie').setAttribute('aria-pressed',String(art.tie));el('dwArtStatus').textContent=v===null?'Rest · articulation retained for later note entry.':art.tie?(dwTieValid(dbWalkerPattern,i)?'Tied to next matching pitch · no retrigger.':'Tie waiting for next step with matching pitch.'): 'Gate '+(art.gate?art.gate+'%':'follows global Gate')+' · '+(art.accent?'accent +20%':'normal attack');}
@@ -1175,6 +1191,7 @@ function dwPhysicsPaint(){const el=id=>document.getElementById(id);if(!el('dwSwi
 function dbWalkerMark(index,performance=''){const old=dbWalkerPlayhead;dbWalkerPlayhead=index;const p=document.getElementById('dbWalkerSteps');if(!p||arpMode!=='pattern')return;const grid=document.getElementById('dwPitchGrid');if(old!==index){if(old>=0){p.children[old]?.classList.remove('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${old}"]`))b.classList.remove('playing');}if(index>=0){p.children[index]?.classList.add('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${index}"]`))b.classList.add('playing');}}document.getElementById('dbWalkerStatus').textContent='PATTERN · '+dbWalkerPattern.length+' STEPS · '+(index<0?'READY':'STEP '+String(index+1).padStart(2,'0')+(performance?' · '+performance:''));}
 function dbWalkerStop(){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];refreshLatchedKeyHighlights();}
 function dbWalkerInit(){const el=id=>document.getElementById(id);if(!el('dbWalkerSteps'))return;
+ el('dwBindingEnable')?.addEventListener('change',e=>{dwResetBindingPerformance();dwBindingEnabled=e.target.checked&&dwBindingSupported();dwBindingPaint();});for(const side of ['A','B'])el('dwRecall'+side)?.addEventListener('click',()=>dwRecallSequence(side));
  el('dbWalkerSteps').addEventListener('click',e=>{const b=e.target.closest('[data-walker-step]');if(!b)return;dbWalkerSelected=Number(b.dataset.walkerStep);dwSliderGesture=false;dwReveal();dbWalkerPaint();});
  el('dbWalkerLength').addEventListener('change',e=>dwCommit(p=>{p.length=Number(e.target.value)===32?32:16;}));
  el('dbWalkerPitch').addEventListener('input',e=>dwCommit(p=>{p.steps[dbWalkerSelected]=Math.max(-24,Math.min(24,Math.round(Number(e.target.value))));},true));
@@ -4412,7 +4429,8 @@ function dbTrackSynthTail(note,ctx){
   // Preserve their authored release until pressure requires a 40 ms fade.
   if(note.dbArpVoice && /Android/i.test(navigator.userAgent)){
     const tails=[...dbSynthReleaseTails].filter(v=>v.dbArpVoice);
-    while(tails.length>2){const oldest=tails.shift();dbSynthReleaseTails.delete(oldest);dbRetireSynthTail(oldest,ctx);}
+    const budget=note.dbArpBindingVoice?4:2;
+    while(tails.length>budget){const oldest=tails.shift();dbSynthReleaseTails.delete(oldest);dbRetireSynthTail(oldest,ctx);}
   }
   while(dbSynthReleaseTails.size>DB_SYNTH_TAIL_CAP){
     const oldest=dbSynthReleaseTails.values().next().value;
@@ -4580,16 +4598,18 @@ function getArpNotes() {
 }
 
 function dbArpReleaseActive(at=null){
- const note=arpActiveNote,voice=arpActiveVoice;
+ const note=arpActiveNote,voice=arpActiveVoice,entry=dwBindingActiveEntry;
+ dwBindingActiveEntry=null;
  arpActiveNote=null;arpActiveVoice=null;arpActiveGateAt=0;arpTieUntil=-1;
+ if(entry){if(dbHeldLayers.get(String(note))===entry){dbHeldLayers.delete(String(note));dbStopBindingEntry(note,entry,false,at);}return;}
  if(note!==null&&(!voice||activeNotes.get(String(note))===voice))stopNote(note,voice&&!voice.release?at:null);
 }
 function playArpStep(deadline=getAudioContext().currentTime) {
  const notes=getArpNotes(),ctx=getAudioContext();
  if(!dreamArpEnabled||!notes.length){stopDreamArp();return;}
  const index=arpStepIndex++;let note;
- const native=currentResonanceSource==='synth',pattern=arpMode==='pattern';
- const continuing=pattern&&native&&index<=arpTieUntil&&arpActiveVoice&&activeNotes.get(String(arpActiveNote))===arpActiveVoice;
+ const native=dwBindingClock||currentResonanceSource==='synth',pattern=arpMode==='pattern';
+ const continuing=pattern&&native&&index<=arpTieUntil&&(dwBindingClock?dwBindingActiveEntry&&dbHeldLayers.get(String(arpActiveNote))===dwBindingActiveEntry:arpActiveVoice&&activeNotes.get(String(arpActiveNote))===arpActiveVoice);
  if(!continuing){if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}if(arpActiveNote!==null)dbArpReleaseActive(arpActiveGateAt);}
  if(arpMode==='pattern')note=dbWalkerStep(index,notes);
  else if(arpMode==='down')note=notes[notes.length-1-index%notes.length];
@@ -4610,14 +4630,16 @@ function playArpStep(deadline=getAudioContext().currentTime) {
  if(note===null||!Number.isFinite(note))return;
  if(!art.play){arpSkipUntil=index+art.span-1;return;}
  if(pattern)note=Math.min(...notes)*Math.pow(2,art.pitch/12);
- playNote(note,native?deadline:null,native?art.velocity:1);
- arpActiveNote=note;arpActiveVoice=activeNotes.get(String(note))||null;
+ if(dwBindingClock){
+  const entry=dbBindingSequencePress(note,deadline,art.velocity);if(!entry)return;dwBindingActiveEntry=entry;arpActiveVoice=null;
+ }else{playNote(note,native?deadline:null,native?art.velocity:1);arpActiveVoice=activeNotes.get(String(note))||null;}
+ arpActiveNote=note;
  if(arpActiveVoice&&!arpActiveVoice.release)arpActiveVoice.dbArpVoice=true;
- const actual=arpActiveVoice?.dbAmpEnvelope?.onset??Math.max(deadline,ctx.currentTime);
+ const actual=dwBindingActiveEntry?Math.max(deadline,ctx.currentTime,...dwBindingActiveEntry.layers.map(l=>l.voice?.dbAmpEnvelope?.onset||0)):arpActiveVoice?.dbAmpEnvelope?.onset??Math.max(deadline,ctx.currentTime);
  arpTieUntil=index+art.span-1;
  const swing=pattern?arpClockSwing:0;
  arpActiveGateAt=Math.max(actual+.003,deadline+dwClockSpan(index,art.span-1,interval,swing)+dwClockDuration(index+art.span-1,interval,swing)*art.gate);
- const releaseLead=arpActiveVoice&&!arpActiveVoice.release?DB_WALKER_GATE_LEAD:0;
+ const releaseLead=dwBindingActiveEntry||arpActiveVoice&&!arpActiveVoice.release?DB_WALKER_GATE_LEAD:0;
  function gate(){
   if(generation!==arpClockGeneration)return;
   if(ctx.state!=='running'||ctx.currentTime+.001<arpActiveGateAt-releaseLead){arpGateTimer=setTimeout(gate,Math.max(8,(arpActiveGateAt-releaseLead-ctx.currentTime)*1000));return;}
@@ -4633,7 +4655,7 @@ function dbArpClockPlan(now,deadline,interval,gate){
 }
 function dbArpSchedule(generation){
  const ctx=audioContext;if(!ctx)return;
- const lead=currentResonanceSource==='synth'?DB_WALKER_LEAD:0;
+ const lead=dwBindingClock||currentResonanceSource==='synth'?DB_WALKER_LEAD:0;
  arpTimer=setTimeout(()=>{
   if(generation!==arpClockGeneration)return;
   if(!dreamArpEnabled||!arpHeldNotes.size){stopDreamArp();return;}
@@ -4650,7 +4672,7 @@ function dbArpSchedule(generation){
 }
 function startDreamArp(){
  if(arpTimer||!dreamArpEnabled||!arpHeldNotes.size)return;
- const ctx=getAudioContext();arpStepIndex=0;arpDirection=1;arpSkipUntil=-1;arpClockSwing=arpMode==='pattern'?dbWalkerPattern.physics.swing/100:0;
+ const ctx=getAudioContext();dwBindingClock=dwBindingInput();arpStepIndex=0;arpDirection=1;arpSkipUntil=-1;arpClockSwing=arpMode==='pattern'?dbWalkerPattern.physics.swing/100:0;
  const generation=++arpClockGeneration;arpNextDeadline=ctx.currentTime+DB_WALKER_LEAD+.012;
  dbArpSchedule(generation);dwPhysicsPaint();
 }
@@ -4659,7 +4681,7 @@ function stopDreamArp(){
  if(arpTimer){clearTimeout(arpTimer);arpTimer=null;}
  if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}
  if(arpUiTimer){clearTimeout(arpUiTimer);arpUiTimer=null;}
- dbArpReleaseActive();
+ dbArpReleaseActive();dwBindingClock=false;
  // Cancel prepared future notes, including ones already scheduled to release.
  if(audioContext)for(const v of dbSynthReleaseTails)if(v.dbArpVoice&&v.dbReleaseEnvelope?.start>audioContext.currentTime)dbRetireSynthTail(v,audioContext);
  arpStepIndex=0;arpDirection=1;arpSkipUntil=-1;arpClockSwing=0;dbWalkerMark(-1);dwPhysicsPaint();
@@ -4701,7 +4723,7 @@ function clearKeyHighlights() {
 }
 
 function beginInputNote(frequency) {
-    if (dbBindingPress(frequency)) return;
+    if (!dwBindingInput() && dbBindingPress(frequency)) return;
     const noteId = String(frequency);
 
         // Track physical key movement independently
@@ -4796,7 +4818,7 @@ function beginInputNote(frequency) {
 
 
 function endInputNote(frequency) {
-    if (dbBindingRelease(frequency)) return;
+    if (!dwBindingClock && !dwBindingInput() && dbBindingRelease(frequency)) return;
 
     const noteId = String(frequency);
 
@@ -19388,6 +19410,7 @@ document.getElementById("importNamedPresets")?.addEventListener("change", async 
 });
 
 dreamArpEnabledCheckbox.addEventListener("change", () => {
+  if(dwBindingMode()&&dwBindingEnabled)dwResetBindingPerformance();
   dreamArpEnabled = dreamArpEnabledCheckbox.checked;
   dbWalkerPaint();
   if (!dreamArpEnabled) {
@@ -19827,7 +19850,7 @@ function dbBindingRefreshHeld() {
  // structural DSP edits (waveshapers, oscillator types) without graph mutation.
  // Existing notes release through the established engine-specific pathways.
  for(const [key,entry] of [...dbHeldLayers.entries()]) {
-   if(dbHeldLayers.get(key)!==entry) continue;
+   if(dbHeldLayers.get(key)!==entry||entry.sequenced) continue;
    const freq=Number(key), latched=Boolean(entry.latched);
    dbHeldLayers.delete(key);
    dbStopBindingEntry(freq,entry);
@@ -20303,7 +20326,7 @@ function dbAttachEcho(ctx, entry, patch) {
     else if (entry.voice?.textureProcessingNodes) entry.voice.textureProcessingNodes.push(...cleanup);
     else entry.extraCleanup = cleanup;
 }
-function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0) {
+function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null) {
     if (!patch) return null;
     return dbWithPreset(dbNexusLeafPatch(dbBindingEditablePatch(patch,side),side,leafIndex), () => {
         const ctx = getAudioContext();
@@ -20325,7 +20348,8 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafInd
             dbAttachEcho(ctx,entry,patch);
             return entry;
         }
-        const voice = createNote(frequency,/Android/i.test(navigator.userAgent));
+        const voice = createNote(frequency,/Android/i.test(navigator.userAgent),sequence?.onset??null,sequence?.velocity??1);
+        if(sequence){voice.dbArpVoice=true;voice.dbArpBindingVoice=true;}
         voice.dbBindingReleaseSeconds=getValue(releaseSlider,.5);
         const gain = dbInsertGain(ctx, voice.stereoPanner,dbLayerWeight(side)*evolutionWeight);
         voice.dbNexusBindingRef={side,index:leafIndex,selection:dbUI[side]?.value};
@@ -20335,7 +20359,7 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafInd
         return entry;
     });
 }
-function dbStopBindingEntry(frequency, entry, stolen=false) {
+function dbStopBindingEntry(frequency, entry, stolen=false, scheduledRelease=null) {
     if (!entry) return;
     for (const layer of entry.layers) {
         const voice = layer?.voice;
@@ -20347,7 +20371,7 @@ function dbStopBindingEntry(frequency, entry, stolen=false) {
             const old = activeNotes.get(id);
             activeNotes.set(id, voice);
             if(stolen)voice.dbBindingReleaseSeconds=Math.min(.04,voice.dbBindingReleaseSeconds??.04);
-            stopNote(frequency);
+            stopNote(frequency,scheduledRelease);
             if (old && old !== voice) activeNotes.set(id,old);
         } else if (layer.engine === 'choir') {if(stolen&&voice.steal)voice.steal();else voice.release?.();}
         // Piano intentionally uses its original natural tail, just like normal
@@ -20355,6 +20379,7 @@ function dbStopBindingEntry(frequency, entry, stolen=false) {
     }
 }
 function dbReleaseAllBindings() {
+    if(dwBindingClock){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];}
     for (const [key,entry] of [...dbHeldLayers.entries()]) {
         dbHeldLayers.delete(key);
         dbStopBindingEntry(Number(key),entry);
@@ -20379,7 +20404,7 @@ function dbCreateVoiceWithAsyncChoir(frequency, patch, side, entry, evolutionWei
         }).catch(()=>dbSetStatus('Choir sample unavailable. Keep the audio asset in your project.'));
         return;
     }
-    const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex);
+    const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex,entry.sequence);
     add(voice);
 }
 function dbActivateBindingSide(frequency,side,entry,fadeIn=false) {
@@ -20390,6 +20415,18 @@ function dbActivateBindingSide(frequency,side,entry,fadeIn=false) {
             dbCreateVoiceWithAsyncChoir(frequency,leaf.patch,side,entry,leaf.weight,leafIndex,fadeIn);
         }
     } else dbCreateVoiceWithAsyncChoir(frequency,patch,side,entry,1,0,fadeIn);
+}
+function dbBindingSequencePress(frequency,onset,velocity){
+ const key=String(frequency),entry={layers:[],latched:false,deferredSides:new Set(),sequenced:true,sequence:{onset,velocity}};
+ // A sequence is one note group, regardless of its number of sound leaves.
+ if(dbHeldLayers.has(key)){const old=dbHeldLayers.get(key);dbHeldLayers.delete(key);dbStopBindingEntry(frequency,old,true);}
+ dbHeldLayers.set(key,entry);
+ const midi=Math.round(69+12*Math.log2(Math.max(.01,frequency)/440));
+ const targets=dbGetMode()==='layer'?['A','B']:[midi<Number(dbUI.split?.value||60)?'A':'B'];
+ try{for(const side of targets)if(dbGetMode()!=='layer'||dbLayerWeight(side)>0)dbActivateBindingSide(frequency,side,entry);}
+ catch(error){console.error('DreamWalker Binding voice error:',error);dbHeldLayers.delete(key);dbStopBindingEntry(frequency,entry,true);return null;}
+ if(!entry.layers.length){dbHeldLayers.delete(key);return null;}
+ return entry;
 }
 function dbBindingPress(frequency) {
     if (dbGetMode() === 'off') return false;
@@ -20475,6 +20512,7 @@ function dbSyncMode() {
     const mode = dbGetMode();
     for(const side of ['A','B'])dbNexusSideBank(side);
     dbNexusPaint();
+    dwBindingPaint();
     if (mode !== 'off') dbLastBindingMode = mode;
     const toggle = document.getElementById('dbBindingToggle');
     if (toggle) { toggle.textContent = mode === 'off' ? 'BINDING OFF · ENABLE' : 'BINDING ON · DISABLE'; toggle.setAttribute('aria-pressed', String(mode !== 'off')); }
@@ -20815,7 +20853,7 @@ function dbEvolutionSave(event){
         const preview=dbEvolutionPreview();
         const library=dbEvolutionLibrary();
         const id=globalThis.crypto?.randomUUID?.()||`evo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        library[id]={name:name.slice(0,64),depth:preview.depth,leaves:preview.leaves,created:Date.now()};
+        library[id]={name:name.slice(0,64),depth:preview.depth,leaves:preview.leaves,created:Date.now(),...(dwBindingInput()&&arpMode==='pattern'?{dreamWalkerSequence:dwSequenceSnapshot()}:{})};
         dbEvolutionStore(library);
         dbFillLayerSelectors();
         document.getElementById('dbEvolutionDialog')?.close();
@@ -20850,7 +20888,7 @@ function dbEvolutionLoad(){
         const row=document.createElement('div');row.className='db-evolution-library-row';
         const info=document.createElement('div');
         const title=document.createElement('strong');title.textContent=item.name||'Untitled Evolution';
-        const detail=document.createElement('small');detail.textContent=`GEN ${item.depth||1} · ${item.leaves.length} LAYERS`;
+        const detail=document.createElement('small');detail.textContent=`GEN ${item.depth||1} · ${item.leaves.length} LAYERS${item.dreamWalkerSequence?' · DREAMWALKER PATTERN':''}`;
         info.append(title,detail);
         const actions=document.createElement('div');actions.className='db-evolution-library-row-actions';
         for(const side of ['A','B']){
