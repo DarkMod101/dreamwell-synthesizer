@@ -786,6 +786,8 @@ function updateActiveSynthFM(parameter) {
 const physicallyPressedToyKeys = new Set();
 
 const activeTouchKeys = new Map();
+// Remember the pitch at press time: octave changes must not redirect Note Off.
+const activeMouseKeys = new Map();
 let lastPlayedFrequency = null;
 let waveFusionModulationTimer = null;
 let pianoWaveFusionModulationTimer = null;
@@ -4593,7 +4595,7 @@ function refreshLatchedKeyHighlights() {
 
     key.classList.toggle(
       "key-latched",
-      arpHeldNotes.has(noteId)
+      arpHeldNotes.has(noteId) || Boolean(dbHeldLayers.get(noteId)?.latched)
     );
   });
 }
@@ -4761,26 +4763,23 @@ function endInputNote(frequency) {
 }
 
 function updateKeyboardOctave() {
-  dbReleaseAllBindings();
+  // Octave shift remaps the keyboard, not the pitch of already latched voices.
+  // In particular, keep Binding entries (including pending Choir layers and
+  // deferred blend sides) intact. Their original frequency remains their key.
+  if (!arpLatchEnabled) {
+    dbReleaseAllBindings();
+    stopAllNotes();
+  }
   keys.forEach((key) => {
     const baseFrequency = Number(key.dataset.note);
-    const shiftedFrequency =
-      baseFrequency * Math.pow(2, octaveShift);
-
-    key.dataset.currentNote =
-      shiftedFrequency.toFixed(2);
+    const shiftedFrequency = baseFrequency * Math.pow(2, octaveShift);
+    key.dataset.currentNote = shiftedFrequency.toFixed(2);
+    key.classList.remove("key-active");
   });
-
   if (octaveDisplay) {
-  octaveDisplay.textContent =
-    `Shift: ${octaveShift > 0 ? "+" : ""}${octaveShift}`;
-}
-
-if (!arpLatchEnabled) {
-  stopAllNotes();
-}
-
-refreshLatchedKeyHighlights();
+    octaveDisplay.textContent = `Shift: ${octaveShift > 0 ? "+" : ""}${octaveShift}`;
+  }
+  refreshLatchedKeyHighlights();
 }
 
 function getKeyFrequency(key) {
@@ -4796,28 +4795,30 @@ function startTouchNote(touch) {
   const key = getKeyFromPoint(touch.clientX, touch.clientY);
   if (!key) return;
 
-  activeTouchKeys.set(touch.identifier, key);
-  beginInputNote(getKeyFrequency(key));
+  const frequency = getKeyFrequency(key);
+  activeTouchKeys.set(touch.identifier, {key, frequency});
+  beginInputNote(frequency);
 }
 
 function moveTouchNote(touch) {
-  const oldKey = activeTouchKeys.get(touch.identifier);
+  const oldPress = activeTouchKeys.get(touch.identifier);
   const newKey = getKeyFromPoint(touch.clientX, touch.clientY);
 
-  if (!newKey || newKey === oldKey) return;
+  if (!newKey || newKey === oldPress?.key) return;
 
-  if (oldKey) endInputNote(getKeyFrequency(oldKey));
+  if (oldPress) endInputNote(oldPress.frequency);
 
-  activeTouchKeys.set(touch.identifier, newKey);
-  beginInputNote(getKeyFrequency(newKey));
+  const frequency = getKeyFrequency(newKey);
+  activeTouchKeys.set(touch.identifier, {key:newKey, frequency});
+  beginInputNote(frequency);
 }
 
 function stopTouchNote(touch) {
-  const key = activeTouchKeys.get(touch.identifier);
-  if (!key) return;
+  const press = activeTouchKeys.get(touch.identifier);
+  if (!press) return;
 
-  endInputNote(getKeyFrequency(key));
   activeTouchKeys.delete(touch.identifier);
+  endInputNote(press.frequency);
 }
 
 function bindSlider(slider, callback) {
@@ -19316,18 +19317,19 @@ arpRateValue.textContent = arpRateLabels[arpRate];
 
 keys.forEach((key) => {
   key.addEventListener("mousedown", () => {
-  if (Date.now() - lastTouchTime < 500) return;
-
-  beginInputNote(getKeyFrequency(key));
-});
-
-  key.addEventListener("mouseup", () => {
-    endInputNote(getKeyFrequency(key));
+    if (Date.now() - lastTouchTime < 500 || activeMouseKeys.has(key)) return;
+    const frequency = getKeyFrequency(key);
+    activeMouseKeys.set(key, frequency);
+    beginInputNote(frequency);
   });
-
-  key.addEventListener("mouseleave", () => {
-    endInputNote(getKeyFrequency(key));
-  });
+  const endMousePress = () => {
+    if (!activeMouseKeys.has(key)) return;
+    const frequency = activeMouseKeys.get(key);
+    activeMouseKeys.delete(key);
+    endInputNote(frequency);
+  };
+  key.addEventListener("mouseup", endMousePress);
+  key.addEventListener("mouseleave", endMousePress);
 });
 
 document.addEventListener(
@@ -19391,14 +19393,18 @@ document.addEventListener(
 
 if (octaveDownButton) {
   octaveDownButton.addEventListener("click", () => {
-    octaveShift = Math.max(octaveShift - 1, -2);
+    const nextShift = Math.max(octaveShift - 1, -2);
+    if (nextShift === octaveShift) return;
+    octaveShift = nextShift;
     updateKeyboardOctave();
   });
 }
 
 if (octaveUpButton) {
   octaveUpButton.addEventListener("click", () => {
-    octaveShift = Math.min(octaveShift + 1, 2);
+    const nextShift = Math.min(octaveShift + 1, 2);
+    if (nextShift === octaveShift) return;
+    octaveShift = nextShift;
     updateKeyboardOctave();
   });
 }
