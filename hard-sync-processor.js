@@ -85,11 +85,13 @@ class DreamBinderHardSync extends AudioWorkletProcessor{
   const a=outputs[0]?.[0],b=outputs[1]?.[0];if(!a||!b)return !this.ended;
   const fA=params.frequencyA,fB=params.frequencyB,dA=params.detuneA,dB=params.detuneB,r=params.ratio,g=params.running,m=params.phaseDepth,ab=params.xfmAB,ba=params.xfmBA;
   const val=(p,i)=>p.length===1?p[0]:p[i];
+  let lastFA=NaN,lastFB=NaN,lastDA=NaN,lastDB=NaN,lastR=NaN,scaleA=0,scaleB=0,da=0,db=0;
   for(let i=0;i<a.length;i++){
    if(val(g,i)<.5){a[i]=b[i]=0;if(this.started){this.ended=true;a.fill(0,i);b.fill(0,i);this.port.postMessage({type:'ended'});return false;}continue;}
    this.started=true;
-   const da=Math.max(0,Math.min(.225,val(fA,i)*Math.pow(2,val(dA,i)/1200)/(2*sampleRate)));
-   const db=Math.max(0,Math.min(.225,val(fB,i)*Math.pow(2,val(dB,i)/1200)*(this.syncEnabled?val(r,i):1)/(2*sampleRate)));
+   const fa=val(fA,i),fb=val(fB,i),deta=val(dA,i),detb=val(dB,i),ratio=this.syncEnabled?val(r,i):1;
+   if(fa!==lastFA||deta!==lastDA){if(deta!==lastDA)scaleA=Math.pow(2,deta/1200);lastFA=fa;lastDA=deta;da=Math.max(0,Math.min(.225,fa*scaleA/(2*sampleRate)));}
+   if(fb!==lastFB||detb!==lastDB||ratio!==lastR){if(detb!==lastDB)scaleB=Math.pow(2,detb/1200);lastFB=fb;lastDB=detb;lastR=ratio;db=Math.max(0,Math.min(.225,fb*scaleB*ratio/(2*sampleRate)));}
    const depth=this.pmEnabled?val(m,i)/HS_TAU:0;
    const abDepth=this.xfmEnabled?Math.max(0,Math.min(1,val(ab,i)/100)):0;
    const baDepth=this.xfmEnabled?Math.max(0,Math.min(1,val(ba,i)/100)):0;
