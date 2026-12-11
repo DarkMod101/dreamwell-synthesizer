@@ -1,0 +1,49 @@
+/* DreamWalker crystal tablet — static WebP rails and live native DOM controls. */
+#dbPaneMotion .db-module-dream-arpeggiator > .dw-crystal-tablet {
+  --dw-crystal-frame: url('assets/interface/dreamwalker-crystal-frame-portrait.webp');
+  border: 10px solid #386f86!important;
+  border-image: var(--dw-crystal-frame) 86 123 86 123 / 10px / 0 round!important;
+  border-radius: 0!important; padding: 5px!important; gap: 8px!important;
+  background: radial-gradient(ellipse at 0 28%,#143b4650,transparent 55%),radial-gradient(ellipse at 100% 85%,#563b7a35,transparent 55%),linear-gradient(145deg,#06161e,#0b1120 55%,#111225)!important;
+  box-shadow: inset 0 0 18px #0009!important;
+}
+@media (orientation:landscape){#dbPaneMotion .db-module-dream-arpeggiator > .dw-crystal-tablet{--dw-crystal-frame:url('assets/interface/dreamwalker-crystal-frame-landscape.webp');border-image:var(--dw-crystal-frame) 83 230 83 230 / 10px / 0 round!important}}
+#dbPaneMotion .dw-crystal-tablet > .db-walker-art{border:1px solid #9b7e51!important;border-radius:4px!important;box-shadow:0 0 8px #58d2e52b;}
+#dbPaneMotion .dw-crystal-tablet > .db-walker-status{background:linear-gradient(100deg,#080d1c,#142638,#080d1c)!important;border:1px solid #64a7b4!important;color:#b9f4f6!important;box-shadow:inset 0 0 8px #76e0ec19;}
+#dbPaneMotion .dw-crystal-tablet #dbWalkerEditor:not([hidden]){padding:5px!important;background:#050e16b0!important;border:1px solid #56868e!important;gap:8px!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-roll,#dbPaneMotion .dw-crystal-tablet .dw-art,#dbPaneMotion .dw-crystal-tablet .dw-physics{padding:6px!important;background:linear-gradient(140deg,#0c2935a8,#080f1bed 55%,#251a3bbd)!important;border:1px solid #507f89!important;box-shadow:inset 0 0 12px #55cde814!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-roll-title{color:#e5c897!important;font-family:Georgia,serif;letter-spacing:.09em;font-size:13px!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-roll-title small{color:#a7d8df!important;font-family:system-ui;font-size:9px!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-pitch-grid{background:linear-gradient(130deg,#03121b,#080a17)!important;border-color:#5a9ca8!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-pitch-grid button.note{background:linear-gradient(180deg,#c7feff,#43b6c5 50%,#167082)!important;box-shadow:inset 0 0 4px #d5ffff!important;color:#073b49!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-pitch-grid button.playing{border-color:#c6a1fa!important;background:#37214f!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-pitch-grid button.note.playing{background:linear-gradient(180deg,#e6ccff,#9461e1)!important;color:#24143d!important;}
+#dbPaneMotion .dw-crystal-tablet .db-walker-step{background:linear-gradient(150deg,#16424a,#141c31)!important;border-color:#629caa!important;}
+#dbPaneMotion .dw-crystal-tablet .db-walker-step.rest{background:#0b1322!important;border-color:#3b5664!important;}
+#dbPaneMotion .dw-crystal-tablet .db-walker-step.accent{border-color:#dbb36f!important;}
+#dbPaneMotion .dw-crystal-tablet .db-walker-step.selected{border:2px solid #e1bc85!important;}
+#dbPaneMotion .dw-crystal-tablet .db-walker-step.playing{background:linear-gradient(135deg,#392752,#633c94)!important;border-color:#d3b7ff!important;box-shadow:inset 0 0 8px #d3b7ff38!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-knobs{grid-column:1/-1!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px;min-width:0;width:100%;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-unit{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;gap:4px;min-width:0;width:100%;padding:6px 2px;box-sizing:border-box;background:linear-gradient(160deg,#14313d77,#121020a0);border:1px solid #51788780;border-radius:7px;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-dial{--dw-turn:-135deg;--dw-fill:0deg;position:relative!important;display:block!important;flex:none!important;min-width:60px!important;min-height:60px!important;width:min(84px,100%)!important;height:auto!important;aspect-ratio:1!important;padding:0!important;margin:0!important;border:0!important;border-radius:50%!important;background:radial-gradient(circle,#13132a 0 57%,#a49075 59%,#243a4d 61%,#0a1021 70%)!important;box-shadow:0 2px 5px #0009!important;touch-action:none;cursor:ns-resize;overflow:hidden!important;}
+#dbPaneMotion .dw-crystal-dial .dw-crystal-ring{position:absolute;inset:3%;border-radius:50%;background:conic-gradient(from 225deg,#84edf2 0deg,#ad7af5 var(--dw-fill),#253646 var(--dw-fill),#253646 270deg,transparent 270deg);mask:radial-gradient(transparent 64%,black 65% 74%,transparent 75%);pointer-events:none;}
+#dbPaneMotion .dw-crystal-dial .dw-crystal-gem{position:absolute;inset:19%;border-radius:50%;background:#22173c url('assets/interface/dreamwalker-crystal-knob.webp') center/cover no-repeat;pointer-events:none;box-shadow:0 0 6px #a583f044;}
+#dbPaneMotion .dw-crystal-dial .dw-crystal-pointer{position:absolute;inset:8%;transform:rotate(var(--dw-turn));pointer-events:none;}
+#dbPaneMotion .dw-crystal-dial .dw-crystal-pointer:after{content:'';position:absolute;top:0;left:calc(50% - 2px);width:4px;height:9px;border-radius:3px;background:#f1fcff;box-shadow:0 0 3px #b1ffff;}
+#dbPaneMotion .dw-crystal-dial .dw-crystal-readout{position:absolute;left:10%;right:10%;bottom:13%;font:700 10px/1.2 system-ui;color:#eff7ff;text-align:center;background:#080c19c9;border-radius:4px;padding:2px 0;pointer-events:none;}
+#dbPaneMotion .dw-crystal-dial:focus-visible{outline:2px solid #f1d292!important;outline-offset:2px;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-label{font:600 11px/1.2 system-ui;color:#e3caa4;text-align:center;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-precision{display:grid!important;gap:3px!important;width:100%;max-width:100%;min-width:0!important;min-height:0!important;text-align:center;font:10px/1.25 system-ui!important;color:#a8cbd6!important;overflow-wrap:anywhere;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-precision select,#dbPaneMotion .dw-crystal-tablet .dw-crystal-precision input{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-precision select{padding-inline:2px!important;font-size:10px!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-precision input[type=range]{min-height:32px!important;accent-color:#af88f3;}
+#dbPaneMotion .dw-crystal-tablet .dw-tools button,#dbPaneMotion .dw-crystal-tablet .db-walker-actions button,#dbPaneMotion .dw-crystal-tablet .dw-art button:not(.dw-crystal-dial),#dbPaneMotion .dw-crystal-tablet .dw-physics button:not(.dw-crystal-dial),#dbPaneMotion .dw-crystal-tablet #dbWalkerRest,#dbPaneMotion .dw-crystal-tablet #dbWalkerRotate{background:linear-gradient(160deg,#25404c,#1c1631 80%)!important;border:1px solid #a48d69!important;color:#e4e4f2!important;box-shadow:inset 0 1px #d8faff21!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-art button[aria-pressed=true]{background:linear-gradient(160deg,#543a70,#292144)!important;border-color:#e6be80!important;color:#ffe4b5!important;}
+#dbPaneMotion .dw-crystal-tablet #dbWalkerRest[aria-pressed=true]{border-color:#bda0fa!important;}
+@container (min-width: 480px){#dbPaneMotion .dw-crystal-tablet .dw-crystal-knobs{grid-template-columns:repeat(4,minmax(0,1fr))!important;}}
+@container (max-width: 270px){#dbPaneMotion .db-module-dream-arpeggiator > .dw-crystal-tablet{border-width:5px!important;border-image-width:5px!important;padding:3px!important;}#dbPaneMotion .dw-crystal-tablet #dbWalkerEditor:not([hidden]){padding:3px!important;}#dbPaneMotion .dw-crystal-tablet .dw-roll,#dbPaneMotion .dw-crystal-tablet .dw-art,#dbPaneMotion .dw-crystal-tablet .dw-physics{padding:3px!important;}}
+
+/* Hide redundant native controls only after all eight accessible dials initialize. */
+#dbPaneMotion .dw-crystal-tablet.dw-crystal-enhanced .dw-crystal-precision{display:none!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-fine{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:100%;max-width:100px;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-fine button{min-height:44px!important;min-width:0!important;width:100%!important;padding:0!important;font:600 16px system-ui!important;background:linear-gradient(160deg,#223e4b,#1a162e)!important;border:1px solid #6b8596!important;border-radius:6px!important;color:#d5f3f4!important;}
