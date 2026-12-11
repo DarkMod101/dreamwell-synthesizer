@@ -43,19 +43,21 @@ class DreamBinderResonantFilter extends AudioWorkletProcessor {
   const previousMix=this.lastMix??mix;this.lastMix=mix;
   // Most static blocks use a single parameter value, so no coefficient work per sample.
   let lastF=NaN,lastD=NaN,lastQ=NaN,g=0,g2=0,a=0,k=0,k2=0,fb=0,delay=1,drive=1;
+  let detScale=1;const characterComb=model==='comb'?Math.pow(2,character*.5):1,characterBands=(model==='formant'||model==='dual')?Math.pow(2,character*.55):1;
   for(let i=0;i<out[0].length;i++){
    const f0=freq.length===1?freq[0]:freq[i],d0=det.length===1?det[0]:det[i],q0=q.length===1?q[0]:q[i];
    if(f0!==lastF||d0!==lastD||q0!==lastQ){
+    if(d0!==lastD)detScale=Math.pow(2,(Number.isFinite(d0)?d0:0)/1200);
     lastF=f0;lastD=d0;lastQ=q0;
-    const f=RF_CLAMP((Number.isFinite(f0)?f0:4000)*Math.pow(2,(Number.isFinite(d0)?d0:0)/1200),20,RF_MAX);
+    const f=RF_CLAMP((Number.isFinite(f0)?f0:4000)*detScale,20,RF_MAX);
     const r=RF_CLAMP((Number.isFinite(q0)?q0:1)/20,0,1);
     if(model==='ladder'||model==='diode'){
      a=rfLookup(RF_A,f);fb=(model==='diode'?3.1:3.5)*RF_CLAMP(r+.38*feedback,0,1)*(1-.65*a);drive=model==='diode'?2.6:1.8;
-    }else if(model==='comb'){delay=RF_CLAMP(fs/Math.max(40,f*Math.pow(2,character*.5)),2.5,fs/40);fb=RF_CLAMP(.12+.78*r+.32*feedback,-.75,.90);}
+    }else if(model==='comb'){delay=RF_CLAMP(fs/Math.max(40,f*characterComb),2.5,fs/40);fb=RF_CLAMP(.12+.78*r+.32*feedback,-.75,.90);}
     else{
      g=rfLookup(RF_G,f);const rr=RF_CLAMP(r+.35*feedback,0,1);k=1/(.707+6*rr);
-     if(model==='formant'){g2=rfLookup(RF_G,f*2.45*Math.pow(2,character*.55));k=1/(2.5+6*rr);k2=1/(3.5+5*rr);}
-     if(model==='dual'){g2=rfLookup(RF_G,f*1.72*Math.pow(2,character*.55));k=1/(.8+3.8*rr);k2=1/(1.1+4.5*rr);}
+     if(model==='formant'){g2=rfLookup(RF_G,f*2.45*characterBands);k=1/(2.5+6*rr);k2=1/(3.5+5*rr);}
+     if(model==='dual'){g2=rfLookup(RF_G,f*1.72*characterBands);k=1/(.8+3.8*rr);k2=1/(1.1+4.5*rr);}
     }
    }
    for(let ch=0;ch<out.length;ch++){
