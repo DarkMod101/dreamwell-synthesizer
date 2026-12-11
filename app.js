@@ -1123,7 +1123,35 @@ let arpPlayedOrder = [];
 let arpActiveNote = null;
 let arpGateTimer = null;
 let arpClockGeneration=0, arpNextDeadline=0;
-let arpActiveVoice=null;
+let arpActiveVoice=null,arpActiveGateAt=0,arpUiTimer=null;
+// DreamWalker 13.8.0: one audio-clock grid, no catch-up bursts.
+const DB_WALKER_LEAD=.045, DB_WALKER_GATE_LEAD=.018;
+const dbWalkerDefault=[0,null,7,12,null,0,3,null,0,7,null,12,null,3,7,null];
+function dbWalkerNormalize(raw){const length=Number(raw?.length)===32?32:16;const values=Array.isArray(raw?.steps)?raw.steps:dbWalkerDefault;return {length,steps:Array.from({length:32},(_,i)=>{const v=values[i];return v===null||v===undefined||!Number.isFinite(Number(v))?null:Math.max(-24,Math.min(24,Math.round(Number(v))));})};}
+let dbWalkerPattern=dbWalkerNormalize({}),dbWalkerSelected=0,dbWalkerPlayhead=-1;
+function dbWalkerSnapshot(){return {length:dbWalkerPattern.length,steps:[...dbWalkerPattern.steps]};}
+function dbWalkerLoad(raw){dbWalkerPattern=dbWalkerNormalize(raw);dbWalkerSelected=0;dbWalkerPaint();}
+function dbWalkerStep(index,notes){const value=dbWalkerPattern.steps[index%dbWalkerPattern.length];return value===null||!notes.length?null:Math.min(...notes)*Math.pow(2,value/12);}
+function dbWalkerPaint(){
+ const panel=document.getElementById('dbWalkerSteps');if(!panel)return;
+ const custom=arpMode==='pattern';document.getElementById('dbWalkerEditor').hidden=!custom;document.getElementById('dbWalkerStop').disabled=!dreamArpEnabled;document.getElementById('dbWalkerReset').disabled=!dreamArpEnabled;
+ const status=document.getElementById('dbWalkerStatus');status.textContent=custom?'PATTERN · '+dbWalkerPattern.length+' STEPS · '+(dbWalkerPlayhead<0?'READY':'STEP '+String(dbWalkerPlayhead+1).padStart(2,'0')):'CLASSIC ARP · AUDIO CLOCK';
+ const length=document.getElementById('dbWalkerLength');length.value=String(dbWalkerPattern.length);
+ panel.replaceChildren();for(let i=0;i<dbWalkerPattern.length;i++){const b=document.createElement('button'),v=dbWalkerPattern.steps[i];b.type='button';b.dataset.walkerStep=String(i);b.className='db-walker-step';b.classList.toggle('selected',i===dbWalkerSelected);b.classList.toggle('playing',i===dbWalkerPlayhead);b.classList.toggle('rest',v===null);b.setAttribute('aria-pressed',String(i===dbWalkerSelected));const n=document.createElement('small');n.textContent=String(i+1).padStart(2,'0');const p=document.createElement('strong');p.textContent=v===null?'REST':(v>0?'+':'')+v;b.append(n,p);panel.append(b);}
+ const pitch=document.getElementById('dbWalkerPitch'),v=dbWalkerPattern.steps[dbWalkerSelected];pitch.value=v??0;document.getElementById('dbWalkerPitchValue').textContent=v===null?'REST':(v>0?'+':'')+v+' st';document.getElementById('dbWalkerRest').textContent=v===null?'ACTIVATE STEP':'MAKE REST';document.getElementById('dbWalkerRest').setAttribute('aria-pressed',String(v===null));
+}
+function dbWalkerMark(index){dbWalkerPlayhead=index;const p=document.getElementById('dbWalkerSteps');if(!p||arpMode!=='pattern')return;for(const b of p.children)b.classList.toggle('playing',Number(b.dataset.walkerStep)===index);document.getElementById('dbWalkerStatus').textContent='PATTERN · '+dbWalkerPattern.length+' STEPS · '+(index<0?'READY':'STEP '+String(index+1).padStart(2,'0'));}
+function dbWalkerStop(){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];refreshLatchedKeyHighlights();}
+function dbWalkerInit(){const el=id=>document.getElementById(id);if(!el('dbWalkerSteps'))return;
+ el('dbWalkerSteps').addEventListener('click',e=>{const b=e.target.closest('[data-walker-step]');if(!b)return;dbWalkerSelected=Number(b.dataset.walkerStep);dbWalkerPaint();});
+ el('dbWalkerLength').addEventListener('change',e=>{dbWalkerPattern.length=Number(e.target.value)===32?32:16;dbWalkerSelected=Math.min(dbWalkerSelected,dbWalkerPattern.length-1);dbWalkerPaint();refreshPlayingArpClock();});
+ el('dbWalkerPitch').addEventListener('input',e=>{dbWalkerPattern.steps[dbWalkerSelected]=Math.round(Number(e.target.value));dbWalkerPaint();});
+ el('dbWalkerRest').addEventListener('click',()=>{dbWalkerPattern.steps[dbWalkerSelected]=dbWalkerPattern.steps[dbWalkerSelected]===null?0:null;dbWalkerPaint();});
+ el('dbWalkerReset').addEventListener('click',()=>{if(arpTimer)refreshPlayingArpClock();else{arpStepIndex=0;dbWalkerMark(-1);}});
+ el('dbWalkerStop').addEventListener('click',()=>{if(dreamArpEnabled)dbWalkerStop();});
+ el('dbWalkerRotate').addEventListener('click',()=>{const n=dbWalkerPattern.length,s=dbWalkerPattern.steps;const v=s[n-1];for(let i=n-1;i>0;i--)s[i]=s[i-1];s[0]=v;dbWalkerPaint();});
+ dbWalkerPaint();
+}
 
 const arpRateLabels = {
   1: "1/4",
@@ -1443,7 +1471,7 @@ const genesisFilterIds=Object.keys(genesisFilterDefaults);
 function genesisFilterSettings(){return Object.fromEntries(genesisFilterIds.map(id=>[id,getValue(document.getElementById(id),genesisFilterDefaults[id])]));}
 function genesisFilterDisplay(){for(const id of genesisFilterIds){const el=document.getElementById(id+'Value');if(el)el.textContent=String(Number(document.getElementById(id).value))+(id==='filterKeyTrack'?'%':id==='filterEnvAmount'?' st':id==='filterEnvSustain'?'':' s');}}
 function genesisFilterCreate(ctx,filter,frequency){const s=genesisFilterSettings();filter.detune.value=1200*Math.log2(frequency/261.6255653005986)*s.filterKeyTrack/100;const src=ctx.createConstantSource();src.offset.value=0;src.connect(filter.detune);if(s.filterEnvAmount!==0)dbStartSynthSource(src);const now=ctx.currentTime,peak=s.filterEnvAmount*100;src.offset.setValueAtTime(0,now);src.offset.linearRampToValueAtTime(peak,now+s.filterEnvAttack);src.offset.linearRampToValueAtTime(peak*s.filterEnvSustain,now+s.filterEnvAttack+s.filterEnvDecay);return {src,settings:s,start:now};}
-function genesisFilterRelease(note,ctx,ampRelease){const e=note.genesisFilterEnv;if(!e)return;const t=ctx.currentTime,p=e.src.offset;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{const v=p.value;p.cancelScheduledValues(t);p.setValueAtTime(v,t);}p.linearRampToValueAtTime(0,t+Math.min(e.settings.filterEnvRelease,ampRelease));dbStopSynthSource(e.src,t+ampRelease+.05);}
+function genesisFilterRelease(note,ctx,ampRelease,at=ctx.currentTime){const e=note.genesisFilterEnv;if(!e)return;const t=at,p=e.src.offset;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{const v=p.value;p.cancelScheduledValues(t);p.setValueAtTime(v,t);}p.linearRampToValueAtTime(0,t+Math.min(e.settings.filterEnvRelease,ampRelease));dbStopSynthSource(e.src,t+ampRelease+.05);}
 function genesisFilterLive(note,id,value,ctx){const e=note?.genesisFilterEnv;if(!e)return;e.settings[id]=value;if(id==='filterKeyTrack'){note.filter.detune.setTargetAtTime(1200*Math.log2(note.fmFrequency/261.6255653005986)*value/100,ctx.currentTime,.035);note.agSecond?.detune.setTargetAtTime(1200*Math.log2(note.fmFrequency/261.6255653005986)*value/100,ctx.currentTime,.035);return;}if(id==='filterEnvAmount'||id==='filterEnvSustain'){if(e.settings.filterEnvAmount!==0)dbStartSynthSource(e.src);const p=e.src.offset,t=ctx.currentTime;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else p.cancelScheduledValues(t);p.setTargetAtTime(e.settings.filterEnvAmount*100*e.settings.filterEnvSustain,t,.035);}}
 
 function genesisSetControls(settings = {}) {
@@ -3341,7 +3369,7 @@ function sfStartEnvelope(note){
  p.linearRampToValueAtTime(sustain,start+attack+decay);
 }
 function sfEnvelopeAt(e,t){
- if(e.release){const r=e.release;return r.held*(1-sfClamp((t-r.start)/(r.end-r.start),0,1));}
+ if(e.release&&t>=e.release.start){const r=e.release;return r.held*(1-sfClamp((t-r.start)/(r.end-r.start),0,1));}
  const elapsed=t-e.start;
  if(elapsed<=0)return 0;
  if(elapsed<e.attack)return elapsed/e.attack;
@@ -3352,7 +3380,9 @@ function sfReleaseEnvelope(note,now,seconds){
  const w=note?.sfVoice,e=w?.envelope,p=w?.node.parameters.get('envelope');
  if(!p||!e)return;
  const held=sfEnvelopeAt(e,now),end=now+Math.max(.001,seconds);
- p.cancelScheduledValues(now);p.setValueAtTime(held,now);p.linearRampToValueAtTime(0,end);
+ p.cancelScheduledValues(now);
+ if(now>w.node.context.currentTime&&now>e.start&&now<=e.start+e.attack+e.decay)p.linearRampToValueAtTime(held,now);else p.setValueAtTime(held,now);
+ p.linearRampToValueAtTime(0,end);
  e.release={start:now,end,held};
 }
 function sfReleaseVoice(note,seconds){const w=note?.sfVoice;if(!w)return;
@@ -3576,7 +3606,7 @@ function agBuild(ctx,s,oscA,oscB,filter,field,env,nodes,sources){
  output.connect(field);return second;
 }
 
-function createNote(frequency, compactBinding=false) {
+function createNote(frequency, compactBinding=false, scheduledOnset=null) {
   const ctx = getAudioContext();
 
   const ag=agRead(),agNodes=[],agSources=[];
@@ -3969,7 +3999,7 @@ stereoPanner.connect(delayNode);
   noiseSource.start(ctx.currentTime, Math.random()*noiseSource.buffer.duration);
   // Give graph setup a short scheduling margin. Start at true zero, with
   // a 3 ms floor ramp before the original exponential attack.
-  dbAmpEnvelope.onset=ctx.currentTime+.008;
+  dbAmpEnvelope.onset=Math.max(ctx.currentTime+.008,Number.isFinite(scheduledOnset)?scheduledOnset:0);
   dbAmpEnvelope.start=dbAmpEnvelope.onset+.003;
   noteGain.gain.setValueAtTime(0,dbAmpEnvelope.onset);
   noteGain.gain.linearRampToValueAtTime(dbAmpEnvelope.initial,dbAmpEnvelope.start);
@@ -4183,7 +4213,7 @@ function playToyPianoKeyReleaseClick() {
     };
 }
 
-function playNote(frequency) {
+function playNote(frequency, scheduledOnset=null) {
     
   if (currentResonanceSource === "piano") {
     createPianoNote(frequency);
@@ -4247,7 +4277,7 @@ function playNote(frequency) {
     activeNotes.delete(oldestNoteId);
   }
 
-    const note = createNote(frequency);
+    const note = createNote(frequency,false,scheduledOnset);
 
   if (toyPianoKeyClickEnabled) {
       playToyPianoKeyDownClick();
@@ -4277,7 +4307,13 @@ function dbScheduleSynthRelease(note, now, seconds) {
   // Explicitly cancel and anchor the instantaneous envelope value. Chromium
   // can otherwise backdate a new exponential ramp to the last ADSR event.
   gain.cancelScheduledValues(now);
-  gain.setValueAtTime(held,now);
+  // If a release is prepared ahead of the beat, preserve the portion of the
+  // attack/decay ramp before that beat. A setValue event alone would truncate it.
+  const shape=note.dbAmpEnvelope;
+  if(shape&&now>note.noteGain.context.currentTime&&now>shape.onset&&now<=shape.start)gain.linearRampToValueAtTime(held,now);
+  else if(shape&&now>note.noteGain.context.currentTime&&now>shape.start&&now<=shape.start+shape.attack&&held>0)gain.exponentialRampToValueAtTime(held,now);
+  else if(shape&&now>note.noteGain.context.currentTime&&now>shape.start+shape.attack&&now<=shape.start+shape.attack+shape.decay)gain.linearRampToValueAtTime(held,now);
+  else gain.setValueAtTime(held,now);
   if(held>.001) {
     gain.exponentialRampToValueAtTime(.001,end);
     // Use the existing 50 ms source-stop margin to reach actual silence.
@@ -4299,8 +4335,8 @@ function dbRetireSynthTail(note,ctx) {
   if(!note.dbReleaseEnvelope)return;
   const now=ctx.currentTime,stop=now+.06;
   // Keep an already nearly completed tail on its original schedule.
-  if(note.dbReleaseEnvelope.end+.05<=stop)return;
-  const gain=note.noteGain.gain,held=dbSynthReleaseValue(note.dbReleaseEnvelope,now);
+  if(note.dbReleaseEnvelope.start<=now&&note.dbReleaseEnvelope.end+.05<=stop)return;
+  const gain=note.noteGain.gain,held=now<note.dbReleaseEnvelope.start?dbSynthEnvelopeAt(note.dbAmpEnvelope,now):dbSynthReleaseValue(note.dbReleaseEnvelope,now);
   gain.cancelScheduledValues(now);gain.setValueAtTime(held,now);
   gain.linearRampToValueAtTime(0,now+.04);
   note.dbReleaseEnvelope={start:now,end:now+.04,held,linear:true};
@@ -4331,7 +4367,7 @@ function dbTrackSynthTail(note,ctx){
     dbSynthReleaseTails.delete(oldest);dbRetireSynthTail(oldest,ctx);
   }
 }
-function stopNote(frequency) {
+function stopNote(frequency, scheduledRelease=null) {
   const noteId = String(frequency);
   const note = activeNotes.get(noteId);
 
@@ -4345,25 +4381,27 @@ if (note.release) {
     
   const ctx = getAudioContext();
   const release = note.dbBindingReleaseSeconds ?? getValue(releaseSlider, 0.5);
-  genesisFilterRelease(note,ctx,release);
+  const releaseAt=Math.max(ctx.currentTime,Number.isFinite(scheduledRelease)?scheduledRelease:0);
+  const releaseLead=Math.max(0,releaseAt-ctx.currentTime);
+  genesisFilterRelease(note,ctx,release,releaseAt);
 
-  dbScheduleSynthRelease(note,ctx.currentTime,Math.max(.001,release));
-  sfReleaseVoice(note,release+.06);
+  dbScheduleSynthRelease(note,releaseAt,Math.max(.001,release));
+  sfReleaseVoice(note,release+releaseLead+.06);
 
-  for(const src of note.agSources||[])try{src.stop(ctx.currentTime+release+.05);}catch(_){}
-  note.oscillatorA.stop(ctx.currentTime + release + 0.05);
-  note.oscillatorB.stop(ctx.currentTime + release + 0.05);
+  for(const src of note.agSources||[])try{src.stop(releaseAt+release+.05);}catch(_){}
+  note.oscillatorA.stop(releaseAt + release + 0.05);
+  note.oscillatorB.stop(releaseAt + release + 0.05);
 
   // Keep the polynomial harmonics inside the standard note release tail.
-  if (note.polynomialRing) note.polynomialRing.stop(release + 0.05);
-  if (note.dbRing) note.dbRing.stop(release + 0.05);
-  if (note.dbDrive) note.dbDrive.stop(release + 0.05);
-  if (note.dbSH) note.dbSH.stop(release + 0.05);
-  if (note.dbGate) note.dbGate.stop(release + 0.05);
-  note.spectralVoice?.stop(release + 0.05);
+  if (note.polynomialRing) note.polynomialRing.stop(release + releaseLead + 0.05);
+  if (note.dbRing) note.dbRing.stop(release + releaseLead + 0.05);
+  if (note.dbDrive) note.dbDrive.stop(release + releaseLead + 0.05);
+  if (note.dbSH) note.dbSH.stop(release + releaseLead + 0.05);
+  if (note.dbGate) note.dbGate.stop(release + releaseLead + 0.05);
+  note.spectralVoice?.stop(release + releaseLead + 0.05);
 
   if (note.resonantField) {
-    note.resonantField.stop(release + 0.05);
+    note.resonantField.stop(release + releaseLead + 0.05);
   }
 
 // ========================================
@@ -4373,7 +4411,7 @@ if (note.release) {
 if (note.fmModulator) {
 
 // FM Resonance — Independent Release
-const fmReleaseNow = ctx.currentTime;
+const fmReleaseNow = releaseAt;
 
 note.fmEnvelope.gain.cancelAndHoldAtTime(fmReleaseNow);
 note.fmEnvelope.gain.setTargetAtTime(
@@ -4383,7 +4421,7 @@ note.fmEnvelope.gain.setTargetAtTime(
 );
     
     const fmStopTime =
-        ctx.currentTime + release + 0.05;
+        releaseAt + release + 0.05;
 
     dbStopSynthSource(note.fmModulator, fmStopTime);
 
@@ -4395,26 +4433,26 @@ note.fmEnvelope.gain.setTargetAtTime(
 }
     
 if (note.subOscillator) {
-  note.subOscillator.stop(ctx.currentTime + release + 0.05);
+  note.subOscillator.stop(releaseAt + release + 0.05);
 
 
 }
   
 if (note.noiseSource) {
   if (note.noiseSource.textureLFO) {
-    note.noiseSource.textureLFO.stop(ctx.currentTime + release + 0.05);
+    note.noiseSource.textureLFO.stop(releaseAt + release + 0.05);
 
 
   }
 
-  note.noiseSource.stop(ctx.currentTime + release + 0.05);
+  note.noiseSource.stop(releaseAt + release + 0.05);
 
 
 }
   
   if (note.lfoNodes) {
-    dbStopSynthSource(note.lfoNodes.second, ctx.currentTime + release + 0.05);
-    dbStopSynthSource(note.lfoNodes.lfo, ctx.currentTime + release + 0.05);
+    dbStopSynthSource(note.lfoNodes.second, releaseAt + release + 0.05);
+    dbStopSynthSource(note.lfoNodes.lfo, releaseAt + release + 0.05);
 
 
   }
@@ -4423,7 +4461,7 @@ if (note.livingTextureNodes) {
   note.livingTextureNodes.forEach((node) => {
     try {
       if (node.stop) {
-        node.stop(ctx.currentTime + release + 0.05);
+        node.stop(releaseAt + release + 0.05);
       }
 
     } catch (error) {
@@ -4435,7 +4473,7 @@ if (note.livingTextureNodes) {
 if (note.unisonOscillators) {
   note.unisonOscillators.forEach(({ osc, gain, pan }) => {
     try {
-      dbStopSynthSource(osc, ctx.currentTime + release + 0.05);
+      dbStopSynthSource(osc, releaseAt + release + 0.05);
     } catch (error) {
       // Safe cleanup
     }
@@ -4489,107 +4527,79 @@ function getArpNotes() {
   return notes.sort((a, b) => a - b);
 }
 
-function dbArpReleaseActive(){
-  const note=arpActiveNote,voice=arpActiveVoice;
-  arpActiveNote=null;arpActiveVoice=null;
-  if(note!==null&&(!voice||activeNotes.get(String(note))===voice))stopNote(note);
+function dbArpReleaseActive(at=null){
+ const note=arpActiveNote,voice=arpActiveVoice;
+ arpActiveNote=null;arpActiveVoice=null;arpActiveGateAt=0;
+ if(note!==null&&(!voice||activeNotes.get(String(note))===voice))stopNote(note,voice&&!voice.release?at:null);
 }
-function playArpStep(deadline=performance.now()) {
-  const notes = getArpNotes();
-
-  if (!dreamArpEnabled || notes.length === 0) {
-    stopDreamArp();
-    return;
-  }
-
-  if (arpGateTimer) {
-    clearTimeout(arpGateTimer);
-    arpGateTimer = null;
-  }
-
-  dbArpReleaseActive();
-  let note;
-
-if (arpMode === "down") {
-  note = notes[(notes.length - 1) - (arpStepIndex % notes.length)];
-  arpStepIndex++;
-} else if (arpMode === "updown") {
-  if (notes.length === 1) {
-    note = notes[0];
-    arpStepIndex = 0;
-    arpDirection = 1;
-  } else {
-    arpStepIndex = Math.max(0, Math.min(notes.length - 1, arpStepIndex));
-    note = notes[arpStepIndex];
-    if (arpStepIndex === notes.length - 1) arpDirection = -1;
-    else if (arpStepIndex === 0) arpDirection = 1;
-    arpStepIndex += arpDirection;
-  }
-} else if (arpMode === "random") {
-  note = notes[Math.floor(Math.random() * notes.length)];
-} else {
-  note = notes[arpStepIndex % notes.length];
-  arpStepIndex++;
+function playArpStep(deadline=getAudioContext().currentTime) {
+ const notes=getArpNotes(),ctx=getAudioContext();
+ if(!dreamArpEnabled||!notes.length){stopDreamArp();return;}
+ if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}
+ if(arpActiveNote!==null)dbArpReleaseActive(arpActiveGateAt);
+ const index=arpStepIndex++;let note;
+ if(arpMode==='pattern')note=dbWalkerStep(index,notes);
+ else if(arpMode==='down')note=notes[notes.length-1-index%notes.length];
+ else if(arpMode==='updown'){const period=Math.max(1,2*(notes.length-1)),p=index%period;note=notes[p<notes.length?p:period-p];}
+ else if(arpMode==='random')note=notes[Math.floor(Math.random()*notes.length)];
+ else note=notes[index%notes.length];
+ const generation=arpClockGeneration,interval=getArpIntervalMs()/1000;
+ if(arpMode==='pattern'){
+  if(arpUiTimer)clearTimeout(arpUiTimer);
+  arpUiTimer=setTimeout(()=>{arpUiTimer=null;if(generation===arpClockGeneration)dbWalkerMark(index%dbWalkerPattern.length);},Math.max(0,(deadline-ctx.currentTime)*1000));
+ }
+ if(note===null||!Number.isFinite(note))return;
+ const native=currentResonanceSource==='synth';
+ playNote(note,native?deadline:null);
+ arpActiveNote=note;arpActiveVoice=activeNotes.get(String(note))||null;
+ if(arpActiveVoice&&!arpActiveVoice.release)arpActiveVoice.dbArpVoice=true;
+ const actual=arpActiveVoice?.dbAmpEnvelope?.onset??Math.max(deadline,ctx.currentTime);
+ arpActiveGateAt=Math.max(actual+.003,deadline+interval*arpGate);
+ const releaseLead=arpActiveVoice&&!arpActiveVoice.release?DB_WALKER_GATE_LEAD:0;
+ function gate(){
+  if(generation!==arpClockGeneration)return;
+  if(ctx.state!=='running'||ctx.currentTime+.001<arpActiveGateAt-releaseLead){arpGateTimer=setTimeout(gate,Math.max(8,(arpActiveGateAt-releaseLead-ctx.currentTime)*1000));return;}
+  arpGateTimer=null;dbArpReleaseActive(arpActiveGateAt);
+ }
+ arpGateTimer=setTimeout(gate,Math.max(0,(arpActiveGateAt-releaseLead-ctx.currentTime)*1000));
 }
-  playNote(note);
-
-  arpActiveNote = note;
-  arpActiveVoice=activeNotes.get(String(note))||null;
-  if(arpActiveVoice&&!arpActiveVoice.release)arpActiveVoice.dbArpVoice=true;
-  const generation=arpClockGeneration;
-  const interval=getArpIntervalMs();
-  const gateDuration=Math.max(0,Math.min(interval*arpGate,deadline+interval-performance.now()));
-  arpGateTimer=setTimeout(()=>{
-    if(generation!==arpClockGeneration)return;
-    arpGateTimer=null;dbArpReleaseActive();
-  },gateDuration);
-}
-
-  
-// Deadline-based clock: timing errors never accumulate into the next beat.
-// A missed step is skipped, not replayed in a CPU-heavy burst. Full sample-
-// accurate lookahead scheduling and authored patterns are a separate release.
+// Time values share a single unit: seconds when called by the audio clock.
 function dbArpClockPlan(now,deadline,interval,gate){
-  const elapsed=Math.max(0,now-deadline),missed=Math.floor(elapsed/interval);
-  const due=deadline+missed*interval;
-  return {due,next:due+interval,play:now-due<interval*.5};
+ const elapsed=Math.max(0,now-deadline),missed=Math.floor(elapsed/interval);
+ const due=deadline+missed*interval;
+ return {due,next:due+interval,missed,play:now-due<interval*.5};
 }
 function dbArpSchedule(generation){
-  arpTimer=setTimeout(()=>{
-    if(generation!==arpClockGeneration)return;
-    if(!dreamArpEnabled||!arpHeldNotes.size){stopDreamArp();return;}
-    const interval=getArpIntervalMs(),now=performance.now();
-    if(now+0.5<arpNextDeadline){dbArpSchedule(generation);return;}
-    const tick=dbArpClockPlan(now,arpNextDeadline,interval,arpGate);
-    arpNextDeadline=tick.next;
-    if(tick.play&&(!audioContext||audioContext.state==='running'))playArpStep(tick.due);
-    else {if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}dbArpReleaseActive();}
-    if(generation===arpClockGeneration)dbArpSchedule(generation);
-  },Math.max(0,arpNextDeadline-performance.now()));
-}
-function startDreamArp() {
-  if (arpTimer||!dreamArpEnabled||!arpHeldNotes.size) return;
-  arpStepIndex=0;arpDirection=1;
-  const generation=++arpClockGeneration,now=performance.now();
-  arpNextDeadline=now+getArpIntervalMs();
-  playArpStep(now);
+ const ctx=audioContext;if(!ctx)return;
+ const lead=currentResonanceSource==='synth'?DB_WALKER_LEAD:0;
+ arpTimer=setTimeout(()=>{
+  if(generation!==arpClockGeneration)return;
+  if(!dreamArpEnabled||!arpHeldNotes.size){stopDreamArp();return;}
+  if(ctx.state!=='running'){dbArpSchedule(generation);return;}
+  const interval=getArpIntervalMs()/1000,now=ctx.currentTime;
+  if(now+.002<arpNextDeadline-lead){dbArpSchedule(generation);return;}
+  const tick=dbArpClockPlan(now,arpNextDeadline,interval,arpGate);arpNextDeadline=tick.next;
+  arpStepIndex+=tick.missed;
+  if(tick.play)playArpStep(tick.due);
+  else{arpStepIndex++;if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}dbArpReleaseActive();}
   if(generation===arpClockGeneration)dbArpSchedule(generation);
+ },Math.max(8,(arpNextDeadline-lead-ctx.currentTime)*1000));
 }
-
-function stopDreamArp() {
-  ++arpClockGeneration;
-  if (arpTimer) {
-    clearTimeout(arpTimer);
-    arpTimer = null;
-  }
-
-if (arpGateTimer) {
-    clearTimeout(arpGateTimer);
-    arpGateTimer = null;
+function startDreamArp(){
+ if(arpTimer||!dreamArpEnabled||!arpHeldNotes.size)return;
+ const ctx=getAudioContext();arpStepIndex=0;arpDirection=1;
+ const generation=++arpClockGeneration;arpNextDeadline=ctx.currentTime+DB_WALKER_LEAD+.012;
+ dbArpSchedule(generation);
 }
-  
-  dbArpReleaseActive();
-  arpStepIndex = 0;arpDirection=1;
+function stopDreamArp(){
+ ++arpClockGeneration;
+ if(arpTimer){clearTimeout(arpTimer);arpTimer=null;}
+ if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}
+ if(arpUiTimer){clearTimeout(arpUiTimer);arpUiTimer=null;}
+ dbArpReleaseActive();
+ // Cancel prepared future notes, including ones already scheduled to release.
+ if(audioContext)for(const v of dbSynthReleaseTails)if(v.dbArpVoice&&v.dbReleaseEnvelope?.start>audioContext.currentTime)dbRetireSynthTail(v,audioContext);
+ arpStepIndex=0;arpDirection=1;dbWalkerMark(-1);
 }
 
 function setKeyActive(frequency, active) {
@@ -18563,7 +18573,7 @@ function applyPresetSettings(preset) {
     dreamArpEnabled = preset.arpEnabled === true;
     arpLatchEnabled = preset.arpLatch === true;
     arpRate = Math.max(1, Math.min(4, Number(preset.arpRate ?? 2) || 2));
-    arpMode = ["up", "down", "updown", "random", "asPlayed"].includes(preset.arpMode) ? preset.arpMode : "up";
+    arpMode = ["up", "down", "updown", "random", "asPlayed", "pattern"].includes(preset.arpMode) ? preset.arpMode : "up";
     arpGate = Math.max(0.1, Math.min(1, Number(preset.arpGate ?? .7)));
     arpTempo = Math.max(40, Math.min(220, Number(preset.arpTempo ?? 100)));
     if (dreamArpEnabledCheckbox) dreamArpEnabledCheckbox.checked = dreamArpEnabled;
@@ -18575,6 +18585,7 @@ function applyPresetSettings(preset) {
     if (arpRateValue) arpRateValue.textContent = arpRateLabels[arpRate];
     if (arpGateValue) arpGateValue.textContent = `${Math.round(arpGate * 100)}%`;
     if (arpTempoValue) arpTempoValue.textContent = `${Math.round(arpTempo)} BPM`;
+    dbWalkerLoad(preset.dreamWalkerPattern);
 
     // Legacy factory/user presets are neutral by default. Explicit new
     // resonant-field values are remembered in newly saved user presets.
@@ -19173,6 +19184,7 @@ function getCurrentPresetSettings() {
     arpMode: arpMode,
     arpGate: arpGate,
     arpTempo: arpTempo,
+    dreamWalkerPattern: dbWalkerSnapshot(),
     // Performance state (latched keys / held notes) is intentionally not saved.
   };
 }
@@ -19314,6 +19326,7 @@ document.getElementById("importNamedPresets")?.addEventListener("change", async 
 
 dreamArpEnabledCheckbox.addEventListener("change", () => {
   dreamArpEnabled = dreamArpEnabledCheckbox.checked;
+  dbWalkerPaint();
   if (!dreamArpEnabled) {
     stopDreamArp();
     arpHeldNotes.clear();
@@ -19372,9 +19385,12 @@ arpModeSelect.addEventListener("change", () => {
   arpMode = arpModeSelect.value;
   arpStepIndex = 0;
   arpDirection = 1;
+  dbWalkerPaint();
+  refreshPlayingArpClock();
 });
 
 arpRateValue.textContent = arpRateLabels[arpRate];
+dbWalkerInit();
 
 keys.forEach((key) => {
   key.addEventListener("mousedown", () => {
