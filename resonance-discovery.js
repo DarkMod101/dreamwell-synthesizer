@@ -16,7 +16,7 @@ const groups=[
  ['presence','Presence & Deep Dream Orbit','presence drift stereoWidth deepDreamOrbit'],
  ['industrial','Industrial DSP','dbPitchEnvEnabled dbPitchEnvAmount dbPitchEnvAttack dbPitchEnvDecay dbPitchEnvCurve dbRingEnabled dbRingFrequency dbRingDepth dbRingMode dbDriveEnabled dbDriveAmount dbDriveMix dbDriveTone dbDriveCharacter dbSHEnabled dbSHRate dbSHDepth dbSHDestination dbGateEnabled dbGateBpm dbGateDivision dbGateDepth dbGateDuty'],
  ['envelopes','Envelopes & LFOs','attack decay sustain release filterEnvAmount filterEnvAttack filterEnvDecay filterEnvSustain filterEnvRelease lfoRate lfoAmount lfoDestination gLfo1Wave gLfo1Sync gLfo2Wave gLfo2Sync gLfo2Rate gLfo2Amount gLfo2Dest'],
- ['arp','Arpeggiator (Single only)','arpEnabled arpRate arpMode arpGate arpTempo',true],
+ ['arp','Arpeggiator (Single only)','arpEnabled arpRate arpMode arpGate arpTempo dreamWalkerPattern',true],
  ['fx','Atmospheric / global FX (Single only)','reverbMix reverbDecay delayMix delayFeedback genesisModFx genesisFx',true]
 ].map(([id,label,keys,single=false])=>({id,label,keys:keys.split(' '),single}));
 const fields=new Set(groups.flatMap(g=>g.keys));
@@ -80,7 +80,7 @@ function paint(){const panel=$('dbDiscovery');if(!panel||!initialized)return;con
 }
 function status(text){$('dbDiscoveryStatus').textContent=text;}
 function options(t,scope){return {scope,character:$('dbDiscoveryCharacter').value,profile:$('dbDiscoveryProfile').value,routeCount:$('dbDiscoveryRouteCount').value,allowed:[...document.querySelectorAll('[data-discovery-allow]:checked')].map(e=>e.value),single:t.single,locks:t.record.locks,routeLocks:t.record.routeLocks};}
-function donors(){const out=[];for(const bank of Object.values(presetBanks))for(const p of Object.values(bank)){if(p?.settings&&(p.engine||p.settings.engine||'synth')==='synth')out.push(dbReleaseCompletePatch(p.settings,'synth'));}return out;}
+function donors(){const out=[];for(const bank of Object.values(presetBanks))for(const p of Object.values(bank)){if(p?.settings&&(p.engine||p.settings.engine||'synth')==='synth')out.push({...dbReleaseCompletePatch(p.settings,'synth'),dreamWalkerPattern:dbWalkerNormalize(p.settings.dreamWalkerPattern)});}return out;}
 function isHeld(){return dbGetMode()==='off'?activeNotes.size>0||arpHeldNotes.size>0:dbHeldLayers.size>0;}
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
 function act(op){try{const ts=targets(),scope=$('dbDiscoveryScope').value;if(!ts.length)return;const pool=op==='random'&&scope!=='routes'?donors():[];
