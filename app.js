@@ -715,6 +715,10 @@ const pianoVoicing = {
 
 
 const activeNotes = new Map();
+// Release 14.0: physical MIDI keys, channel pedals and independently latched roots.
+const midiState={access:null,input:null,pressed:new Map(),deferred:new Set(),sustain:new Set(),latched:new Map(),channel:'all',curve:'linear',last:null};
+const midiRootVelocity=new Map();
+const midiPendingChoir=new Map();
 
 // ========================================
 // DREAM BINDER — LIVE FM RESONANCE FOR HELD / LATCHED NOTES
@@ -1137,7 +1141,7 @@ function dwBindingInput(){return dreamArpEnabled&&dwBindingEnabled&&dwBindingSup
 function dwSequenceSnapshot(){return {arpEnabled:true,arpMode:'pattern',arpRate,arpTempo,arpGate,dreamWalkerPattern:dbWalkerSnapshot()};}
 function dwSourceSequence(side){const patch=dbSettingsForLayer(dbUI[side]?.value);const raw=patch?.engine==='evolution'?patch.evolution?.dreamWalkerSequence:patch?.settings;return raw?.arpMode==='pattern'&&raw.dreamWalkerPattern?raw:null;}
 function dwBindingPaint(){const panel=document.getElementById('dwBindingPanel');if(!panel)return;const binding=dwBindingMode();panel.hidden=!binding;if(!binding)return;const eligible=dwBindingSupported();const check=document.getElementById('dwBindingEnable');check.checked=dwBindingEnabled;check.disabled=!eligible;document.getElementById('dwBindingInfo').textContent=!eligible?'Shared sequencing requires Synth-only sources within the device layer budget. Mixed or oversized Bindings play normally.':dwBindingEnabled?'SHARED CLOCK · A + B · independent sounds and Nexus routes. Enable Dream Arpeggiator to play.':'MANUAL BINDING · Enable shared sequencing to use DreamWalker with these sources.';for(const side of ['A','B'])document.getElementById('dwRecall'+side).disabled=!eligible||!dwSourceSequence(side);}
-function dwResetBindingPerformance(){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];dbReleaseAllBindings();clearKeyHighlights();}
+function dwResetBindingPerformance(){stopDreamArp();arpHeldNotes.clear();midiRootVelocity.clear();arpPlayedOrder=[];dbReleaseAllBindings();clearKeyHighlights();}
 function dwRecallSequence(side){const raw=dwSourceSequence(side);if(!raw||!dwBindingSupported())return;dwResetBindingPerformance();dwBindingEnabled=true;dreamArpEnabled=true;arpMode='pattern';arpRate=Math.max(1,Math.min(4,Math.round(Number(raw.arpRate)||2)));arpTempo=Math.max(40,Math.min(220,Number(raw.arpTempo)||100));arpGate=Math.max(.1,Math.min(1,Number(raw.arpGate)||.7));dreamArpEnabledCheckbox.checked=true;arpModeSelect.value=arpMode;arpRateSlider.value=arpRate;arpRateValue.textContent=arpRateLabels[arpRate];arpTempoSlider.value=arpTempo;arpTempoValue.textContent=`${arpTempo} BPM`;arpGateSlider.value=Math.round(arpGate*100);arpGateValue.textContent=`${Math.round(arpGate*100)}%`;dbWalkerLoad(raw.dreamWalkerPattern);dwBindingPaint();}
 
 // DreamWalker 13.8.0: one audio-clock grid, no catch-up bursts.
@@ -1190,7 +1194,7 @@ function dbWalkerPaint(){
 function dwArtPaint(){const el=id=>document.getElementById(id),i=dbWalkerSelected,art=dbWalkerPattern.articulation[i],v=dbWalkerPattern.steps[i];if(!el('dwArtVelocity'))return;el('dwArtStep').textContent=String(i+1).padStart(2,'0')+(v===null?' · REST':'');el('dwArtVelocity').value=art.velocity;el('dwArtVelocityValue').textContent=art.velocity+'%';el('dwArtGate').value=String(art.gate);el('dwArtAccent').textContent=art.accent?'ACCENT ON':'ACCENT OFF';el('dwArtAccent').setAttribute('aria-pressed',String(art.accent));el('dwArtTie').textContent=art.tie?'TIE ON':'TIE OFF';el('dwArtTie').setAttribute('aria-pressed',String(art.tie));el('dwArtStatus').textContent=v===null?'Rest · articulation retained for later note entry.':art.tie?(dwTieValid(dbWalkerPattern,i)?'Tied to next matching pitch · no retrigger.':'Tie waiting for next step with matching pitch.'): 'Gate '+(art.gate?art.gate+'%':'follows global Gate')+' · '+(art.accent?'accent +20%':'normal attack');}
 function dwPhysicsPaint(){const el=id=>document.getElementById(id);if(!el('dwSwing'))return;const p=dbWalkerPattern.physics;for(const [id,key] of [['dwSwing','swing'],['dwDensity','density'],['dwEvolution','evolution'],['dwHumanize','humanize']])el(id).value=String(p[key]);el('dwProbability').value=String(dbWalkerPattern.articulation[dbWalkerSelected].probability);el('dwPhysicsStep').textContent=String(dbWalkerSelected+1).padStart(2,'0');const pending=arpMode==='pattern'&&arpTimer&&Math.abs(arpClockSwing-p.swing/100)>1e-8;el('dwPhysicsStatus').textContent=`Seed ${p.seed} · ${pending?'Swing '+Math.round(arpClockSwing*100)+'% active; Reset Phase to apply '+p.swing+'%.':'Swing '+p.swing+'% · quantized pair timing.'}`;}
 function dbWalkerMark(index,performance=''){const old=dbWalkerPlayhead;dbWalkerPlayhead=index;window.dbLivingCrystalStep?.(index,performance,dbWalkerPattern.articulation[index]?.accent===true,arpLatchEnabled,dbWalkerPattern.length);const p=document.getElementById('dbWalkerSteps');if(!p||arpMode!=='pattern')return;const grid=document.getElementById('dwPitchGrid');if(old!==index){if(old>=0){p.children[old]?.classList.remove('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${old}"]`))b.classList.remove('playing');}if(index>=0){p.children[index]?.classList.add('playing');if(grid)for(const b of grid.querySelectorAll(`[data-dw-col="${index}"]`))b.classList.add('playing');}}document.getElementById('dbWalkerStatus').textContent='PATTERN · '+dbWalkerPattern.length+' STEPS · '+(index<0?'READY':'STEP '+String(index+1).padStart(2,'0')+(performance?' · '+performance:''));}
-function dbWalkerStop(){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];refreshLatchedKeyHighlights();}
+function dbWalkerStop(){stopDreamArp();arpHeldNotes.clear();midiRootVelocity.clear();arpPlayedOrder=[];refreshLatchedKeyHighlights();}
 function dbWalkerInit(){const el=id=>document.getElementById(id);if(!el('dbWalkerSteps'))return;
  el('dwBindingEnable')?.addEventListener('change',e=>{dwResetBindingPerformance();dwBindingEnabled=e.target.checked&&dwBindingSupported();dwBindingPaint();});for(const side of ['A','B'])el('dwRecall'+side)?.addEventListener('click',()=>dwRecallSequence(side));
  el('dbWalkerSteps').addEventListener('click',e=>{const b=e.target.closest('[data-walker-step]');if(!b)return;dbWalkerSelected=Number(b.dataset.walkerStep);dwSliderGesture=false;dwReveal();dbWalkerPaint();});
@@ -4287,18 +4291,20 @@ function playToyPianoKeyReleaseClick() {
 function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
     
   if (currentResonanceSource === "piano") {
-    createPianoNote(frequency);
+    createPianoNote(frequency,"single",stepVelocity);
     return;
   }
 
   if (currentResonanceSource === "choir") {
      
       if (!choirAhC3Buffer) {
+    const pendingKey=String(frequency), token={};
+    midiPendingChoir.set(pendingKey,token);
     loadChoirAhC3Sample().then((buffer) => {
-        if (buffer) {
-            playNote(frequency);
-        }
-    });
+        if(midiPendingChoir.get(pendingKey)!==token)return;
+        midiPendingChoir.delete(pendingKey);
+        if(buffer && currentResonanceSource==='choir' && dbGetMode()==='off') playNote(frequency,null,stepVelocity);
+    }).catch(()=>{if(midiPendingChoir.get(pendingKey)===token)midiPendingChoir.delete(pendingKey);});
 
     return;
 }
@@ -4320,7 +4326,7 @@ function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
     }
 
     const choirVoice =
-        createChoirNote(frequency);
+        createChoirNote(frequency,"single",stepVelocity);
 
     activeNotes.set(
         noteId,
@@ -4469,6 +4475,7 @@ function dbTrackSynthTail(note,ctx){
 }
 function stopNote(frequency, scheduledRelease=null) {
   const noteId = String(frequency);
+  midiPendingChoir.delete(noteId);
   const note = activeNotes.get(noteId);
 
   if (!note) return;
@@ -4607,6 +4614,7 @@ if (note.unisonOscillators) {
 }
 
 function stopAllNotes() {
+  midiPendingChoir.clear();
   activeNotes.forEach((note, noteId) => {
     stopNote(Number(noteId));
   });
@@ -4661,10 +4669,12 @@ function playArpStep(deadline=getAudioContext().currentTime) {
  if(skipped)return;
  if(note===null||!Number.isFinite(note))return;
  if(!art.play){arpSkipUntil=index+art.span-1;return;}
- if(pattern)note=Math.min(...notes)*Math.pow(2,art.pitch/12);
+ const root=pattern?Math.min(...notes):note;
+ art.velocity=Math.max(.01,Math.min(1.2,art.velocity*(midiRootVelocity.get(String(root))??1)));
+ if(pattern)note=root*Math.pow(2,art.pitch/12);
  if(dwBindingClock){
   const entry=dbBindingSequencePress(note,deadline,art.velocity);if(!entry)return;dwBindingActiveEntry=entry;arpActiveVoice=null;
- }else{playNote(note,native?deadline:null,native?art.velocity:1);arpActiveVoice=activeNotes.get(String(note))||null;}
+ }else{playNote(note,native?deadline:null,art.velocity);arpActiveVoice=activeNotes.get(String(note))||null;}
  arpActiveNote=note;
   if(arpActiveVoice&&!arpActiveVoice.release){arpActiveVoice.dbArpVoice=true;arpActiveVoice.dbBindingReleaseSeconds=getValue(releaseSlider,.5);}
  const actual=dwBindingActiveEntry?Math.max(deadline,ctx.currentTime,...dwBindingActiveEntry.layers.map(l=>l.voice?.dbAmpEnvelope?.onset||0)):arpActiveVoice?.dbAmpEnvelope?.onset??Math.max(deadline,ctx.currentTime);
@@ -4726,7 +4736,7 @@ function stopDreamArp(){
 
 function setKeyActive(frequency, active) {
   keys.forEach((key) => {
-    if (Number(key.dataset.currentNote) === Number(frequency)) {
+    if (getKeyFrequency(key) === Number(frequency)) {
       key.classList.toggle("key-active", active);
     }
   });
@@ -4734,7 +4744,7 @@ function setKeyActive(frequency, active) {
 
 function setKeyLatched(frequency, latched) {
   keys.forEach((key) => {
-    if (Number(key.dataset.currentNote) === Number(frequency)) {
+    if (getKeyFrequency(key) === Number(frequency)) {
       key.classList.toggle("key-latched", latched);
     }
   });
@@ -4759,8 +4769,8 @@ function clearKeyHighlights() {
   });
 }
 
-function beginInputNote(frequency) {
-    if (!dwBindingInput() && dbBindingPress(frequency)) return;
+function beginInputNote(frequency, performanceVelocity=1) {
+    if (!dwBindingInput() && dbBindingPress(frequency,performanceVelocity)) return;
     const noteId = String(frequency);
 
         // Track physical key movement independently
@@ -4783,6 +4793,7 @@ function beginInputNote(frequency) {
             arpHeldNotes.has(noteId)
         ) {
             arpHeldNotes.delete(noteId);
+            midiRootVelocity.delete(noteId);
 
             arpPlayedOrder =
                 arpPlayedOrder.filter(
@@ -4800,6 +4811,7 @@ function beginInputNote(frequency) {
         }
 
         arpHeldNotes.add(noteId);
+        midiRootVelocity.set(noteId,performanceVelocity);
 
         if (
             !arpPlayedOrder.includes(
@@ -4823,6 +4835,7 @@ function beginInputNote(frequency) {
     if (arpLatchEnabled) {
         if (arpHeldNotes.has(noteId)) {
             arpHeldNotes.delete(noteId);
+            midiRootVelocity.delete(noteId);
 
             stopNote(frequency);
 
@@ -4835,11 +4848,12 @@ function beginInputNote(frequency) {
         }
 
         arpHeldNotes.add(noteId);
+        midiRootVelocity.set(noteId,performanceVelocity);
 
         setKeyActive(frequency, true);
         setKeyLatched(frequency, true);
 
-        playNote(frequency);
+        playNote(frequency,null,performanceVelocity);
 
         return;
     }
@@ -4849,7 +4863,7 @@ function beginInputNote(frequency) {
     // ========================================
 
     setKeyActive(frequency, true);
-    playNote(frequency);
+    playNote(frequency,null,performanceVelocity);
     refreshLatchedKeyHighlights();
 }
 
@@ -4883,9 +4897,8 @@ function endInputNote(frequency) {
             return;
         }
 
-        arpHeldNotes.delete(
-            String(frequency)
-        );
+        arpHeldNotes.delete(noteId);
+        midiRootVelocity.delete(noteId);
 
         setKeyLatched(
             frequency,
@@ -4919,8 +4932,12 @@ function updateKeyboardOctave() {
   // In particular, keep Binding entries (including pending Choir layers and
   // deferred blend sides) intact. Their original frequency remains their key.
   if (!arpLatchEnabled) {
-    dbReleaseAllBindings();
-    stopAllNotes();
+    if(midiState.pressed.size){
+      // Octave buttons affect the on-screen keyboard only, not a hardware key.
+      const touchPitches=new Set([...activeTouchKeys.values()].map(p=>p.frequency).concat([...activeMouseKeys.values()]));
+      activeTouchKeys.clear();activeMouseKeys.clear();
+      for(const f of touchPitches)if(!midiHasPitch(f))endInputNote(f);
+    }else{dbReleaseAllBindings();stopAllNotes();}
   }
   keys.forEach((key) => {
     const baseFrequency = Number(key.dataset.note);
@@ -4932,10 +4949,12 @@ function updateKeyboardOctave() {
     octaveDisplay.textContent = `Shift: ${octaveShift > 0 ? "+" : ""}${octaveShift}`;
   }
   refreshLatchedKeyHighlights();
+  for(const [key,f] of midiState.pressed)if(!midiState.deferred.has(key))setKeyActive(f,true);
 }
 
 function getKeyFrequency(key) {
-  return Number(key.dataset.currentNote || key.dataset.note);
+  const f=Number(key.dataset.note)*Math.pow(2,octaveShift);
+  return midiFrequency(Math.round(69+12*Math.log2(f/440)));
 }
 
 function getKeyFromPoint(x, y) {
@@ -4949,7 +4968,7 @@ function startTouchNote(touch) {
 
   const frequency = getKeyFrequency(key);
   activeTouchKeys.set(touch.identifier, {key, frequency});
-  beginInputNote(frequency);
+  midiTouchBegin(frequency);
 }
 
 function moveTouchNote(touch) {
@@ -4958,11 +4977,11 @@ function moveTouchNote(touch) {
 
   if (!newKey || newKey === oldPress?.key) return;
 
-  if (oldPress) endInputNote(oldPress.frequency);
+  if (oldPress) {activeTouchKeys.delete(touch.identifier);midiTouchEnd(oldPress.frequency);}
 
   const frequency = getKeyFrequency(newKey);
   activeTouchKeys.set(touch.identifier, {key:newKey, frequency});
-  beginInputNote(frequency);
+  midiTouchBegin(frequency);
 }
 
 function stopTouchNote(touch) {
@@ -4970,7 +4989,7 @@ function stopTouchNote(touch) {
   if (!press) return;
 
   activeTouchKeys.delete(touch.identifier);
-  endInputNote(press.frequency);
+  midiTouchEnd(press.frequency);
 }
 
 function bindSlider(slider, callback) {
@@ -16531,7 +16550,7 @@ function stealOldestChoirVoice() {
     }
 }
 
-function createChoirNote(frequency, dbVoiceKey = "single") {
+function createChoirNote(frequency, dbVoiceKey = "single", performanceVelocity=1) {
     const ctx = getAudioContext();
     const now = ctx.currentTime;
     const dbVoiceRelease = dbVoiceKey === "single" ? null : getValue(releaseSlider,3.8);
@@ -16812,7 +16831,7 @@ scheduleChoirSampleSegment(now);
         )
     );
 
-    const choirPeak = 1.5;
+    const choirPeak = 1.5 * Math.max(.01,Math.min(1.2,performanceVelocity));
 
     choirVoiceOut.gain.setValueAtTime(
         0.0001,
@@ -17892,7 +17911,7 @@ return choirVoice;
 // ========================================
 
 
-function createPianoNote(frequency, dbVoiceKey = "single") {
+function createPianoNote(frequency, dbVoiceKey = "single", performanceVelocity=1) {
     const ctx = getAudioContext();
   const now = ctx.currentTime;
 
@@ -18016,7 +18035,7 @@ const pianoRelease =
     Math.min(5.0, Math.max(1.2, getValue(releaseSlider, 2.8)));
 
 const pianoPeak =
-    0.30 + (presence * 0.075);
+    (0.30 + (presence * 0.075)) * Math.max(.01,Math.min(1.2,performanceVelocity));
 const pianoTailEnd =
     now + pianoAttack + pianoDecay + pianoRelease;
 
@@ -18686,6 +18705,7 @@ function applyPresetSettings(preset) {
     dbSHApplyPreset(preset);
     dbGateApplyPreset(preset);
     if (!preset) return;
+    midiForgetInput();
     agLoad(preset);
     rfLoad(preset);
     hsLoad(preset);
@@ -18700,7 +18720,7 @@ function applyPresetSettings(preset) {
     // Preset changes must reset arpeggiator state, never carry over latched
     // notes or a running timer into another sound. Switching presets stays silent.
     stopDreamArp();
-    arpHeldNotes.clear();
+    arpHeldNotes.clear();midiRootVelocity.clear();
     arpPlayedOrder = [];
     clearKeyHighlights();
     dreamArpEnabled = preset.arpEnabled === true;
@@ -19463,7 +19483,7 @@ dreamArpEnabledCheckbox.addEventListener("change", () => {
   dbWalkerPaint();
   if (!dreamArpEnabled) {
     stopDreamArp();
-    arpHeldNotes.clear();
+    arpHeldNotes.clear();midiRootVelocity.clear();
     arpPlayedOrder = [];
     clearKeyHighlights();
   }
@@ -19473,12 +19493,13 @@ arpLatchCheckbox.addEventListener("change", () => {
   arpLatchEnabled = arpLatchCheckbox.checked;
 
   if (!arpLatchEnabled) {
+    midiState.latched.clear();
     dbReleaseAllBindings();
     refreshLatchedKeyHighlights();
     const latchedNotes =
       Array.from(arpHeldNotes);
 
-    arpHeldNotes.clear();
+    arpHeldNotes.clear();midiRootVelocity.clear();
 
     if (dreamArpEnabled) {
       stopDreamArp();
@@ -19531,13 +19552,13 @@ keys.forEach((key) => {
     if (Date.now() - lastTouchTime < 500 || activeMouseKeys.has(key)) return;
     const frequency = getKeyFrequency(key);
     activeMouseKeys.set(key, frequency);
-    beginInputNote(frequency);
+    midiTouchBegin(frequency);
   });
   const endMousePress = () => {
     if (!activeMouseKeys.has(key)) return;
     const frequency = activeMouseKeys.get(key);
     activeMouseKeys.delete(key);
-    endInputNote(frequency);
+    midiTouchEnd(frequency);
   };
   key.addEventListener("mouseup", endMousePress);
   key.addEventListener("mouseleave", endMousePress);
@@ -19703,118 +19724,128 @@ updateValueDisplays();
 // Browser MIDI input is opt-in and affects the existing instrument voice
 // functions only. No Piano/Choir DSP, presets or effects are rewritten.
 // ========================================
-const midiState = {
-    access: null, input: null, pressed: new Map(), deferred: new Set(),
-    sustain: false, channel: 'all'
-};
 const midiDeviceSelect = document.getElementById('midiDevice');
 const midiChannelSelect = document.getElementById('midiChannel');
 const midiStatus = document.getElementById('midiStatus');
-function midiSetStatus(message) {
-    if (midiStatus) midiStatus.textContent = message;
+const midiCurveSelect=document.getElementById('midiCurve');
+function midiSetStatus(message){if(midiStatus)midiStatus.textContent=message;}
+function midiFrequency(note){return 440*Math.pow(2,(note-69)/12);}
+function midiKey(channel,note){return `${channel}:${note}`;}
+function midiChannel(key){return Number(key.split(':')[0]);}
+function midiHasPitch(f){return [...midiState.pressed.values()].includes(f);}
+function midiTouchCount(f){let n=0;for(const p of activeTouchKeys.values())if(p.frequency===f)n++;for(const p of activeMouseKeys.values())if(p===f)n++;return n;}
+function midiClearLatchPitch(f){for(const [k,v] of midiState.latched)if(v===f)midiState.latched.delete(k);}
+function midiTouchBegin(f){
+ if(midiTouchCount(f)>1||(!arpLatchEnabled&&midiHasPitch(f)))return;
+ if(arpLatchEnabled)midiClearLatchPitch(f);
+ beginInputNote(f);
 }
-function midiFrequency(noteNumber) {
-    return 440 * Math.pow(2, (noteNumber - 69) / 12);
+function midiTouchEnd(f){if(!midiTouchCount(f)&&!midiHasPitch(f))endInputNote(f);}
+function midiVelocity(v,curve=midiState.curve){const x=Math.max(1,Math.min(127,v))/127;return curve==='fixed'?1:curve==='soft'?Math.sqrt(x):curve==='hard'?Math.max(.01,x*x):x;}
+function midiPaint(){
+ const el=id=>document.getElementById(id), last=midiState.last;
+ if(el('midiHeld'))el('midiHeld').textContent=String(midiState.pressed.size-midiState.deferred.size);
+ if(el('midiSustain'))el('midiSustain').textContent=midiState.sustain.size?'CH '+[...midiState.sustain].sort((a,b)=>a-b).join(', '):'OFF';
+ if(el('midiLast'))el('midiLast').textContent=last?`${last.name} · CH ${last.channel}`:'—';
+ if(el('midiVelocity')){el('midiVelocity').value=last?.velocity??0;el('midiVelocityValue').textContent=last?String(last.velocity)+'/127':'—';}
 }
-function midiKey(channel, noteNumber) { return `${channel}:${noteNumber}`; }
-function midiRelease(key) {
-    const frequency = midiState.pressed.get(key);
-    if (frequency === undefined) return;
-    midiState.pressed.delete(key);
-    midiState.deferred.delete(key);
-    endInputNote(frequency);
+function midiForgetInput(){midiState.pressed.clear();midiState.deferred.clear();midiState.sustain.clear();midiState.latched.clear();midiRootVelocity.clear();midiPaint();}
+function midiRelease(key){
+ const f=midiState.pressed.get(key);if(f===undefined)return;
+ midiState.pressed.delete(key);midiState.deferred.delete(key);
+ if(!midiHasPitch(f)&&!midiTouchCount(f))endInputNote(f);
+ if(!arpLatchEnabled)midiState.latched.delete(key);
 }
-function midiPanic() {
-    for (const key of [...midiState.pressed.keys()]) midiRelease(key);
-    midiState.deferred.clear();
-    midiState.sustain = false;
-    // Clear an active arpeggiator only when latch isn't intentionally on.
-    if (dreamArpEnabled && !arpLatchEnabled && arpHeldNotes.size === 0) stopDreamArp();
-    midiSetStatus(midiState.input ? `Connected: ${midiState.input.name}` : 'No MIDI device selected');
+// Explicit forced release ignores performance Latch, but preserves other owners.
+function midiForcePitch(f){
+ if(midiHasPitch(f)||midiTouchCount(f)||[...midiState.latched.values()].includes(f))return;
+ const id=String(f);arpHeldNotes.delete(id);midiRootVelocity.delete(id);arpPlayedOrder=arpPlayedOrder.filter(v=>v!==f);
+ if(!arpHeldNotes.size&&dreamArpEnabled)stopDreamArp();
+ if(!dreamArpEnabled||(!dwBindingClock&&dbGetMode()!=='off')){
+   const entry=dbHeldLayers.get(id);if(entry&&!entry.sequenced){dbHeldLayers.delete(id);dbStopBindingEntry(f,entry,true);for(const l of entry.layers)if(l.engine==='piano')l.voice?.steal?.();}
+   const v=activeNotes.get(id);if(v&&!v.release)v.dbBindingReleaseSeconds=.04;
+   stopNote(f);
+   for(const v of activePianoNodes)if(v.frequency===f&&v.dbVoiceKey==='single')v.steal?.();
+ }
+ setKeyActive(f,false);setKeyLatched(f,false);refreshLatchedKeyHighlights();
 }
-function midiMessage(event) {
-    const data = event.data;
-    if (!data || data.length < 2) return;
-    const status = data[0];
-    if (status < 0x80 || status >= 0xf0) return;
-    const channel = (status & 0x0f) + 1;
-    if (midiState.channel !== 'all' && Number(midiState.channel) !== channel) return;
-    const type = status & 0xf0;
-    const note = data[1];
-    const velocity = data[2] ?? 0;
-    const key = midiKey(channel, note);
-    if (type === 0x90 && velocity > 0) {
-        // Ignore duplicate Note On until Note Off; repeated notes remain playable.
-        if (midiState.deferred.has(key)) { midiRelease(key); }
-        else if (midiState.pressed.has(key)) return;
-        const frequency = midiFrequency(note);
-        midiState.pressed.set(key, frequency);
-        beginInputNote(frequency);
-    } else if (type === 0x80 || (type === 0x90 && velocity === 0)) {
-        if (midiState.sustain) midiState.deferred.add(key);
-        else midiRelease(key);
-    } else if (type === 0xb0) {
-        if (note === 64) {
-            const wasSustained = midiState.sustain;
-            midiState.sustain = velocity >= 64;
-            if (wasSustained && !midiState.sustain) {
-                for (const heldKey of [...midiState.deferred]) midiRelease(heldKey);
-            }
-        } else if (note === 120 || note === 123) {
-            midiPanic();
-        }
-    }
+function midiFlush(channel=null){
+ const freqs=new Set();
+ for(const [k,f] of midiState.pressed)if(channel===null||midiChannel(k)===channel){freqs.add(f);midiState.pressed.delete(k);midiState.deferred.delete(k);}
+ for(const [k,f] of midiState.latched)if(channel===null||midiChannel(k)===channel){freqs.add(f);midiState.latched.delete(k);}
+ if(channel===null)midiState.sustain.clear();else midiState.sustain.delete(channel);
+ for(const f of freqs)midiForcePitch(f);
+ midiPaint();
 }
-function midiSelectInput(id) {
-    if (midiState.input) midiState.input.onmidimessage = null;
-    midiPanic();
-    midiState.input = null;
-    if (!midiState.access || !id) { midiSetStatus('Select a MIDI input'); return; }
-    const input = midiState.access.inputs.get(id);
-    if (!input || input.state !== 'connected') {
-        midiSetStatus('MIDI input unavailable'); return;
-    }
-    midiState.input = input;
-    input.onmidimessage = midiMessage;
-    midiSetStatus(`Connected: ${input.name} — play the keys`);
+function midiPanic(){
+ midiForgetInput();activeTouchKeys.clear();activeMouseKeys.clear();physicallyPressedToyKeys.clear();
+ stopDreamArp();arpHeldNotes.clear();midiRootVelocity.clear();arpPlayedOrder=[];dbReleaseAllBindings();
+ for(const v of activeNotes.values())if(!v.release)v.dbBindingReleaseSeconds=.04;
+ stopAllNotes();stopActivePianoNodes();stopActiveChoirNodes();
+ if(audioContext){const now=audioContext.currentTime;for(const voice of [...dbSynthReleaseTails]){dbSynthReleaseTails.delete(voice);dbRetireSynthTail(voice,audioContext,now);}}
+ clearKeyHighlights();
+ midiSetStatus('All notes released · '+(midiState.input?.name||'no MIDI device selected'));
 }
-function midiRefreshInputs() {
-    if (!midiDeviceSelect || !midiState.access) return;
-    const selected = midiState.input?.id || midiDeviceSelect.value;
-    midiDeviceSelect.replaceChildren(new Option('Select MIDI input', ''));
-    for (const input of midiState.access.inputs.values()) {
-        if (input.state === 'connected') midiDeviceSelect.add(new Option(input.name || 'MIDI input', input.id));
-    }
-    if ([...midiDeviceSelect.options].some(option => option.value === selected)) {
-        midiDeviceSelect.value = selected;
-        if (midiState.input?.id !== selected) midiSelectInput(selected);
-    } else {
-        midiDeviceSelect.value = '';
-        if (midiState.input) midiSelectInput('');
-    }
+function midiMessage(event){
+ const data=event.data;if(!data||data.length<3)return;
+ const status=data[0],type=status&0xf0;if(status<0x80||status>=0xf0||![0x80,0x90,0xb0].includes(type))return;
+ const channel=(status&15)+1;if(midiState.channel!=='all'&&Number(midiState.channel)!==channel)return;
+ const note=data[1],v=data[2];if(note>127||v>127)return;
+ const key=midiKey(channel,note),f=midiFrequency(note);
+ if(type===0x90&&v>0){
+   if(midiState.deferred.has(key)){midiRelease(key);}else if(midiState.pressed.has(key))return;
+   const shared=midiHasPitch(f)||midiTouchCount(f)>0;
+   midiState.pressed.set(key,f);
+   midiState.last={channel,velocity:v,name:['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][note%12]+(Math.floor(note/12)-1)};
+   if(!shared){
+     if(arpLatchEnabled)midiClearLatchPitch(f);
+     beginInputNote(f,midiVelocity(v));
+     if(arpLatchEnabled&&(arpHeldNotes.has(String(f))||dbHeldLayers.has(String(f))))midiState.latched.set(key,f);
+   }else if(arpLatchEnabled&&[...midiState.latched.values()].includes(f))midiState.latched.set(key,f);
+ }else if(type===0x80||type===0x90){
+   if(midiState.pressed.has(key)){if(midiState.sustain.has(channel)&&!arpLatchEnabled)midiState.deferred.add(key);else midiRelease(key);}
+ }else if(note===64){
+   if(v>=64)midiState.sustain.add(channel);else{midiState.sustain.delete(channel);for(const k of [...midiState.deferred])if(midiChannel(k)===channel)midiRelease(k);}
+ }else if(note===120||note===123)midiFlush(channel);
+ else if(note===121){midiState.sustain.delete(channel);for(const k of [...midiState.deferred])if(midiChannel(k)===channel)midiRelease(k);}
+ midiPaint();
 }
-async function midiEnable() {
-    if (!navigator.requestMIDIAccess) {
-        midiSetStatus('Web MIDI unavailable. Use a supported desktop Chromium browser over HTTPS or localhost.');
-        return;
-    }
-    try {
-        if (!midiState.access) midiState.access = await navigator.requestMIDIAccess({sysex:false});
-        midiState.access.onstatechange = midiRefreshInputs;
-        midiRefreshInputs();
-        midiSetStatus('MIDI ready — select your MPK mini or other MIDI input');
-    } catch (error) {
-        midiSetStatus(`MIDI permission not granted: ${error?.message || 'access denied'}`);
-    }
+function midiSelectInput(id){
+ if(midiState.input?.id===id&&midiState.input.state==='connected')return;
+ if(midiState.input){midiState.input.onmidimessage=null;try{Promise.resolve(midiState.input.close?.()).catch(()=>{});}catch(_){}}
+ midiFlush();midiState.input=null;
+ if(!midiState.access||!id){midiSetStatus('No MIDI input selected');return;}
+ const input=midiState.access.inputs.get(id);if(!input||input.state!=='connected'){midiSetStatus('MIDI input unavailable');return;}
+ midiState.input=input;input.onmidimessage=midiMessage;
+ midiSetStatus(`Connected: ${input.name||'MIDI input'} · play the keys`);
 }
-document.getElementById('midiEnable')?.addEventListener('click', midiEnable);
-midiDeviceSelect?.addEventListener('change', () => midiSelectInput(midiDeviceSelect.value));
-midiChannelSelect?.addEventListener('change', () => {
-    midiPanic();
-    midiState.channel = midiChannelSelect.value;
-});
-document.getElementById('midiPanic')?.addEventListener('click', midiPanic);
-window.addEventListener('blur', () => { if (midiState.input) midiPanic(); });
+function midiRefreshInputs(){
+ if(!midiDeviceSelect||!midiState.access)return;
+ const selected=midiState.input?.id||midiDeviceSelect.value;
+ const inputs=[...midiState.access.inputs.values()].filter(p=>p.state==='connected');
+ midiDeviceSelect.replaceChildren(new Option('Select MIDI input',''));
+ for(const p of inputs)midiDeviceSelect.add(new Option(p.name||'MIDI input',p.id));
+ const next=inputs.some(p=>p.id===selected)?selected:inputs.length===1?inputs[0].id:'';
+ midiDeviceSelect.value=next;midiSelectInput(next);
+ if(!next)midiSetStatus(inputs.length?'Select a MIDI input':'No MIDI device detected · connect a controller');
+}
+async function midiEnable(){
+ // A real button gesture unlocks Web Audio before the first hardware note.
+ try{getAudioContext();}catch(error){midiSetStatus('Audio initialization failed: '+(error?.message||'unknown error'));return;}
+ if(!navigator.requestMIDIAccess){midiSetStatus('Web MIDI unavailable · use a compatible browser over HTTPS or localhost');return;}
+ const button=document.getElementById('midiEnable');if(button)button.disabled=true;
+ try{if(!midiState.access)midiState.access=await navigator.requestMIDIAccess({sysex:false});midiState.access.onstatechange=midiRefreshInputs;midiRefreshInputs();}
+ catch(error){midiSetStatus(`MIDI access failed: ${error?.message||'permission denied'}`);}
+ finally{if(button)button.disabled=false;}
+}
+document.getElementById('midiEnable')?.addEventListener('click',midiEnable);
+midiDeviceSelect?.addEventListener('change',()=>midiSelectInput(midiDeviceSelect.value));
+midiChannelSelect?.addEventListener('change',()=>{midiFlush();midiState.channel=midiChannelSelect.value;});
+midiCurveSelect?.addEventListener('change',()=>{midiState.curve=midiCurveSelect.value;});
+document.getElementById('midiPanic')?.addEventListener('click',midiPanic);
+window.addEventListener('blur',()=>{if(midiState.input)midiFlush();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&midiState.input)midiFlush();});
+midiPaint();
 
 
 // ============================================================================
@@ -19902,7 +19933,7 @@ function dbBindingRefreshHeld() {
    const freq=Number(key), latched=Boolean(entry.latched);
    dbHeldLayers.delete(key);
    dbStopBindingEntry(freq,entry);
-   dbBindingPress(freq);
+   dbBindingPress(freq,entry.performanceVelocity??1);
    if(latched) {const fresh=dbHeldLayers.get(key);if(fresh)fresh.latched=true;setKeyActive(freq,false);setKeyLatched(freq,true);}
  }
 }
@@ -20374,12 +20405,12 @@ function dbAttachEcho(ctx, entry, patch) {
     else if (entry.voice?.textureProcessingNodes) entry.voice.textureProcessingNodes.push(...cleanup);
     else entry.extraCleanup = cleanup;
 }
-function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null) {
+function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null, performanceVelocity=1) {
     if (!patch) return null;
     return dbWithPreset(dbNexusLeafPatch(dbBindingEditablePatch(patch,side),side,leafIndex), () => {
         const ctx = getAudioContext();
         if (patch.engine === 'piano') {
-            const voice = createPianoNote(frequency,`binding:${side}:${leafIndex}`);
+            const voice = createPianoNote(frequency,`binding:${side}:${leafIndex}`,performanceVelocity);
             const output = voice?.nodes?.find(node => node?.pan && typeof node.pan.setValueAtTime === 'function'); // pianoPan, preserves orbit
             const gain = dbInsertGain(ctx, output, dbLayerWeight(side)*evolutionWeight, voice?.nodes);
             const entry={engine:'piano',voice,gain,side,evolutionWeight};
@@ -20388,7 +20419,7 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafInd
         }
         if (patch.engine === 'choir') {
             if (!choirAhC3Buffer) return {engine:'choir-pending',side};
-            const voice = createChoirNote(frequency,`binding:${side}:${leafIndex}`);
+            const voice = createChoirNote(frequency,`binding:${side}:${leafIndex}`,performanceVelocity);
             const outputs = voice?.textureProcessingNodes;
             const output = outputs?.[outputs.length - 1]; // choirOrbitPanner
             const gain = dbInsertGain(ctx, output, dbLayerWeight(side)*evolutionWeight, outputs);
@@ -20396,7 +20427,7 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafInd
             dbAttachEcho(ctx,entry,patch);
             return entry;
         }
-        const voice = createNote(frequency,/Android/i.test(navigator.userAgent),sequence?.onset??null,sequence?.velocity??1);
+        const voice = createNote(frequency,/Android/i.test(navigator.userAgent),sequence?.onset??null,sequence?.velocity??performanceVelocity);
         if(sequence){voice.dbArpVoice=true;voice.dbArpBindingVoice=true;}
         voice.dbBindingReleaseSeconds=getValue(releaseSlider,.5);
         const gain = dbInsertGain(ctx, voice.stereoPanner,dbLayerWeight(side)*evolutionWeight);
@@ -20430,7 +20461,7 @@ function dbStopBindingEntry(frequency, entry, stolen=false, scheduledRelease=nul
     if(entry.sequenced){entry.dbReleasing=false;if(audioContext)dbEnforceSynthTailBudget(audioContext,true,true);}
 }
 function dbReleaseAllBindings() {
-    if(dwBindingClock){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];}
+    if(dwBindingClock){stopDreamArp();arpHeldNotes.clear();midiRootVelocity.clear();arpPlayedOrder=[];}
     for (const [key,entry] of [...dbHeldLayers.entries()]) {
         dbHeldLayers.delete(key);
         dbStopBindingEntry(Number(key),entry);
@@ -20450,12 +20481,12 @@ function dbCreateVoiceWithAsyncChoir(frequency, patch, side, entry, evolutionWei
     if (patch?.engine === 'choir' && !choirAhC3Buffer) {
         loadChoirAhC3Sample().then(buffer => {
             if (!buffer || dbHeldLayers.get(String(frequency)) !== entry) return;
-            const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex);
+            const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex,null,entry.performanceVelocity??1);
             add(voice);
         }).catch(()=>dbSetStatus('Choir sample unavailable. Keep the audio asset in your project.'));
         return;
     }
-    const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex,entry.sequence);
+    const voice = dbCreateBindingVoice(frequency,patch,side,evolutionWeight,leafIndex,entry.sequence,entry.performanceVelocity??1);
     add(voice);
 }
 function dbActivateBindingSide(frequency,side,entry,fadeIn=false) {
@@ -20479,7 +20510,7 @@ function dbBindingSequencePress(frequency,onset,velocity){
  if(!entry.layers.length){dbHeldLayers.delete(key);return null;}
  return entry;
 }
-function dbBindingPress(frequency) {
+function dbBindingPress(frequency,performanceVelocity=1) {
     if (dbGetMode() === 'off') return false;
     const key = String(frequency);
     if (dbHeldLayers.has(key)) {
@@ -20501,7 +20532,7 @@ function dbBindingPress(frequency) {
         dbHeldLayers.delete(oldKey); dbStopBindingEntry(Number(oldKey),oldEntry,true);
         setKeyActive(Number(oldKey),false);setKeyLatched(Number(oldKey),false);
     }
-    const entry = {layers:[],latched:false,deferredSides:new Set()}; dbHeldLayers.set(key,entry);
+    const entry = {layers:[],latched:false,deferredSides:new Set(),performanceVelocity}; dbHeldLayers.set(key,entry);
     const note = Math.round(69 + 12 * Math.log2(Math.max(.01,frequency) / 440));
     const targets = dbGetMode() === 'layer' ? ['A','B'] :
         [note < Number(dbUI.split?.value || 60) ? 'A' : 'B'];
@@ -20549,12 +20580,13 @@ function dbToggleBinding() {
     dbSyncMode();
 }
 function dbSyncMode() {
+    midiForgetInput();
     clearTimeout(dbBindingRefreshTimer);
     dbReleaseAllBindings();
     // A latched arpeggiator from Single mode must never keep playing behind
     // a new split/layer performance. Stop the timer without rewriting arp DSP.
     stopDreamArp();
-    arpHeldNotes.clear();
+    arpHeldNotes.clear();midiRootVelocity.clear();
     arpPlayedOrder = [];
     refreshLatchedKeyHighlights();
     stopAllNotes();
