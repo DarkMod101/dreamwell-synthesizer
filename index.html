@@ -609,6 +609,38 @@
 <link rel="stylesheet" href="performance-architecture.css?v=15-2-0">
 <link rel="stylesheet" href="binding-refinement.css?v=15-4-1">
 <link rel="stylesheet" href="evolution-workshop.css?v=15-4-0">
+<style id="dbLandscapePresetAlignment">
+/* 15.4.2: balanced landscape patchbar; preserve the original portrait layout. */
+@media (orientation: landscape) {
+  .db-chassis > .db-patchbar {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) minmax(0,3fr) minmax(0,1fr)!important;
+    column-gap:12px!important;
+    padding-inline:clamp(22px,3vw,32px)!important;
+  }
+  .db-chassis > .db-patchbar > .db-patch-info {
+    grid-column:1;grid-row:1;justify-self:center;min-width:0!important;
+  }
+  .db-chassis > .db-patchbar > .db-loaded-preset {
+    display:grid!important;grid-column:2 / 4;grid-row:1;
+    grid-template-columns:minmax(0,3fr) minmax(0,1fr)!important;
+    gap:12px!important;width:100%!important;
+  }
+  .db-chassis > .db-patchbar .db-loaded-preset-copy {
+    width:100%!important;max-width:560px!important;justify-self:center;
+  }
+  .db-chassis > .db-patchbar .db-init-patch {justify-self:center;}
+}
+@media (orientation:landscape) and (max-width:540px) {
+  .db-chassis > .db-patchbar {
+    grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)!important;
+    column-gap:6px!important;padding-inline:20px!important;
+  }
+  .db-chassis > .db-patchbar > .db-loaded-preset {
+    grid-template-columns:minmax(0,2fr) minmax(0,1fr)!important;gap:6px!important;
+  }
+}
+</style>
 </head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
