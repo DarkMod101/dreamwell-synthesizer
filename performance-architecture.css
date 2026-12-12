@@ -1,0 +1,26 @@
+/* 15.2 — compact performance controls; no absolute artwork hit zones. */
+#dbPerformanceQuick{box-sizing:border-box;min-width:0;margin:0 6px 6px;padding:6px;border:1px solid #62616f;border-radius:7px;background:linear-gradient(160deg,#242833,#11161e 65%,#1d1927);color:#d6dce7;font:12px/1.35 system-ui,sans-serif;pointer-events:auto}
+#dbPerformanceQuick *{box-sizing:border-box;min-width:0}
+#dbPerformanceQuick [hidden]{display:none!important}
+#dbPerformanceQuick button,#dbPerformanceQuick select{font:inherit;color:#d9e1ee;background:#121a24;border:1px solid #566174;border-radius:5px;min-height:44px;padding:5px 7px;white-space:normal;overflow-wrap:anywhere;box-shadow:none;text-transform:none;letter-spacing:.025em;touch-action:manipulation}
+#dbPerformanceQuick button[aria-pressed=true]{border-color:#8bdce9;color:#b7f0f3;background:#203a43}
+#dbPerformanceQuick button:disabled,#dbPerformanceQuick input:disabled{opacity:.45}
+#dbPerformanceQuick .db-perf-stop{color:#f2bcc7;border-color:#a66a7a;background:#39232d}
+.db-perf-actions,.db-perf-banks,.db-perf-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#dbPerfPanel{margin-top:7px;border-top:1px solid #555867;padding-top:7px}
+.db-perf-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.db-perf-head h3{margin:2px 0;color:#d8c4ef;font-size:13px;letter-spacing:.05em}
+.db-perf-head small,#dbPerfContext,.db-perf-hint,#dbPerfTargetHint{font-size:10px;color:#a7b4c5}
+#dbPerfContext{text-align:right;max-width:48%;overflow-wrap:anywhere}
+#dbPerfTargetRow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;align-items:center;margin-bottom:6px}
+#dbPerfTargetHint{grid-column:1/-1;line-height:1.3}
+.db-perf-banks{grid-template-columns:repeat(4,minmax(0,1fr));margin:5px 0}
+.db-perf-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#dbPerformanceQuick .db-perf-control{display:grid;gap:1px;padding:5px 7px;border:1px solid #485565;border-radius:5px;background:linear-gradient(180deg,#182431,#0e151e);margin:0;min-width:0}
+.db-perf-caption{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px;font-size:11px;color:#c0cbd7}
+.db-perf-caption output{color:#9fe1ec;font-variant-numeric:tabular-nums;font-weight:600}
+#dbPerformanceQuick .db-perf-control input[type=range]{display:block!important;position:static!important;inset:auto!important;opacity:1!important;transform:none!important;width:100%!important;height:44px!important;margin:0!important;padding:0!important;appearance:auto!important;accent-color:#9fcedf;touch-action:none;cursor:ew-resize;background:transparent!important;border:0!important;box-shadow:none!important}
+.db-perf-hint{margin:5px 0;min-height:14px}
+.db-perf-links{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:5px}
+@media(min-width:660px){.db-perf-controls{grid-template-columns:repeat(4,minmax(0,1fr))}.db-perf-head h3{font-size:14px}}
+@media(max-width:350px){#dbPerformanceQuick button{font-size:10px;padding:4px}.db-perf-banks{gap:3px}.db-perf-caption{font-size:10px}}
