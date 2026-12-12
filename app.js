@@ -716,7 +716,7 @@ const pianoVoicing = {
 
 const activeNotes = new Map();
 // Release 14.0: physical MIDI keys, channel pedals and independently latched roots.
-const midiState={access:null,input:null,ports:new Map(),selection:'all-inputs',raw:null,received:0,pressed:new Map(),deferred:new Set(),sustain:new Set(),latched:new Map(),channel:'all',curve:'linear',last:null};
+const midiState={access:null,input:null,ports:new Map(),selection:'all-inputs',raw:null,received:0,pressed:new Map(),deferred:new Set(),sustain:new Set(),latched:new Map(),channel:'all',curve:'assisted',last:null,enabled:false,closing:false,epoch:0,refreshTimer:null};
 const midiRootVelocity=new Map();
 const midiPendingChoir=new Map();
 
@@ -19743,7 +19743,7 @@ function midiTouchBegin(f){
  beginInputNote(f);
 }
 function midiTouchEnd(f){if(!midiTouchCount(f)&&!midiHasPitch(f))endInputNote(f);}
-function midiVelocity(v,curve=midiState.curve){const x=Math.max(1,Math.min(127,v))/127;return curve==='fixed'?1:curve==='soft'?Math.sqrt(x):curve==='hard'?Math.max(.01,x*x):x;}
+function midiVelocity(v,curve=midiState.curve){const x=Math.max(1,Math.min(127,v))/127;return curve==='fixed'?1:curve==='assisted'?.18+.82*Math.sqrt(x):curve==='soft'?Math.sqrt(x):curve==='hard'?Math.max(.01,x*x):x;}
 function midiPaint(){
  const el=id=>document.getElementById(id), last=midiState.last;
  if(el('midiHeld'))el('midiHeld').textContent=String(midiState.pressed.size-midiState.deferred.size);
@@ -19752,6 +19752,10 @@ function midiPaint(){
  if(el('midiReceived'))el('midiReceived').textContent=String(midiState.received);
  if(el('midiLast'))el('midiLast').textContent=last?`${last.name} · CH ${last.channel}`:'—';
  if(el('midiVelocity')){el('midiVelocity').value=last?.velocity??0;el('midiVelocityValue').textContent=last?String(last.velocity)+'/127':'—';}
+ if(el('midiOutputGain'))el('midiOutputGain').textContent=last?Math.round(midiVelocity(last.velocity)*1000)/10+'%':'—';
+ if(el('midiEnable'))el('midiEnable').disabled=midiState.enabled||midiState.closing;
+ if(el('midiDisable'))el('midiDisable').disabled=!midiState.enabled||midiState.closing;
+
 }
 function midiForgetInput(){midiState.pressed.clear();midiState.deferred.clear();midiState.sustain.clear();midiState.latched.clear();midiRootVelocity.clear();midiPaint();}
 function midiRelease(key){
@@ -19821,19 +19825,20 @@ function midiMessage(event,port=event.currentTarget?.id||event.target?.id||''){
  midiPaint();
 }
 function midiSelectInput(id){
+ if(!midiState.enabled||midiState.closing)return;
  midiState.selection=id||'all-inputs';
  const inputs=[...(midiState.access?.inputs.values()||[])].filter(p=>p.state==='connected'&&(midiState.selection==='all-inputs'||p.id===midiState.selection));
  const wanted=new Map(inputs.map(p=>[p.id,p]));
  // Remove only disappeared or deselected ports; do not flush unaffected keys.
- for(const [id,p] of [...midiState.ports])if(wanted.get(id)!==p){midiState.ports.delete(id);p.onmidimessage=null;midiFlush(null,id);}
+ for(const [id,p] of [...midiState.ports])if(wanted.get(id)!==p){midiState.ports.delete(id);if(p.state==='connected'){try{p.onmidimessage=null;}catch{}}midiFlush(null,id);}
  for(const [id,p] of wanted)if(!midiState.ports.has(id)){
-   midiState.ports.set(id,p);p.onmidimessage=e=>midiMessage(e,id);
+   midiState.ports.set(id,p);const epoch=midiState.epoch;p.onmidimessage=e=>{if(midiState.enabled&&!midiState.closing&&epoch===midiState.epoch&&midiState.ports.get(id)===p)midiMessage(e,id);};
  }
  midiState.input=inputs[0]||null;
  midiSetStatus(inputs.length?`Connected: ${inputs.map(p=>p.name||'MIDI input').join(' / ')} · ${inputs.length} input(s) · play keys or pads`:'No MIDI input detected · connect a controller');
 }
 function midiRefreshInputs(){
- if(!midiDeviceSelect||!midiState.access)return;
+ if(!midiDeviceSelect||!midiState.access||!midiState.enabled||midiState.closing)return;
  const inputs=[...midiState.access.inputs.values()].filter(p=>p.state==='connected');
  const selected=midiState.selection;
  midiDeviceSelect.replaceChildren(new Option('All connected inputs','all-inputs'));
@@ -19841,19 +19846,54 @@ function midiRefreshInputs(){
  const next=selected==='all-inputs'||!inputs.some(p=>p.id===selected)?'all-inputs':selected;
  midiDeviceSelect.value=next;midiSelectInput(next);
 }
+// A native USB disconnect is not an invitation to reopen the port. Invalidate
+// message callbacks immediately; defer JS audio cleanup outside the native event.
+function midiConnectionLost(event){
+ if(!midiState.enabled||midiState.closing)return;
+ const port=event?.port;
+ if(!port||port.type==='output'||port.state!=='disconnected'||!midiState.ports.has(port.id))return;
+ midiState.enabled=false;midiState.epoch++;
+ const access=midiState.access;
+ midiState.access=null;midiState.input=null;midiState.ports.clear();
+ // Do not close or modify the disconnected native MIDIPort here.
+ midiState.closing=true;
+ midiState.refreshTimer=setTimeout(()=>{
+   midiState.refreshTimer=null;
+   try{if(access)access.onstatechange=null;}catch{}
+   try{midiFlush();}finally{midiState.closing=false;midiPaint();midiSetStatus('Controller disconnected · MIDI stopped · reconnect only when safe and press Enable MIDI');}
+ },0);
+}
+async function midiDisable(){
+ if(midiState.closing)return;
+ midiState.closing=true;midiState.enabled=false;midiState.epoch++;
+ const access=midiState.access,ports=[...midiState.ports.values()];
+ midiState.access=null;midiState.input=null;midiState.ports.clear();
+ midiPaint();midiSetStatus('Stopping MIDI · keep USB connected');
+ let ok=true;
+ try{if(access)access.onstatechange=null;}catch{ok=false;}
+ try{midiPanic();}catch{ok=false;}
+ // Close only ports still reported connected, on explicit user request.
+ const closes=ports.map(async p=>{
+   try{if(p.state!=='connected')return false;p.onmidimessage=null;if(typeof p.close!=='function')return false;await p.close();return true;}catch{return false;}
+ });
+ let timeout;
+ try{const result=await Promise.race([Promise.all(closes),new Promise(resolve=>{timeout=setTimeout(()=>resolve(null),2000);})]);ok=ok&&!!result&&result.every(Boolean);}
+ finally{clearTimeout(timeout);midiState.closing=false;midiPaint();midiSetStatus(ok?'MIDI disabled · ports closed · close Dream Binder before removing USB':'MIDI disabled in app · port closure not confirmed · do not unplug while phone is running');}
+}
 async function midiEnable(){
- // A real button gesture unlocks Web Audio before the first hardware note.
+ if(midiState.enabled||midiState.closing)return;
  try{getAudioContext();}catch(error){midiSetStatus('Audio initialization failed: '+(error?.message||'unknown error'));return;}
  if(!navigator.requestMIDIAccess){midiSetStatus('Web MIDI unavailable · use a compatible browser over HTTPS or localhost');return;}
- const button=document.getElementById('midiEnable');if(button)button.disabled=true;
- try{if(!midiState.access)midiState.access=await navigator.requestMIDIAccess({sysex:false});midiState.access.onstatechange=midiRefreshInputs;midiRefreshInputs();}
- catch(error){midiSetStatus(`MIDI access failed: ${error?.message||'permission denied'}`);}
- finally{if(button)button.disabled=false;}
+ midiState.closing=true;midiPaint();
+ try{const access=await navigator.requestMIDIAccess({sysex:false});midiState.access=access;midiState.epoch++;midiState.enabled=true;midiState.closing=false;access.onstatechange=midiConnectionLost;midiRefreshInputs();}
+ catch(error){midiState.enabled=false;midiState.access=null;midiState.epoch++;midiState.ports.clear();midiState.input=null;midiSetStatus(`MIDI access failed: ${error?.message||'permission denied'}`);}
+ finally{midiState.closing=false;midiPaint();}
 }
 document.getElementById('midiEnable')?.addEventListener('click',midiEnable);
+document.getElementById('midiDisable')?.addEventListener('click',midiDisable);
 midiDeviceSelect?.addEventListener('change',()=>midiSelectInput(midiDeviceSelect.value));
 midiChannelSelect?.addEventListener('change',()=>{midiFlush();midiState.channel=midiChannelSelect.value;});
-midiCurveSelect?.addEventListener('change',()=>{midiState.curve=midiCurveSelect.value;});
+midiCurveSelect?.addEventListener('change',()=>{midiState.curve=midiCurveSelect.value;midiPaint();});
 document.getElementById('midiPanic')?.addEventListener('click',midiPanic);
 window.addEventListener('blur',()=>{if(midiState.ports.size)midiFlush();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&midiState.ports.size)midiFlush();});
