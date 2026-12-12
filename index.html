@@ -608,6 +608,7 @@
 <link rel="stylesheet" href="resonance-navigator.css?v=15-1-0">
 <link rel="stylesheet" href="performance-architecture.css?v=15-2-0">
 <link rel="stylesheet" href="binding-refinement.css?v=15-3-0">
+<link rel="stylesheet" href="evolution-workshop.css?v=15-4-0">
 </head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -1212,7 +1213,7 @@
 </div><!-- /db-library-scroll -->
 </div><!-- /preset-browser -->
 </div><!-- /preset-browser-overlay -->
-<dialog id="dbEvolutionLibraryDialog" class="db-evolution-dialog db-evolution-library-dialog" aria-labelledby="dbEvolutionLibraryHeading"><h2 id="dbEvolutionLibraryHeading">∞ MY RESONANCE EVOLUTIONS</h2><p>Choose a saved Evolution and load it into Source A or B to create another Binding.</p><div id="dbEvolutionLibraryList" class="db-evolution-library-list"></div><div class="db-evolution-dialog-actions"><button type="button" id="dbEvolutionLibraryClose" aria-label="Close Evolution library">CLOSE</button></div></dialog>
+<dialog id="dbEvolutionLibraryDialog" class="db-evolution-dialog db-evolution-library-dialog" aria-labelledby="dbEvolutionLibraryHeading"><div class="db-ew-header"><h2 id="dbEvolutionLibraryHeading">∞ EVOLUTION WORKSHOP</h2><button type="button" id="dbEvolutionLibraryClose" aria-label="Close Evolution library">CLOSE</button></div><p>Explore, inspect and create variations of multilayer sounds. Load into either Binding source when ready.</p><div id="dbEwTools" class="db-ew-tools"><input id="dbEwSearch" type="search" placeholder="Search Evolutions or layers…" aria-label="Search Evolutions" autocomplete="off"><div class="db-ew-filters"><label>Collection<select id="dbEwCollection"><option value="all">All Evolutions</option><option value="personal">My Evolutions</option><option value="factory">Factory Showcase</option></select></label><label>Generation<select id="dbEwGeneration"><option value="all">All generations</option></select></label></div><small id="dbEwCount" aria-live="polite"></small><small id="dbEwStatus" role="status"></small></div><div id="dbEvolutionLibraryList" class="db-evolution-library-list"></div></dialog>
 <dialog id="dbEvolutionDialog" class="db-evolution-dialog" aria-labelledby="dbEvolutionHeading"><form method="dialog" id="dbEvolutionForm"><h2 id="dbEvolutionHeading">∞ RESONANCE EVOLUTION</h2><p>Name your discovery. The original sounds remain untouched.</p><label>EVOLUTION NAME<input id="dbEvolutionName" maxlength="64" required autocomplete="off" placeholder="Name your new resonance"/></label><button type="button" id="dbSuggestEvolutionName">✧ SUGGEST A NAME</button><p id="dbEvolutionDialogStatus" role="status"></p><div class="db-evolution-dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button id="dbConfirmEvolution" value="save">SAVE EVOLUTION</button></div></form></dialog>
 <script src="visual-quality.js?v=release-10-5-4"></script>
 <script src="spectral-engine.js?v=13-2-0"></script>
@@ -1447,5 +1448,6 @@
 <script src="resonance-navigator.js?v=15-1-0"></script>
 <script src="performance-architecture.js?v=15-2-0"></script>
 <dialog id="dbBrefPicker" aria-labelledby="dbBrefTitle"><div class="db-bref-picker-inner"><div class="db-bref-head"><strong id="dbBrefTitle">FIND BINDING SOUND</strong><button id="dbBrefClose" type="button" aria-label="Close sound finder">CLOSE</button></div><input type="search" id="dbBrefSearch" placeholder="Search sounds or collections…" aria-label="Search Binding sounds" autocomplete="off"><label>Instrument <select id="dbBrefType"><option value="all">All types</option><option value="synth">Synth</option><option value="piano">Piano</option><option value="choir">Choir</option><option value="evolution">Evolution</option></select></label><small id="dbBrefCount" aria-live="polite"></small><small>Changing a source releases current notes. The other source is preserved.</small><div id="dbBrefResults"></div><button id="dbBrefMore" type="button">SHOW MORE</button></div></dialog><script src="binding-refinement.js?v=15-3-0"></script>
+<script src="evolution-workshop.js?v=15-4-0"></script>
 </body>
 </html>
