@@ -586,6 +586,25 @@
 </style>
 <link rel="stylesheet" href="dreamwalker-crystal.css?v=13-8-8">
 <style id="db-midi-foundation-style">#dbMidiPanel .db-midi-monitor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0;padding:12px;background:linear-gradient(125deg,#081521,#1a172a);border:1px solid #536477;border-radius:8px}#dbMidiPanel .db-midi-monitor>label,#dbMidiPanel .db-midi-monitor>div{min-width:0;display:flex;flex-direction:column;gap:6px;margin:0}#dbMidiPanel .db-midi-monitor>label:first-child,#dbMidiPanel .db-midi-monitor>label:last-child{grid-column:1/-1}#dbMidiPanel .db-midi-monitor strong{color:#a6e4ed;font-size:14px;overflow-wrap:anywhere}#dbMidiPanel .db-midi-monitor meter{width:100%;height:14px;accent-color:#9a83db}#dbMidiPanel select{min-width:0;max-width:100%;min-height:44px}#dbMidiPanel button{min-height:44px}@media(min-width:760px){#dbMidiPanel .db-midi-monitor{grid-template-columns:repeat(3,minmax(0,1fr))}}</style>
+<style id="db-library-15-style">
+.preset-browser .db-library-tools{display:grid;gap:7px;padding:9px;margin:0 0 8px;border:1px solid #444653;border-radius:10px;background:#0c1019;color:#d5d7e4}
+.db-library-searchline,.db-library-filters{display:flex;gap:7px;align-items:end;flex-wrap:wrap;min-width:0}
+.db-library-searchline input{flex:1 1 100px;min-width:0;width:auto!important;box-sizing:border-box;padding:9px 10px!important;font:inherit!important;font-size:14px!important;border:1px solid #586274!important;background:#070b13!important;color:#e7edf9!important;border-radius:7px!important;min-height:44px}
+.db-library-tools button,.db-library-tools select,.db-library-more,.db-library-star{box-sizing:border-box;min-height:44px;border:1px solid #51586b!important;border-radius:7px!important;background:linear-gradient(#242737,#10141f)!important;color:#d9dcea!important;font:500 12px system-ui,sans-serif!important;padding:8px 10px!important;cursor:pointer}
+.db-library-filters label{flex:1 1 88px;min-width:0;display:grid;gap:3px;font:600 9px system-ui,sans-serif;letter-spacing:.06em;color:#a3afbe}
+.db-library-filters select{width:100%!important;min-width:0;max-width:100%;font-size:12px!important;padding:5px!important}
+#dbLibraryCount{flex:1 0 100%;font-size:11px;color:#a0becb;padding:1px 0}
+#dbLibraryMessage{margin:0;font-size:11px;color:#b8b5ca;line-height:1.45;overflow-wrap:anywhere}
+.db-library-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;margin:0 0 6px;align-items:stretch;min-width:0}
+.preset-browser .db-library-row .preset-browser-preset{min-width:0;width:100%!important;margin:0!important;display:flex;flex-direction:column;gap:4px;align-items:flex-start;justify-content:center;min-height:50px;padding:9px 10px!important;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.db-library-row strong{font-size:13px;font-weight:600;max-width:100%;overflow-wrap:anywhere}
+.db-library-detail{display:block;max-width:100%;font-size:10px;line-height:1.4;color:#a6b1c3;overflow-wrap:anywhere}
+.preset-browser .db-library-star{padding:0!important;font-size:23px!important;line-height:1;min-width:44px;min-height:44px;color:#8d9bb0!important}
+.preset-browser .db-library-star[aria-pressed=true]{color:#eac68b!important;border-color:#a47c50!important;background:#2d241d!important}
+.db-library-more{display:block;width:100%;margin-top:12px}
+.db-library-tools :focus-visible,.db-library-row :focus-visible,.db-library-more:focus-visible{outline:2px solid #9bdbed!important;outline-offset:1px}
+@media(min-width:700px){#dbLibraryCount{flex:0 0 auto;padding:0 3px 10px}.db-library-filters label{flex:0 1 150px}.db-library-row .preset-browser-preset{min-height:46px}}
+</style>
 </head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -1113,7 +1132,10 @@
 <p aria-live="polite" class="preset-message" id="presetManagerMessage">Saved sounds stay in this browser. Export a backup to keep them safe.</p>
 </div>
 <div class="preset-browser-tabs">
-<button class="preset-browser-tab active-bank" data-bank="signature">Signature</button>
+<button class="preset-browser-tab active-bank" data-bank="all-sounds">All Sounds</button>
+<button class="preset-browser-tab" data-bank="favorites">★ Favorites</button>
+<button class="preset-browser-tab" data-bank="recent">Recent</button>
+<button class="preset-browser-tab" data-bank="signature">Signature</button>
 <button class="preset-browser-tab" data-bank="keys">Keys</button>
 <button class="preset-browser-tab" data-bank="pads">Pads</button>
 <button class="preset-browser-tab" data-bank="leads">Leads</button>
@@ -1132,6 +1154,11 @@
 <button class="preset-browser-tab" data-bank="genres">Music Genres</button>
 <button class="preset-browser-tab" data-bank="user">My Presets</button>
 </div>
+<section class="db-library-tools" aria-label="Search and filter sounds">
+<div class="db-library-searchline"><input id="dbLibrarySearch" type="search" aria-label="Search sounds in this view" placeholder="Search this view…" autocomplete="off" maxlength="100"/><button id="dbLibraryClear" type="button">Clear</button></div>
+<div class="db-library-filters"><label>TYPE<select id="dbLibraryEngine"><option value="all">All types</option><option value="synth">Synth</option><option value="piano">Piano</option><option value="choir">Choir</option><option value="sequence">Sequenced</option><option value="evolution">Evolution</option></select></label><label>SORT<select id="dbLibrarySort"><option value="default">View order</option><option value="az">Name A–Z</option><option value="za">Name Z–A</option></select></label><span id="dbLibraryCount" role="status" aria-live="polite"></span></div>
+<p id="dbLibraryMessage" role="status" aria-live="polite">Search All Sounds for any factory or personal patch. Tap a star to save a favorite.</p>
+</section>
 <div id="dbGenreFilters" hidden class="db-genre-filters"><label for="dbGenreSelect">MUSIC GENRE <select id="dbGenreSelect"><option value="all">All genres</option><option value="Industrial">Industrial</option><option value="Electronic">Electronic</option><option value="Trance">Trance</option><option value="Techno">Techno</option><option value="Hip Hop">Hip Hop</option><option value="Drum &amp; Bass">Drum &amp; Bass</option><option value="Atmosphere">Atmosphere</option><option value="Cinematic Soundtrack">Cinematic Soundtrack</option><option value="Witch House">Witch House</option></select></label><span id="dbGenreCount"></span></div>
 <div class="dream-atlas-filters" hidden="" id="dreamAtlasFilters">
 <p class="dream-atlas-intro">CHOOSE A DREAM · ENTER ANOTHER WORLD</p>
@@ -1180,7 +1207,7 @@
 <script src="spectral-engine.js?v=13-2-0"></script>
 <script src="resonance-routes.js?v=13-8-9"></script>
 <script src="resonance-discovery.js?v=13-8-6"></script>
-<script src="app.js?v=14-0-3"></script>
+<script src="app.js?v=15-0-0"></script>
 <script src="resonance-nexus-monitor.js?v=13-5-0"></script>
 <script src="dream-matrix.js?v=13-5-3" defer></script>
 <script src="nexus-ui.js?v=release-10-5-4"></script>
