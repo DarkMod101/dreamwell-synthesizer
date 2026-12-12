@@ -606,6 +606,7 @@
 @media(min-width:700px){#dbLibraryCount{flex:0 0 auto;padding:0 3px 10px}.db-library-filters label{flex:0 1 150px}.db-library-row .preset-browser-preset{min-height:46px}}
 </style>
 <link rel="stylesheet" href="resonance-navigator.css?v=15-1-0">
+<link rel="stylesheet" href="performance-architecture.css?v=15-2-0">
 </head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -1070,6 +1071,14 @@
 <button class="octave-btn" id="octaveUp">OCT ▶</button>
 </section>
 </div>
+<section id="dbPerformanceQuick" class="db-perf-quick" aria-label="Live performance controls">
+<div class="db-perf-actions"><button type="button" id="dbPerfToggle" aria-expanded="false" aria-controls="dbPerfPanel">LIVE CONTROLS ▾</button><button type="button" id="dbPerfLatch" aria-pressed="false">LATCH OFF</button><button type="button" id="dbPerfPanic" class="db-perf-stop">ALL NOTES OFF</button></div>
+<div id="dbPerfPanel" hidden><div class="db-perf-head"><div><small>06 / EXPRESSIVE RESONANCE</small><h3>Performance Architecture</h3></div><span id="dbPerfContext"></span></div>
+<div id="dbPerfTargetRow" hidden><label for="dbPerfTarget">SOUND EDIT TARGET</label><select id="dbPerfTarget"><option value="A">Source A</option><option value="B">Source B</option><option value="both">Both sources</option></select><small id="dbPerfTargetHint"></small></div>
+<div class="db-perf-banks" role="group" aria-label="Performance control banks"><button type="button" data-perf-bank="tone" aria-pressed="true">Tone</button><button type="button" data-perf-bank="wave" aria-pressed="false">Wavetable</button><button type="button" data-perf-bank="space" aria-pressed="false">Atmosphere</button><button type="button" data-perf-bank="rhythm" aria-pressed="false">Rhythm</button></div>
+<div id="dbPerfControls" class="db-perf-controls"></div><p id="dbPerfHint" class="db-perf-hint"></p>
+<div id="dbPerfRhythmActions" class="db-perf-actions" hidden><button type="button" id="dbPerfArp" aria-pressed="false">ARP OFF</button><button type="button" id="dbPerfPhase">RESET PHASE</button><button type="button" id="dbPerfSeqStop">STOP SEQUENCE</button></div>
+<div class="db-perf-links"><button type="button" id="dbPerfMatrix">Dream Matrix ↗</button><button type="button" id="dbPerfNavigator">Navigator ↗</button></div></div></section>
 <div class="db-keyboard-shell"><section aria-label="Three octave touch keyboard" class="keyboard">
 <!-- Octave 3 -->
 <button class="key" data-note="130.81">C3</button>
@@ -1435,5 +1444,6 @@
 <script src="dreamwalker-living-crystal.js?v=13-8-8"></script>
 <dialog id="dbNavigator" aria-labelledby="dbNavTitle"><div class="db-nav-inner"><div class="db-nav-head"><div><h2 id="dbNavTitle">RESONANCE NAVIGATOR</h2><div class="db-nav-sub">DIRECT MODULE ACCESS · SOUND PRESERVED</div></div><button type="button" id="dbNavClose" aria-label="Close Navigator">✕</button></div><input id="dbNavSearch" type="search" placeholder="Find a module or parameter…" aria-label="Search modules" autocomplete="off"><div class="db-nav-modes" aria-label="Navigator views"><button type="button" data-nav-mode="all" aria-pressed="true">All Modules</button><button type="button" data-nav-mode="pins" aria-pressed="false">★ Pinned</button><button type="button" data-nav-mode="recent" aria-pressed="false">Recent</button></div><div id="dbNavCount" aria-live="polite"></div><div id="dbNavResults"></div></div></dialog>
 <script src="resonance-navigator.js?v=15-1-0"></script>
+<script src="performance-architecture.js?v=15-2-0"></script>
 </body>
 </html>
