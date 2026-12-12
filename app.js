@@ -879,20 +879,24 @@ const presetBrowserList =
 function openPresetBrowser() {
   if (!presetBrowserOverlay) return;
   presetBrowserOverlay.classList.remove("hidden");
+  presetBrowserOverlay.setAttribute("aria-hidden", "false");
   selectPresetBank(activePresetBank);
 }
 
 function closePresetBrowser() {
   if (!presetBrowserOverlay) return;
   presetBrowserOverlay.classList.add("hidden");
+  presetBrowserOverlay.setAttribute("aria-hidden", "true");
 }
 
 // Dream Binder: factory banks + personal patches share the existing browser.
 // Personal patches live in localStorage on this browser/device only.
-let activePresetBank = "signature";
+let activePresetBank = "all-sounds";
 let selectedUserPresetName = null;
 
 function selectPresetBank(bankName) {
+  if (bankName !== activePresetBank) dbLibraryResetFilters();
+  dbLibraryLimit = 40;
   activePresetBank = bankName;
   presetBrowserTabs.forEach((tab) => {
     tab.classList.toggle("active-bank", tab.dataset.bank === bankName);
@@ -908,6 +912,7 @@ function showPresetMessage(message) {
   if (presetMessage) presetMessage.textContent = message;
   const messageInBrowser = document.getElementById("presetManagerMessage");
   if (messageInBrowser) messageInBrowser.textContent = message;
+  const libraryMessage=document.getElementById("dbLibraryMessage");if(libraryMessage)libraryMessage.textContent=message;
 }
 
 // Two views of the same sounds: Instrument View (bank) and Dream Atlas (realm).
@@ -919,105 +924,82 @@ function updateDreamAtlasFilters() {
 }
 
 document.getElementById("dreamAtlasRealm")?.addEventListener("change", () => {
-  if (activePresetBank === "atlas") renderPresetBrowser("atlas");
+  if (activePresetBank === "atlas") {dbLibraryLimit=40;renderPresetBrowser("atlas");}
 });
 document.getElementById("dreamAtlasInstrument")?.addEventListener("change", () => {
-  if (activePresetBank === "atlas") renderPresetBrowser("atlas");
+  if (activePresetBank === "atlas") {dbLibraryLimit=40;renderPresetBrowser("atlas");}
 });
 
-function renderPresetBrowser(bankName) {
-  if (!presetBrowserList) return;
-  activePresetBank = bankName;
-  presetBrowserList.replaceChildren();
-
-  if (bankName === "evolution-showcase") { dbRenderFactoryEvolutionBrowser(); updateDreamAtlasFilters(); return; }
-  const saved = bankName === "user" ? getSavedPresets() : null;
-  const atlasRealm = document.getElementById("dreamAtlasRealm")?.value || "all";
-  const atlasInstrument = document.getElementById("dreamAtlasInstrument")?.value || "all";
-  const presets = bankName === "user"
-    ? Object.entries(saved).map(([name, settings]) => ({
-        name,
-        collection: "My Presets — Saved on this device",
-        settings,
-        engine: settings.engine || "synth",
-        isUserPreset: true
-      }))
-    : bankName === "nexus-showcase" ? dbNexusShowcase
-    : bankName === "advanced-oscillators" ? dbOscillatorShowcase
-    : bankName === "resonant-filters" ? dbFilterShowcase
-    : bankName === "sonic-foundations" ? dbSonicShowcase
-    : bankName === "genres" ? dbGenrePresets(document.getElementById('dbGenreSelect')?.value || 'all')
-    : bankName === "atlas"
-      ? dreamAtlasPatches.filter(patch =>
-          (atlasRealm === "all" || patch.atlasRealm === atlasRealm) &&
-          (atlasInstrument === "all" || patch.category === atlasInstrument)
-        )
-      : Object.values(presetBanks[bankName] || {});
-  updateDreamAtlasFilters();
-  const genreCount=document.getElementById('dbGenreCount');
-  if(genreCount&&bankName==='genres') genreCount.textContent=`${presets.length} sounds`;
-  const theme = document.getElementById("dreamAtlasRealmTheme");
-  if (theme && bankName === "atlas") {
-    theme.textContent = dreamAtlasRealms.find(r => r.id === atlasRealm)?.theme ||
-      "Choose a dream environment or explore all fourteen realms.";
-  }
-
-  if (!presets.length) {
-    const empty = document.createElement("p");
-    empty.className = "preset-message";
-    empty.textContent = bankName === "user"
-      ? "No saved sounds yet. Enter a name above, then tap Save Current Sound."
-      : "No presets in this bank yet.";
-    presetBrowserList.appendChild(empty);
-    return;
-  }
-
-  const grouped = {};
-  for (const preset of presets) {
-    const collection = preset.collection || "Other";
-    (grouped[collection] ||= []).push(preset);
-  }
-
-  Object.entries(grouped).forEach(([collection, items]) => {
-    const heading = document.createElement("h3");
-    heading.className = "preset-collection-heading";
-    heading.textContent = collection;
-    presetBrowserList.appendChild(heading);
-
-    for (const preset of items) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "preset-browser-preset";
-      button.textContent = preset.name || "Unnamed Preset";
-      if (preset.description) {
-        button.title = `${preset.description} • ${preset.category === "arpeggiator" ? "Hold notes to play the arpeggio" : "Suggested shift: " + preset.recommendedOctave}`;
-      }
-      button.addEventListener("click", () => {
+// Release 15.0 — Sound Library: metadata only, independent of patch storage.
+const DB_LIBRARY_META_KEY = 'dream-binder-library-meta-v1';
+let dbLibraryLimit = 40;
+let dbLibraryLastLoaded = null;
+let dbLibraryMeta = (()=>{try {const x=JSON.parse(localStorage.getItem(DB_LIBRARY_META_KEY)||'{}');const clean=v=>Array.isArray(v)?[...new Set(v.filter(k=>typeof k==='string'&&k.length<=180))]:[];return {favorites:clean(x?.favorites).slice(0,2000),recent:clean(x?.recent).slice(0,40)};}catch(_){return {favorites:[],recent:[]};}})();
+function dbLibraryPersist(){try{localStorage.setItem(DB_LIBRARY_META_KEY,JSON.stringify(dbLibraryMeta));}catch(_){showPresetMessage('Library preferences could not be saved; available for this session only.');}}
+function dbLibraryId(p){return p.isUserPreset?'user:'+p.name:p.evolutionId?'factory-evolution:'+p.evolutionId:p.dbFactoryId;}
+function dbLibraryUser(){return Object.entries(getSavedPresets()).map(([name,settings])=>({name,settings,engine:settings.engine||'synth',collection:'My Presets — Saved on this device',isUserPreset:true}));}
+function dbLibraryEvolutions(){return dbFactoryEvolutionRecipes.map(r=>({name:r.name,evolutionId:r.id,engine:'evolution',collection:r.depth===1?'Generation I · First Resonance':'Generation II · Evolved Resonance',description:r.description,category:'evolution',lineage:r.parent?dbFactoryEvolutionRecipes.find(x=>x.id===r.parent)?.name:null}));}
+function dbLibraryCatalog(){const all=[...Object.values(presetBanks).flatMap(Object.values),...dbLibraryEvolutions(),...dbLibraryUser()];return [...new Map(all.filter(p=>dbLibraryId(p)).map(p=>[dbLibraryId(p),p])).values()];}
+function dbLibraryRecord(id){if(!id)return;dbLibraryLastLoaded=id;dbLibraryMeta.recent=[id,...dbLibraryMeta.recent.filter(x=>x!==id)].slice(0,40);dbLibraryPersist();}
+function dbLibraryRename(oldName,newName){const from='user:'+oldName,to='user:'+newName;for(const key of ['favorites','recent'])dbLibraryMeta[key]=[...new Set(dbLibraryMeta[key].map(x=>x===from?to:x))];if(dbLibraryLastLoaded===from)dbLibraryLastLoaded=to;if(dbPresetReadout.id===from){dbPresetReadout.id=to;dbPresetReadout.name=newName;dbRefreshLoadedSound();}dbLibraryPersist();}
+function dbLibraryForget(name){const id='user:'+name;for(const key of ['favorites','recent'])dbLibraryMeta[key]=dbLibraryMeta[key].filter(x=>x!==id);if(dbLibraryLastLoaded===id)dbLibraryLastLoaded=null;dbLibraryPersist();}
+function dbLibraryResetFilters(){for(const [id,value] of [['dbLibrarySearch',''],['dbLibraryEngine','all'],['dbLibrarySort','default']]){const el=document.getElementById(id);if(el)el.value=value;}dbLibraryLimit=40;}
+function dbLibraryHighlight(){for(const b of presetBrowserList.querySelectorAll('[data-library-load]')){const id=b.dataset.libraryLoad;const active=id.startsWith('factory-evolution:')?dbGetMode()!=='off'&&dbUI.A?.value===id&&Number(dbUI.balance?.value)===0:dbGetMode()==='off'&&(selectedUserPresetName?id==='user:'+selectedUserPresetName:id===dbPresetReadout.id);b.classList.toggle('active-preset',active);if(active)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');}}
+function dbLibraryLoad(preset){
+ if(preset.evolutionId){dbAuditionFactoryEvolution(preset.evolutionId);return;}
         applyPresetSettings({
           ...(preset.settings || {}),
           engine: preset.engine || preset.settings?.engine || "synth"
         });
-        dbLoadedSound(preset.name, preset.isUserPreset ? 'My Presets' : (preset.dbFactoryBank ? preset.dbFactoryBank[0].toUpperCase()+preset.dbFactoryBank.slice(1)+' · '+preset.genre : (preset.collection || bankName)), preset.designRole || '',preset.isUserPreset?'user:'+preset.name:preset.dbFactoryId);
+        dbLoadedSound(preset.name, preset.isUserPreset ? 'My Presets' : (preset.dbFactoryBank ? preset.dbFactoryBank[0].toUpperCase()+preset.dbFactoryBank.slice(1)+' · '+preset.genre : (preset.collection || activePresetBank)), preset.designRole || '',preset.isUserPreset?'user:'+preset.name:preset.dbFactoryId);
         selectedUserPresetName = preset.isUserPreset ? preset.name : null;
         if (presetNameInput) presetNameInput.value = preset.name || "";
-        presetBrowserList.querySelectorAll(".preset-browser-preset").forEach((entry) => {
-          entry.classList.remove("active-preset");
-        });
-        button.classList.add("active-preset");
+        dbLibraryRecord(dbLibraryId(preset));
+        dbLibraryHighlight();
         showPresetMessage(preset.atlasRealm
           ? `Dream Atlas · ${preset.collection} · ${preset.name} — ${preset.description} ${preset.category === "arpeggiator" ? "Arpeggiator ON: hold a key or several notes to start." : `Suggested octave shift: ${preset.recommendedOctave}.`}`
           : (preset.key?.startsWith("oscShowcase_") || preset.key?.startsWith("nexusShowcase_")) ? `${preset.collection} · ${preset.name} — ${preset.description} ${preset.category === "arpeggiator" ? "Hold notes to play the arpeggio." : "Suggested octave shift: " + preset.recommendedOctave + "."}`
           : preset.key?.startsWith("rfShowcase_") ? `Resonant Filters · ${dbFilterModelLabels[preset.settings.rfModel]} · ${preset.name} — ${preset.description} ${preset.category === "arpeggiator" ? "Hold notes to play the arpeggio." : "Suggested octave shift: " + preset.recommendedOctave + "."}`
           : preset.key?.startsWith("sfShowcase_") ? `Sonic Foundations · ${preset.name} — ${preset.description} ${preset.category === "arpeggiator" ? "Hold notes to play the arpeggio." : "Suggested octave shift: " + preset.recommendedOctave + "."}`
           : `Loaded "${preset.name}".`);
-      });
-      if ((preset.isUserPreset && preset.name === selectedUserPresetName) || (!preset.isUserPreset && !selectedUserPresetName && dbPresetReadout.id===preset.dbFactoryId)) {
-        button.classList.add("active-preset");
-      }
-      presetBrowserList.appendChild(button);
-    }
-  });
+
+ if(activePresetBank==='recent')dbLibraryRefreshKeepScroll();
 }
+function dbLibraryRefreshKeepScroll(){const scroller=document.getElementById('dbLibraryScroll'),top=scroller?.scrollTop||0;renderPresetBrowser(activePresetBank);if(scroller)scroller.scrollTop=top;}
+function dbLibraryMakeRow(preset){
+ const id=dbLibraryId(preset),row=document.createElement('div'),button=document.createElement('button'),star=document.createElement('button');
+ row.className='db-library-row';button.type='button';button.className='preset-browser-preset';button.dataset.libraryLoad=id;const title=document.createElement('strong');title.textContent=preset.name||'Unnamed Preset';button.append(title);
+ const detail=document.createElement('small');detail.className='db-library-detail';const engine=preset.engine||preset.settings?.engine||'synth';const label=engine==='synth'?'Synth':engine==='piano'?'Piano':engine==='choir'?'Choir':engine==='evolution'?'Evolution':engine;detail.textContent=[label,preset.genre,preset.isUserPreset?'Personal':preset.category,preset.settings?.arpEnabled?'Sequence':null].filter(Boolean).join(' · ');button.append(detail);
+ if(preset.description){button.title=preset.description;if(preset.evolutionId){const desc=document.createElement('small');desc.className='db-library-detail';desc.textContent=preset.description;button.append(desc);}}
+ if(preset.lineage){const lineage=document.createElement('small');lineage.className='db-library-detail';lineage.textContent='G1 '+preset.lineage+' → G2 '+preset.name;button.append(lineage);}
+ button.addEventListener('click',()=>dbLibraryLoad(preset));star.type='button';star.className='db-library-star';
+ function paintStar(){const on=dbLibraryMeta.favorites.includes(id);star.textContent=on?'★':'☆';star.setAttribute('aria-pressed',String(on));star.setAttribute('aria-label',(on?'Remove favorite: ':'Favorite: ')+preset.name);star.title=star.getAttribute('aria-label');}
+ paintStar();star.addEventListener('click',()=>{if(dbLibraryMeta.favorites.includes(id))dbLibraryMeta.favorites=dbLibraryMeta.favorites.filter(x=>x!==id);else if(dbLibraryMeta.favorites.length<2000)dbLibraryMeta.favorites.push(id);dbLibraryPersist();if(activePresetBank==='favorites')dbLibraryRefreshKeepScroll();else paintStar();});row.append(button,star);return row;
+}
+function renderPresetBrowser(bankName) {
+  if (!presetBrowserList) return;
+  activePresetBank = bankName;
+  presetBrowserList.replaceChildren();
+  const atlasRealm = document.getElementById("dreamAtlasRealm")?.value || "all";
+  const atlasInstrument = document.getElementById("dreamAtlasInstrument")?.value || "all";
+  const global=['all-sounds','favorites','recent'].includes(bankName);
+  let presets = global?dbLibraryCatalog():bankName==='evolution-showcase'?dbLibraryEvolutions():bankName==='user'?dbLibraryUser():bankName==='nexus-showcase'?dbNexusShowcase:bankName==='advanced-oscillators'?dbOscillatorShowcase:bankName==='resonant-filters'?dbFilterShowcase:bankName==='sonic-foundations'?dbSonicShowcase:bankName==='genres'?dbGenrePresets(document.getElementById('dbGenreSelect')?.value||'all'):bankName==='atlas'?dreamAtlasPatches.filter(p=>(atlasRealm==='all'||p.atlasRealm===atlasRealm)&&(atlasInstrument==='all'||p.category===atlasInstrument)):Object.values(presetBanks[bankName]||{});
+  if(bankName==='favorites'||bankName==='recent'){const catalog=new Map(presets.map(p=>[dbLibraryId(p),p]));presets=dbLibraryMeta[bankName].map(id=>catalog.get(id)).filter(Boolean);}
+  updateDreamAtlasFilters();
+  const theme=document.getElementById('dreamAtlasRealmTheme');if(theme&&bankName==='atlas')theme.textContent=dreamAtlasRealms.find(r=>r.id===atlasRealm)?.theme||'Choose a dream environment or explore all fourteen realms.';
+  const allCount=presets.length, q=(document.getElementById('dbLibrarySearch')?.value||'').trim().toLowerCase().split(/\s+/).filter(Boolean),engine=document.getElementById('dbLibraryEngine')?.value||'all',sort=document.getElementById('dbLibrarySort')?.value||'default';
+  presets=presets.filter(p=>{const kind=p.engine||p.settings?.engine||'synth';const hay=[p.name,p.collection,p.category,p.genre,p.description,p.designRole,p.atlasRealm,kind,p.settings?.arpEnabled?'arpeggiator sequence dreamwalker':null].filter(Boolean).join(' ').toLowerCase();return (engine==='all'||engine===kind||(engine==='sequence'&&p.settings?.arpEnabled))&&q.every(token=>hay.includes(token));});
+  if(sort!=='default')presets=[...presets].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'})*(sort==='az'?1:-1));
+  const status=document.getElementById('dbLibraryCount');if(status)status.textContent=`${presets.length} of ${allCount} sounds`;
+  const genreCount=document.getElementById('dbGenreCount');if(genreCount&&bankName==='genres')genreCount.textContent=`${presets.length} sounds`;
+  if(!presets.length){const empty=document.createElement('p');empty.className='preset-message';empty.textContent=allCount?'No matching sounds. Clear filters to explore again.':bankName==='favorites'?'No favorites yet. Tap a star beside any sound.':bankName==='recent'?'Recently loaded sounds will appear here.':bankName==='user'?'No saved sounds yet. Use Manage sounds to save your first patch.':'No presets in this bank yet.';presetBrowserList.append(empty);return;}
+  const flat=global||sort!=='default'||q.length>0;if(!flat){const groups=new Map();for(const p of presets){const k=p.collection||'Other';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p);}presets=[...groups.values()].flat();}const visible=presets.slice(0,dbLibraryLimit);let lastGroup=null;
+  for(const preset of visible){const group=preset.collection||'Other';if(!flat&&group!==lastGroup){const heading=document.createElement('h3');heading.className='preset-collection-heading';heading.textContent=group;presetBrowserList.append(heading);lastGroup=group;}presetBrowserList.append(dbLibraryMakeRow(preset));}
+  if(visible.length<presets.length){const more=document.createElement('button');more.type='button';more.className='db-library-more';more.textContent=`Show ${Math.min(40,presets.length-visible.length)} more · ${visible.length}/${presets.length}`;more.addEventListener('click',()=>{dbLibraryLimit+=40;dbLibraryRefreshKeepScroll();});presetBrowserList.append(more);}
+  dbLibraryHighlight();
+}
+for(const [id,event] of [['dbLibrarySearch','input'],['dbLibraryEngine','change'],['dbLibrarySort','change']])document.getElementById(id)?.addEventListener(event,()=>{dbLibraryLimit=40;renderPresetBrowser(activePresetBank);});
+document.getElementById('dbLibraryClear')?.addEventListener('click',()=>{dbLibraryResetFilters();renderPresetBrowser(activePresetBank);});
 
 if (openPresetBrowserButton) {
   openPresetBrowserButton.addEventListener("click", openPresetBrowser);
@@ -1034,6 +1016,8 @@ presetBrowserTabs.forEach((tab) => {
 document.getElementById("quickSavePreset")?.addEventListener("click", () => {
   openPresetBrowser();
   selectPresetBank("user");
+  dbLibraryResetFilters();renderPresetBrowser("user");
+  const manager=document.getElementById("dbPresetManager"),toggle=document.getElementById("dbManagerToggle");if(manager?.hidden)toggle?.click();
   presetNameInput?.focus();
 });
 
@@ -19230,6 +19214,7 @@ function renderPresetBank(bankName) {
       });
       selectedUserPresetName=null;
       dbLoadedSound(presetData.name,bankName[0].toUpperCase()+bankName.slice(1)+' · '+(presetData.genre||''),presetData.designRole||'',presetData.dbFactoryId);
+      dbLibraryRecord(presetData.dbFactoryId);
     });
 
     presetGrid.appendChild(button);
@@ -19391,7 +19376,7 @@ saveNamedPresetButton?.addEventListener("click", () => {
   presets[name] = getCurrentPresetSettings();
   if (!saveSavedPresets(presets)) return;
   selectedUserPresetName = name;
-  selectPresetBank("user");
+  dbLibraryResetFilters();selectPresetBank("user");
   showPresetMessage(`Saved "${name}" on this device. Export a backup if it's important.`);
 });
 
@@ -19402,7 +19387,7 @@ loadNamedPresetButton?.addEventListener("click", () => {
   const preset = getSavedPresets()[name];
   if (!preset) return showPresetMessage("Choose a saved sound first.");
   applyPresetSettings(preset);
-  selectedUserPresetName=name; dbLoadedSound(name,"My Presets", "");
+  selectedUserPresetName=name; dbLoadedSound(name,"My Presets", "", "user:"+name);dbLibraryRecord("user:"+name);
   if (presetNameInput) presetNameInput.value = name;
   showPresetMessage(`Loaded "${name}".`);
 });
@@ -19418,8 +19403,9 @@ document.getElementById("renameNamedPreset")?.addEventListener("click", () => {
   presets[newName] = presets[selectedUserPresetName];
   delete presets[selectedUserPresetName];
   if (!saveSavedPresets(presets)) return;
+  dbLibraryRename(selectedUserPresetName,newName);
   selectedUserPresetName = newName;
-  selectPresetBank("user");
+  dbLibraryResetFilters();selectPresetBank("user");
   showPresetMessage(`Renamed to "${newName}".`);
 });
 
@@ -19431,9 +19417,10 @@ deleteNamedPresetButton?.addEventListener("click", () => {
   if (!Object.hasOwn(presets, name)) return showPresetMessage("Saved sound not found.");
   delete presets[name];
   if (!saveSavedPresets(presets)) return;
+  dbLibraryForget(name);
   selectedUserPresetName = null;
   if (presetNameInput) presetNameInput.value = "";
-  selectPresetBank("user");
+  dbLibraryResetFilters();selectPresetBank("user");
   showPresetMessage(`Deleted "${name}".`);
 });
 
@@ -19474,7 +19461,7 @@ document.getElementById("importNamedPresets")?.addEventListener("change", async 
       count++;
     }
     if (!saveSavedPresets(merged)) return;
-    selectPresetBank("user");
+    dbLibraryResetFilters();selectPresetBank("user");
     showPresetMessage(`Imported ${count} new sound${count === 1 ? "" : "s"}. Existing names were kept.`);
   } catch (err) {
     showPresetMessage(`Import failed: ${err.message}`);
@@ -20202,6 +20189,7 @@ function dbAuditionFactoryEvolution(id){
     dbUI.balance.value='0';
     dbUI.mode.value='layer';
     dbSyncMode();dbUpdateBlend();dbEvolutionUpdateLimit();
+    dbLibraryRecord(`factory-evolution:${id}`);
     closePresetBrowser();
     dbSetStatus(`∞ FACTORY EVOLUTION · ${evo.name} · G${evo.depth} · Play the keyboard to audition.`);
     document.getElementById('dbBindingStudio')?.scrollIntoView({behavior:'smooth',block:'start'});
@@ -21216,7 +21204,7 @@ function dbInitializeSound(){
   if(!presetBrowserOverlay?.classList.contains('hidden'))renderPresetBrowser(activePresetBank);
 }
 document.getElementById('dbInitializeSound')?.addEventListener('click',dbInitializeSound);
-document.getElementById('dbGenreSelect')?.addEventListener('change',()=>{if(activePresetBank==='genres')renderPresetBrowser('genres');});
+document.getElementById('dbGenreSelect')?.addEventListener('change',()=>{if(activePresetBank==='genres'){dbLibraryLimit=40;renderPresetBrowser('genres');}});
 const dbPatchEditIds=new Set([...Object.keys(dbInitialPatch),...dbBindingEditorIds,'g9GainMode','g7-chorus','g7-flanger','g7-phaser','g8-low','g8-mid','g8-high','g8-spread','g8-space']);
 for(const eventName of ['input','change'])document.addEventListener(eventName,event=>{
  if(!dbPatchEditIds.has(event.target?.id))return;
