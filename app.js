@@ -716,7 +716,7 @@ const pianoVoicing = {
 
 const activeNotes = new Map();
 // Release 14.0: physical MIDI keys, channel pedals and independently latched roots.
-const midiState={access:null,input:null,ports:new Map(),selection:'all-inputs',raw:null,received:0,pressed:new Map(),deferred:new Set(),sustain:new Set(),latched:new Map(),channel:'all',curve:'assisted',last:null,enabled:false,closing:false,epoch:0,refreshTimer:null};
+const midiState={access:null,input:null,ports:new Map(),selection:'all-inputs',raw:null,received:0,pressed:new Map(),deferred:new Set(),sustain:new Set(),latched:new Map(),channel:'all',curve:'assisted',last:null,enabled:false,closing:false,epoch:0,refreshTimer:null,trace:[],guard:false,guardTimers:new Map(),recovered:0,unmatched:0};
 const midiRootVelocity=new Map();
 const midiPendingChoir=new Map();
 
@@ -4521,7 +4521,13 @@ if (note.fmModulator) {
 // FM Resonance — Independent Release
 const fmReleaseNow = releaseAt;
 
-note.fmEnvelope.gain.cancelAndHoldAtTime(fmReleaseNow);
+if(typeof note.fmEnvelope.gain.cancelAndHoldAtTime==='function'){
+    note.fmEnvelope.gain.cancelAndHoldAtTime(fmReleaseNow);
+}else{
+    const held=note.fmEnvelope.gain.value;
+    note.fmEnvelope.gain.cancelScheduledValues(fmReleaseNow);
+    note.fmEnvelope.gain.setValueAtTime(held,fmReleaseNow);
+}
 note.fmEnvelope.gain.setTargetAtTime(
     0,
     fmReleaseNow,
@@ -19736,6 +19742,22 @@ function midiPedalKey(channel,port){return `${channel}:${port}`;}
 function midiChannel(key){return Number(key.split(':')[0]);}
 function midiHasPitch(f){return [...midiState.pressed.values()].includes(f);}
 function midiTouchCount(f){let n=0;for(const p of activeTouchKeys.values())if(p.frequency===f)n++;for(const p of activeMouseKeys.values())if(p===f)n++;return n;}
+function midiNoteName(note){return ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][note%12]+(Math.floor(note/12)-1);}
+function midiTrace(message){midiState.trace.push(message);if(midiState.trace.length>12)midiState.trace.shift();}
+function midiGuardClear(key){const timer=midiState.guardTimers.get(key);if(timer!==undefined)clearTimeout(timer);midiState.guardTimers.delete(key);}
+function midiGuardClearAll(){for(const key of [...midiState.guardTimers.keys()])midiGuardClear(key);}
+// Optional diagnostic, not a performance rule: a missing Note Off cannot
+// be inferred reliably from silence on a MIDI connection.
+function midiGuardEligible(){return midiState.guard&&!arpLatchEnabled&&!dreamArpEnabled&&dbGetMode()==='off'&&currentResonanceSource==='synth';}
+function midiGuardArm(key){
+ midiGuardClear(key);if(!midiGuardEligible())return;
+ midiState.guardTimers.set(key,setTimeout(()=>{
+   midiState.guardTimers.delete(key);
+   if(!midiGuardEligible()||!midiState.pressed.has(key)||midiState.sustain.has(midiPedalKey(midiChannel(key),midiPort(key))))return;
+   const f=midiState.pressed.get(key);midiState.pressed.delete(key);midiState.deferred.delete(key);
+   midiForcePitch(f);midiTrace('GUARD · '+midiNoteName(Number(key.split(':')[1]))+' · forced release after 2 s');midiPaint();
+ },2000));
+}
 function midiClearLatchPitch(f){for(const [k,v] of midiState.latched)if(v===f)midiState.latched.delete(k);}
 function midiTouchBegin(f){
  if(midiTouchCount(f)>1||(!arpLatchEnabled&&midiHasPitch(f)))return;
@@ -19750,6 +19772,9 @@ function midiPaint(){
  if(el('midiSustain'))el('midiSustain').textContent=midiState.sustain.size?'CH '+[...new Set([...midiState.sustain].map(midiChannel))].sort((a,b)=>a-b).join(', '):'OFF';
  if(el('midiRaw'))el('midiRaw').textContent=midiState.raw||'Waiting for a MIDI message';
  if(el('midiReceived'))el('midiReceived').textContent=String(midiState.received);
+ if(el('midiTrace'))el('midiTrace').textContent=midiState.trace.join('\n')||'No note events yet';
+ if(el('midiOwners'))el('midiOwners').textContent=[...midiState.pressed.keys()].map(k=>midiNoteName(Number(k.split(':')[1]))+' CH'+midiChannel(k)+(midiState.deferred.has(k)?' (pedal)':'')).join(' · ')||'None';
+ if(el('midiRecovery'))el('midiRecovery').textContent=`${midiState.recovered} recovered · ${midiState.unmatched} unmatched releases`;
  if(el('midiLast'))el('midiLast').textContent=last?`${last.name} · CH ${last.channel}`:'—';
  if(el('midiVelocity')){el('midiVelocity').value=last?.velocity??0;el('midiVelocityValue').textContent=last?String(last.velocity)+'/127':'—';}
  if(el('midiOutputGain'))el('midiOutputGain').textContent=last?Math.round(midiVelocity(last.velocity)*1000)/10+'%':'—';
@@ -19757,11 +19782,14 @@ function midiPaint(){
  if(el('midiDisable'))el('midiDisable').disabled=!midiState.enabled||midiState.closing;
 
 }
-function midiForgetInput(){midiState.pressed.clear();midiState.deferred.clear();midiState.sustain.clear();midiState.latched.clear();midiRootVelocity.clear();midiPaint();}
+function midiForgetInput(){midiGuardClearAll();midiState.pressed.clear();midiState.deferred.clear();midiState.sustain.clear();midiState.latched.clear();midiRootVelocity.clear();midiPaint();}
 function midiRelease(key){
+ midiGuardClear(key);
  const f=midiState.pressed.get(key);if(f===undefined)return;
  midiState.pressed.delete(key);midiState.deferred.delete(key);
- if(!midiHasPitch(f)&&!midiTouchCount(f))endInputNote(f);
+ if(!midiHasPitch(f)&&!midiTouchCount(f)){
+   try{endInputNote(f);}catch(error){midiTrace('RELEASE ERROR · '+String(error?.message||error));try{midiForcePitch(f);}catch(_){} }
+ }
  if(!arpLatchEnabled)midiState.latched.delete(key);
 }
 // Explicit forced release ignores performance Latch, but preserves other owners.
@@ -19779,7 +19807,7 @@ function midiForcePitch(f){
 }
 function midiFlush(channel=null,port=null){
  const freqs=new Set(),match=k=>(channel===null||midiChannel(k)===channel)&&(port===null||midiPort(k)===port);
- for(const [k,f] of midiState.pressed)if(match(k)){freqs.add(f);midiState.pressed.delete(k);midiState.deferred.delete(k);}
+ for(const [k,f] of midiState.pressed)if(match(k)){midiGuardClear(k);freqs.add(f);midiState.pressed.delete(k);midiState.deferred.delete(k);}
  for(const [k,f] of midiState.latched)if(match(k)){freqs.add(f);midiState.latched.delete(k);}
  for(const k of midiState.sustain)if((channel===null||midiChannel(k)===channel)&&(port===null||k.slice(k.indexOf(':')+1)===port))midiState.sustain.delete(k);
  for(const f of freqs)midiForcePitch(f);
@@ -19807,18 +19835,33 @@ function midiMessage(event,port=event.currentTarget?.id||event.target?.id||''){
  if(!accepted||data.length<3||![0x80,0x90,0xb0].includes(type)||note>127||v>127){midiPaint();return;}
  const key=midiKey(channel,note,port),f=midiFrequency(note),pedal=midiPedalKey(channel,port);
  if(type===0x90&&v>0){
-   if(midiState.deferred.has(key)){midiRelease(key);}else if(midiState.pressed.has(key)){midiPaint();return;}
+   let recovered=false;
+   if(midiState.deferred.has(key)){midiRelease(key);}
+   else if(midiState.pressed.has(key)){
+     // A new Note On for an already-held physical key can follow a lost
+     // Note Off. Recover the owner, but do not toggle a deliberate Latch.
+     if(arpLatchEnabled){midiTrace(midiNoteName(note)+' CH'+channel+' · duplicate ON ignored (Latch)');midiPaint();return;}
+     midiGuardClear(key);midiState.pressed.delete(key);midiState.deferred.delete(key);
+     if(!midiHasPitch(f)&&!midiTouchCount(f))midiForcePitch(f);
+     midiState.recovered++;recovered=true;
+   }
    const shared=midiHasPitch(f)||midiTouchCount(f)>0;
    midiState.pressed.set(key,f);
-   midiState.last={channel,velocity:v,name:['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][note%12]+(Math.floor(note/12)-1)};
+   midiState.last={channel,velocity:v,name:midiNoteName(note)};
    if(!shared){
      if(arpLatchEnabled)midiClearLatchPitch(f);
-     beginInputNote(f,midiVelocity(v));
+     try{beginInputNote(f,midiVelocity(v));}catch(error){midiState.pressed.delete(key);midiState.deferred.delete(key);midiTrace(midiNoteName(note)+' CH'+channel+' · ON ERROR: '+String(error?.message||error));try{midiForcePitch(f);}catch(_){}midiPaint();return;}
      if(arpLatchEnabled&&(arpHeldNotes.has(String(f))||dbHeldLayers.has(String(f))))midiState.latched.set(key,f);
    }else if(arpLatchEnabled&&[...midiState.latched.values()].includes(f))midiState.latched.set(key,f);
+   midiGuardArm(key);
+   midiTrace(midiNoteName(note)+' CH'+channel+' · ON '+v+' · '+(recovered?'recovered repeated press':shared?'shared pitch':'accepted'));
  }else if(type===0x80||type===0x90){
-   if(midiState.pressed.has(key)){if(midiState.sustain.has(pedal)&&!arpLatchEnabled)midiState.deferred.add(key);else midiRelease(key);}
+   if(midiState.pressed.has(key)){
+     if(midiState.sustain.has(pedal)&&!arpLatchEnabled){midiGuardClear(key);midiState.deferred.add(key);midiTrace(midiNoteName(note)+' CH'+channel+' · OFF · sustain pedal');}
+     else{midiRelease(key);midiTrace(midiNoteName(note)+' CH'+channel+' · OFF · '+(arpLatchEnabled?'Latch enabled':midiHasPitch(f)||midiTouchCount(f)?'other owner held':'released'));}
+   }else{midiState.unmatched++;midiTrace(midiNoteName(note)+' CH'+channel+' · OFF · no matching press');}
  }else if(note===64){
+   midiTrace('CH'+channel+' · sustain '+(v>=64?'ON':'OFF'));
    if(v>=64)midiState.sustain.add(pedal);else{midiState.sustain.delete(pedal);for(const k of [...midiState.deferred])if(midiChannel(k)===channel&&midiPort(k)===port)midiRelease(k);}
  }else if(note===120||note===123)midiFlush(channel,port);
  else if(note===121){midiState.sustain.delete(pedal);for(const k of [...midiState.deferred])if(midiChannel(k)===channel&&midiPort(k)===port)midiRelease(k);}
@@ -19895,6 +19938,8 @@ midiDeviceSelect?.addEventListener('change',()=>midiSelectInput(midiDeviceSelect
 midiChannelSelect?.addEventListener('change',()=>{midiFlush();midiState.channel=midiChannelSelect.value;});
 midiCurveSelect?.addEventListener('change',()=>{midiState.curve=midiCurveSelect.value;midiPaint();});
 document.getElementById('midiPanic')?.addEventListener('click',midiPanic);
+document.getElementById('midiGuard')?.addEventListener('change',e=>{midiState.guard=e.target.checked;midiGuardClearAll();if(midiState.guard)for(const key of midiState.pressed.keys())if(!midiState.deferred.has(key))midiGuardArm(key);});
+document.getElementById('midiClearTrace')?.addEventListener('click',()=>{midiState.trace=[];midiState.recovered=0;midiState.unmatched=0;midiPaint();});
 window.addEventListener('blur',()=>{if(midiState.ports.size)midiFlush();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&midiState.ports.size)midiFlush();});
 midiPaint();
