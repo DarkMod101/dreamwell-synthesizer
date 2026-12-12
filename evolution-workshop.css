@@ -1,0 +1,22 @@
+/* 15.4 Evolution Workshop: responsive, no animation or polling. */
+#dbEvolutionLibraryDialog{box-sizing:border-box;width:min(680px,calc(100% - 20px));max-height:90dvh;padding:clamp(12px,3vw,22px);overflow-y:auto;overflow-x:hidden;}
+#dbEvolutionLibraryDialog button{min-height:44px;white-space:normal;letter-spacing:.035em;overflow-wrap:anywhere;}
+#dbEvolutionLibraryDialog button:disabled{opacity:.45;cursor:not-allowed;}
+#dbEvolutionLibraryDialog .db-evolution-library-list{max-height:none;overflow:visible;padding:0;gap:8px;}
+.db-ew-tools,.db-ew-row,.db-ew-inspect{display:grid;gap:8px;min-width:0;}
+.db-ew-tools{margin:10px 0;}.db-ew-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+#dbEvolutionLibraryDialog .db-ew-tools label,#dbEvolutionLibraryDialog .db-ew-inspect label{display:grid;gap:4px;margin:0;font-size:11px;color:#cdbbdf;}
+#dbEvolutionLibraryDialog select,#dbEvolutionLibraryDialog input:not([type=range]){box-sizing:border-box;width:100%;min-width:0;min-height:44px;color:#f1e7ff;background:#10121e;border:1px solid #75688d;border-radius:8px;padding:8px;}
+.db-ew-row{border:1px solid #655779;border-radius:10px;padding:10px;background:linear-gradient(135deg,#24202e,#11151e);overflow-wrap:anywhere;}
+.db-ew-info{display:grid;gap:4px;}.db-ew-info strong{color:#eee4fc;font-size:14px;}.db-ew-info small,.db-ew-inspect small,#dbEwCount,#dbEwStatus{color:#c9b9df;font-size:11px;line-height:1.4;}
+#dbEwStatus:empty{display:none;}#dbEwStatus{color:#a9e5de;}
+.db-ew-actions{display:flex;flex-wrap:wrap;gap:6px;}.db-ew-actions button{flex:1 1 92px;}
+.db-ew-inspect{border-top:1px solid #655779;padding-top:10px;}.db-ew-inspect p{margin:0;}
+.db-ew-layer{display:grid;gap:2px;padding:8px;border:1px solid #4c6473;background:#101a23;border-radius:8px;min-width:0;}
+.db-ew-layer-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;}.db-ew-layer-head strong{font-size:12px;color:#e0f0f3;}
+#dbEvolutionLibraryDialog input[type=range]{box-sizing:border-box;width:100%;min-width:0;height:44px;padding:0;margin:0;accent-color:#a5dbe6;touch-action:pan-y;}
+.db-ew-layer output{font-size:11px;color:#b5dce5;}
+@media(max-width:350px){.db-ew-actions button{flex-basis:calc(50% - 6px);}}
+.db-ew-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#1c1b28;padding:6px 0;border-bottom:1px solid #655779;}
+#dbEvolutionLibraryDialog .db-ew-header h2{margin:0;font-size:clamp(14px,3.5vw,19px);min-width:0;letter-spacing:.07em;}
+.db-ew-feedback:empty{display:none;}.db-ew-inspect .db-ew-feedback{color:#ffc5af;}
