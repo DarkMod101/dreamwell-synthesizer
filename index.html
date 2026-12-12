@@ -641,6 +641,7 @@
   }
 }
 </style>
+<link rel="stylesheet" href="sound-management.css?v=15-5-0">
 </head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -1167,10 +1168,9 @@
 <input autocomplete="off" class="preset-manager-input" id="presetNameInput" maxlength="75" placeholder="Name your sound..." type="text"/>
 <div class="preset-manager-actions">
 <button id="saveNamedPreset" type="button">Save Current Sound</button>
-<button id="renameNamedPreset" type="button">Rename Selected</button>
-<button id="deleteNamedPreset" type="button">Delete Selected</button>
-<button id="exportNamedPresets" type="button">Export Backup</button>
-<label class="preset-import-btn" for="importNamedPresets">Import Backup</label>
+<button id="dbSmOpen" type="button">Organize Saved Sounds</button>
+<button id="exportNamedPresets" type="button">Export Presets Only</button>
+<label class="preset-import-btn" for="importNamedPresets">Import Presets Only</label>
 <input accept=".json,application/json" hidden="" id="importNamedPresets" type="file"/>
 </div>
 <p aria-live="polite" class="preset-message" id="presetManagerMessage">Saved sounds stay in this browser. Export a backup to keep them safe.</p>
@@ -1481,5 +1481,8 @@
 <script src="performance-architecture.js?v=15-2-0"></script>
 <dialog id="dbBrefPicker" aria-labelledby="dbBrefTitle"><div class="db-bref-picker-inner"><div class="db-bref-head"><strong id="dbBrefTitle">FIND BINDING SOUND</strong><button id="dbBrefClose" type="button" aria-label="Close sound finder">CLOSE</button></div><input type="search" id="dbBrefSearch" placeholder="Search sounds or collections…" aria-label="Search Binding sounds" autocomplete="off"><label>Instrument <select id="dbBrefType"><option value="all">All types</option><option value="synth">Synth</option><option value="piano">Piano</option><option value="choir">Choir</option><option value="evolution">Evolution</option></select></label><small id="dbBrefCount" aria-live="polite"></small><small>Changing a source releases current notes. The other source is preserved.</small><div id="dbBrefResults"></div><button id="dbBrefMore" type="button">SHOW MORE</button></div></dialog><script src="binding-refinement.js?v=15-3-0"></script>
 <script src="evolution-workshop.js?v=15-4-0"></script>
+<dialog id="dbSmDialog" aria-labelledby="dbSmTitle"><div class="db-sm-head"><div><h2 id="dbSmTitle">SOUND MANAGEMENT</h2><small>PERSONAL LIBRARY · BACKUP &amp; ORGANIZATION</small></div><button id="dbSmClose" type="button">CLOSE</button></div>
+<section class="db-sm-section"><strong>LIBRARY BACKUP</strong><p>Export your personal presets, saved Evolutions, Favorites and Recent Sounds together. Restore merges new entries without replacing existing sounds.</p><div class="db-sm-actions"><button id="dbSmExport" type="button">Export Library</button><button id="dbSmImport" type="button">Restore Library</button><input id="dbSmFile" type="file" accept=".json,application/json" hidden></div><div id="dbSmPreview" hidden><p id="dbSmPreviewText"></p><div class="db-sm-actions"><button id="dbSmApply" type="button">Merge Backup</button><button id="dbSmCancel" type="button">Cancel</button></div></div></section>
+<section class="db-sm-section"><strong>ORGANIZE PERSONAL SOUNDS</strong><div class="db-sm-filters"><input id="dbSmSearch" type="search" aria-label="Search saved sounds" placeholder="Search personal sounds…" maxlength="100"><select id="dbSmType" aria-label="Sound type"><option value="all">All saved sounds</option><option value="preset">Presets</option><option value="evolution">Evolutions</option></select></div><small id="dbSmCount"></small><div id="dbSmList"></div><button id="dbSmMore" type="button" hidden>SHOW MORE</button></section><p id="dbSmStatus" role="status" aria-live="polite"></p></dialog><script src="sound-management.js?v=15-5-0"></script>
 </body>
 </html>
