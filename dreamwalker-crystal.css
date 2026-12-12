@@ -47,3 +47,39 @@
 #dbPaneMotion .dw-crystal-tablet.dw-crystal-enhanced .dw-crystal-precision{display:none!important;}
 #dbPaneMotion .dw-crystal-tablet .dw-crystal-fine{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:100%;max-width:100px;}
 #dbPaneMotion .dw-crystal-tablet .dw-crystal-fine button{min-height:44px!important;min-width:0!important;width:100%!important;padding:0!important;font:600 16px system-ui!important;background:linear-gradient(160deg,#223e4b,#1a162e)!important;border:1px solid #6b8596!important;border-radius:6px!important;color:#d5f3f4!important;}
+
+/* 13.8.8 — Living Crystal. Static smoked glass; event-driven light only. */
+#dbPaneMotion .db-module-dream-arpeggiator > .dw-crystal-tablet {
+  background: linear-gradient(135deg,#020b1430,#09122236 55%,#10102542),url('assets/interface/dreamwalker-smoked-crystal.webp') center top / 100% auto repeat-y!important;
+  box-shadow:inset 0 0 15px #020711b0,inset 0 0 3px #a4f7ef80!important;
+}
+#dbPaneMotion .dw-crystal-tablet > .db-walker-art{position:relative;isolation:isolate;}
+#dbPaneMotion .dw-crystal-tablet #dbWalkerEditor:not([hidden]){background:#03111b29!important;border-color:#72c0d17a!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-roll,#dbPaneMotion .dw-crystal-tablet .dw-art,#dbPaneMotion .dw-crystal-tablet .dw-physics{
+  background:linear-gradient(145deg,#14384638,#07131c45 55%,#39245535)!important;
+  border-color:#86c7d38c!important;box-shadow:inset 0 1px #c6faff25,inset 0 0 9px #61d8e91c!important;
+}
+#dbPaneMotion .dw-crystal-tablet .dw-pitch-grid{background:linear-gradient(130deg,#03121bb8,#080a17b0)!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-unit{background:linear-gradient(145deg,#43869a22,#080e1f35 55%,#7354a42c)!important;border-color:#8dcad465!important;box-shadow:inset 0 1px #dbffff28,inset 0 -1px #9978e530;}
+#dbPaneMotion .dw-crystal-tablet .dw-crystal-dial{background:radial-gradient(circle,#13132a70 0 56%,#a49075b0 59%,#243a4db0 61%,#0a10216b 70%)!important;}
+#dbPaneMotion .dw-crystal-tablet .db-walker-step{background:linear-gradient(150deg,#195c6680,#181b3690)!important;}
+#dbPaneMotion .dw-crystal-tablet .db-walker-step.rest{background:#08132382!important;}
+#dbPaneMotion .dw-crystal-tablet .db-walker-step.playing{background:linear-gradient(135deg,#392752,#633c94)!important;}
+#dbPaneMotion .dw-crystal-tablet #dwBindingPanel{background:#07192382!important;}
+#dbPaneMotion .dw-crystal-tablet > .db-walker-status{background:linear-gradient(100deg,#080d1cba,#153647a8,#0c1124c2)!important;}
+#dbPaneMotion .dw-crystal-tablet .dw-living-strip{grid-column:1/-1!important;width:100%;min-width:0;box-sizing:border-box;position:relative;isolation:isolate;overflow:hidden;border:1px solid #70b2c079;border-radius:5px;background:linear-gradient(95deg,#0c2b3854,#090f2390,#2a184a58);display:grid;gap:2px;padding:5px 7px 3px;}
+#dbPaneMotion .dw-living-strip svg{display:block;width:100%;height:24px;overflow:visible;position:relative;z-index:1;}
+#dbPaneMotion .dw-living-strip .dw-living-glyph{stroke:#9dd8df;fill:none;stroke-width:1.2;opacity:.38;transition:opacity 160ms,stroke 160ms;}
+#dbPaneMotion .dw-living-strip .dw-living-glyph.lit{stroke:#e7c7ff;opacity:1;}
+#dbPaneMotion .dw-living-strip[data-energy="accent"] .dw-living-glyph.lit{stroke:#ffdb95;}
+#dbPaneMotion .dw-living-strip[data-cycle="true"] .dw-living-glyph{opacity:.85;stroke:#a4f9ff;}
+#dbPaneMotion .dw-living-strip .dw-living-caption{position:relative;z-index:1;color:#b7d9df;font:600 9px/1.25 system-ui;letter-spacing:.12em;text-align:center;}
+#dbPaneMotion .dw-living-strip .dw-living-flow{position:absolute;inset:0;pointer-events:none;z-index:0;background:linear-gradient(110deg,transparent 34%,#7aeeef42 47%,#b18cff62 53%,transparent 67%);opacity:0;transform:translateX(-75%);}
+#dbPaneMotion .dw-living-strip .dw-living-particles{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 12% 35%,#e4ffff 0 1px,transparent 2px),radial-gradient(circle at 33% 72%,#d6c3ff 0 1px,transparent 2px),radial-gradient(circle at 54% 18%,#c5faff 0 1px,transparent 2px),radial-gradient(circle at 78% 62%,#cba7ff 0 1px,transparent 2px),radial-gradient(circle at 94% 24%,#d4ffff 0 1px,transparent 2px);opacity:0;}
+#dbPaneMotion .dw-living-aura{position:absolute;inset:0;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(ellipse at 50% 28%,#b4adff55,transparent 44%),radial-gradient(ellipse at 22% 40%,#8feaff40,transparent 24%),radial-gradient(ellipse at 78% 40%,#d3a0ff40,transparent 24%);}
+#dbPaneMotion .dw-living-strip[data-energy="tie"]{border-color:#b79ee8b0;}
+#dbPaneMotion .dw-living-strip[data-latch="true"]{box-shadow:inset 0 0 8px #9874de38;}
+#dbPaneMotion .dw-living-strip[data-quality="eco"] .dw-living-glyph{transition:none;}
+@media(prefers-reduced-motion:reduce){#dbPaneMotion .dw-living-strip .dw-living-glyph{transition:none!important;}}
+#dbPaneMotion .dw-crystal-tablet .dw-living-surface{position:relative;isolation:isolate;overflow:hidden;}
+#dbPaneMotion .dw-crystal-tablet .dw-living-refraction{position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 3% 24%,#68e8ff6b,transparent 43%),radial-gradient(ellipse at 97% 76%,#a87cf17b,transparent 48%),linear-gradient(143deg,transparent 39%,#c4efff38 40%,transparent 42%,transparent 68%,#ba93ff36 69%,transparent 72%);}
