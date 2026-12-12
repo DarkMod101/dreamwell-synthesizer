@@ -1123,7 +1123,8 @@ let arpPlayedOrder = [];
 let arpActiveNote = null;
 let arpGateTimer = null;
 let arpClockGeneration=0, arpNextDeadline=0;
-let arpActiveVoice=null,arpActiveGateAt=0,arpUiTimer=null,arpTieUntil=-1,arpSkipUntil=-1,arpClockSwing=0;
+let arpActiveVoice=null,arpActiveGateAt=0,arpTieUntil=-1,arpSkipUntil=-1,arpClockSwing=0;
+const arpUiTimers=new Set();
 // 13.8.5: explicit shared performance clock for Synth-only Bindings.
 let dwBindingEnabled=false,dwBindingClock=false,dwBindingActiveEntry=null;
 function dwBindingMode(){return dbBindingReady&&dbGetMode()!=='off';}
@@ -3448,8 +3449,9 @@ function sfReleaseEnvelope(note,now,seconds){
  const w=note?.sfVoice,e=w?.envelope,p=w?.node.parameters.get('envelope');
  if(!p||!e)return;
  const held=sfEnvelopeAt(e,now),end=now+Math.max(.001,seconds);
- p.cancelScheduledValues(now);
- if(now>w.node.context.currentTime&&now>e.start&&now<=e.start+e.attack+e.decay)p.linearRampToValueAtTime(held,now);else p.setValueAtTime(held,now);
+ let anchored=false;
+ if(typeof p.cancelAndHoldAtTime==='function'){try{p.cancelAndHoldAtTime(now);p.setValueAtTime(held,now);anchored=true;}catch(_){}}
+ if(!anchored){p.cancelScheduledValues(now);if((e.release&&now>e.release.start&&now<=e.release.end)||(now>e.start&&now<=e.start+e.attack+e.decay))p.linearRampToValueAtTime(held,now);else p.setValueAtTime(held,now);}
  p.linearRampToValueAtTime(0,end);
  e.release={start:now,end,held};
 }
@@ -4366,6 +4368,24 @@ function dbSynthEnvelopeAt(e, t) {
   if(elapsed<e.attack+e.decay)return e.peak+(e.sustain-e.peak)*(elapsed-e.attack)/e.decay;
   return e.sustain;
 }
+// 13.8.9 Temporal Stability: hold the intrinsic AudioParam automation,
+// not the instantaneous modulated output. The fallback reconstructs the
+// interrupted ramp endpoint on implementations without cancelAndHoldAtTime.
+function dbHoldSynthParam(param,shape,prior,at,held){
+  if(typeof param.cancelAndHoldAtTime==='function'){
+    try{param.cancelAndHoldAtTime(at);param.setValueAtTime(held,at);return;}catch(_){}
+  }
+  param.cancelScheduledValues(at);
+  if(prior&&at>prior.start&&at<=prior.end){
+    if(!prior.linear&&prior.held>.001&&held>0)param.exponentialRampToValueAtTime(held,at);
+    else param.linearRampToValueAtTime(held,at);
+  }else if(prior&&!prior.linear&&prior.held>.001&&at>prior.end&&at<prior.end+.04){
+    param.linearRampToValueAtTime(held,at);
+  }else if(shape&&at>shape.onset&&at<=shape.start)param.linearRampToValueAtTime(held,at);
+  else if(shape&&at>shape.start&&at<=shape.start+shape.attack&&held>0)param.exponentialRampToValueAtTime(held,at);
+  else if(shape&&at>shape.start+shape.attack&&at<=shape.start+shape.attack+shape.decay)param.linearRampToValueAtTime(held,at);
+  else param.setValueAtTime(held,at);
+}
 function dbScheduleSynthRelease(note, now, seconds) {
   sfReleaseEnvelope(note,now,seconds);
   dbNexusRoutes.release(note,now,seconds);
@@ -4375,14 +4395,7 @@ function dbScheduleSynthRelease(note, now, seconds) {
   note.dbReleaseEnvelope={start:now,end,held};
   // Explicitly cancel and anchor the instantaneous envelope value. Chromium
   // can otherwise backdate a new exponential ramp to the last ADSR event.
-  gain.cancelScheduledValues(now);
-  // If a release is prepared ahead of the beat, preserve the portion of the
-  // attack/decay ramp before that beat. A setValue event alone would truncate it.
-  const shape=note.dbAmpEnvelope;
-  if(shape&&now>note.noteGain.context.currentTime&&now>shape.onset&&now<=shape.start)gain.linearRampToValueAtTime(held,now);
-  else if(shape&&now>note.noteGain.context.currentTime&&now>shape.start&&now<=shape.start+shape.attack&&held>0)gain.exponentialRampToValueAtTime(held,now);
-  else if(shape&&now>note.noteGain.context.currentTime&&now>shape.start+shape.attack&&now<=shape.start+shape.attack+shape.decay)gain.linearRampToValueAtTime(held,now);
-  else gain.setValueAtTime(held,now);
+  dbHoldSynthParam(gain,note.dbAmpEnvelope,null,now,held);
   if(held>.001) {
     gain.exponentialRampToValueAtTime(.001,end);
     // Use the existing 50 ms source-stop margin to reach actual silence.
@@ -4394,20 +4407,26 @@ function dbScheduleSynthRelease(note, now, seconds) {
 // Held-note limits alone do not bound overlapping long releases. Retire only
 // the oldest released voice when the tail budget is exceeded; never cut held notes.
 const dbSynthReleaseTails=new Set();
+const dbRetiringSynthTails=new Set();
+const dbTemporalStats={prepared:0,late:0,skipped:0,retired:0,maxLiveTails:0,maxLateMs:0};
+// Debug counters describe scheduler/voice pressure, not hardware underruns.
+window.dbTemporalDiagnostics=()=>({...dbTemporalStats,trackedTails:dbSynthReleaseTails.size,retiringTails:dbRetiringSynthTails.size});
 const DB_SYNTH_TAIL_CAP=/Android/i.test(navigator.userAgent)?5:8;
 function dbSynthReleaseValue(e,t) {
   if(t<=e.start)return e.held;
   if(t<e.end){const x=(t-e.start)/(e.end-e.start);return !e.linear&&e.held>.001?e.held*Math.pow(.001/e.held,x):e.held*(1-x);}
   return !e.linear&&e.held>.001?.001*Math.max(0,1-(t-e.end)/.04):0;
 }
-function dbRetireSynthTail(note,ctx) {
+function dbRetireSynthTail(note,ctx,now=ctx.currentTime) {
   if(!note.dbReleaseEnvelope)return;
-  const now=ctx.currentTime,stop=now+.06;
+  const stop=now+.06;
+  dbRetiringSynthTails.add(note);
   // Keep an already nearly completed tail on its original schedule.
   if(note.dbReleaseEnvelope.start<=now&&note.dbReleaseEnvelope.end+.05<=stop)return;
   const gain=note.noteGain.gain,held=now<note.dbReleaseEnvelope.start?dbSynthEnvelopeAt(note.dbAmpEnvelope,now):dbSynthReleaseValue(note.dbReleaseEnvelope,now);
-  gain.cancelScheduledValues(now);gain.setValueAtTime(held,now);
+  dbHoldSynthParam(gain,note.dbAmpEnvelope,note.dbReleaseEnvelope,now,held);
   gain.linearRampToValueAtTime(0,now+.04);
+  dbTemporalStats.retired++;
   note.dbReleaseEnvelope={start:now,end:now+.04,held,linear:true};
   // Only shorten source lifetimes; the audio-time onended handler disconnects
   // this voice after the fade, including its modulation and routing nodes.
@@ -4423,19 +4442,30 @@ function dbRetireSynthTail(note,ctx) {
   // at the same audio-clock deadline. Their original onended handlers free budget.
   if(note.spectralVoice?.releasing)for(const part of note.spectralVoice.parts||[])try{part.osc.stop(stop);}catch(_){}
 }
+function dbTailGroup(note){
+  return note.dbArpGroup?[...dbSynthReleaseTails].filter(v=>v.dbArpGroup===note.dbArpGroup):[note];
+}
+function dbEnforceSynthTailBudget(ctx,sequence=false,binding=false){
+  // Future prepared onsets are not yet sounding tails. Never steal them to
+  // enforce a release-tail budget. A Binding group retires as a unit.
+  const now=ctx.currentTime;
+  function trim(predicate,budget){
+    for(let guard=0;guard<64;guard++){
+      const tails=[...dbSynthReleaseTails].filter(predicate);
+      if(tails.length<=budget)break;
+      const oldest=tails.find(v=>dbTailGroup(v).every(x=>x.dbReleaseEnvelope.start<=now&&(x.dbAmpEnvelope?.onset??0)<=now));
+      if(!oldest)break;
+      const group=dbTailGroup(oldest);
+      for(const v of group){dbSynthReleaseTails.delete(v);dbRetireSynthTail(v,ctx,now);}
+    }
+  }
+  if(sequence&&/Android/i.test(navigator.userAgent))trim(v=>v.dbArpVoice,binding?4:2);
+  trim(()=>true,DB_SYNTH_TAIL_CAP);
+  dbTemporalStats.maxLiveTails=Math.max(dbTemporalStats.maxLiveTails,dbSynthReleaseTails.size+dbRetiringSynthTails.size);
+}
 function dbTrackSynthTail(note,ctx){
   dbSynthReleaseTails.add(note);
-  // Fast sequences should not spend the mobile voice budget on old notes.
-  // Preserve their authored release until pressure requires a 40 ms fade.
-  if(note.dbArpVoice && /Android/i.test(navigator.userAgent)){
-    const tails=[...dbSynthReleaseTails].filter(v=>v.dbArpVoice);
-    const budget=note.dbArpBindingVoice?4:2;
-    while(tails.length>budget){const oldest=tails.shift();dbSynthReleaseTails.delete(oldest);dbRetireSynthTail(oldest,ctx);}
-  }
-  while(dbSynthReleaseTails.size>DB_SYNTH_TAIL_CAP){
-    const oldest=dbSynthReleaseTails.values().next().value;
-    dbSynthReleaseTails.delete(oldest);dbRetireSynthTail(oldest,ctx);
-  }
+  if(!note.dbArpGroup?.dbReleasing)dbEnforceSynthTailBudget(ctx,note.dbArpVoice,note.dbArpBindingVoice);
 }
 function stopNote(frequency, scheduledRelease=null) {
   const noteId = String(frequency);
@@ -4450,7 +4480,8 @@ if (note.release) {
 }
     
   const ctx = getAudioContext();
-  const release = note.dbBindingReleaseSeconds ?? getValue(releaseSlider, 0.5);
+  const requestedRelease=note.dbBindingReleaseSeconds ?? getValue(releaseSlider,0.5);
+  const release=Math.max(note.dbArpVoice ? .008 : .001,Number.isFinite(requestedRelease)?requestedRelease:.5);
   const releaseAt=Math.max(ctx.currentTime,Number.isFinite(scheduledRelease)?scheduledRelease:0);
   const releaseLead=Math.max(0,releaseAt-ctx.currentTime);
   genesisFilterRelease(note,ctx,release,releaseAt);
@@ -4553,6 +4584,7 @@ if (note.unisonOscillators) {
   // Disconnect the entire voice only after its scheduled envelope tail.
   note.oscillatorA.onended = () => {
     dbSynthReleaseTails.delete(note);
+    dbRetiringSynthTails.delete(note);
     dbNexusRoutes.dispose(note);
     sfDisposeVoice(note);
     rfDisposeFilter(note.filter);
@@ -4622,8 +4654,8 @@ function playArpStep(deadline=getAudioContext().currentTime) {
  if(!native){art.span=1;const g=pattern?dbWalkerPattern.articulation[index%dbWalkerPattern.length].gate:0;art.gate=g?g/100:arpGate;}
  const status=continuing?'TIE':skipped||(!art.play&&note!==null)?'SKIP':note===null?'REST':pattern&&art.pitch!==dbWalkerPattern.steps[index%dbWalkerPattern.length]?'OCTAVE VARIATION':'';
  if(arpMode==='pattern'){
-  if(arpUiTimer)clearTimeout(arpUiTimer);
-  arpUiTimer=setTimeout(()=>{arpUiTimer=null;if(generation===arpClockGeneration)dbWalkerMark(index%dbWalkerPattern.length,status);},Math.max(0,(deadline-ctx.currentTime)*1000));
+  const timer=setTimeout(()=>{arpUiTimers.delete(timer);if(generation===arpClockGeneration)dbWalkerMark(index%dbWalkerPattern.length,status);},Math.max(0,(deadline-ctx.currentTime)*1000));
+  arpUiTimers.add(timer);
  }
  if(continuing)return; // Prepared tied group retains its root and articulation until its final gate.
  if(skipped)return;
@@ -4634,12 +4666,15 @@ function playArpStep(deadline=getAudioContext().currentTime) {
   const entry=dbBindingSequencePress(note,deadline,art.velocity);if(!entry)return;dwBindingActiveEntry=entry;arpActiveVoice=null;
  }else{playNote(note,native?deadline:null,native?art.velocity:1);arpActiveVoice=activeNotes.get(String(note))||null;}
  arpActiveNote=note;
- if(arpActiveVoice&&!arpActiveVoice.release)arpActiveVoice.dbArpVoice=true;
+  if(arpActiveVoice&&!arpActiveVoice.release){arpActiveVoice.dbArpVoice=true;arpActiveVoice.dbBindingReleaseSeconds=getValue(releaseSlider,.5);}
  const actual=dwBindingActiveEntry?Math.max(deadline,ctx.currentTime,...dwBindingActiveEntry.layers.map(l=>l.voice?.dbAmpEnvelope?.onset||0)):arpActiveVoice?.dbAmpEnvelope?.onset??Math.max(deadline,ctx.currentTime);
  arpTieUntil=index+art.span-1;
  const swing=pattern?arpClockSwing:0;
  arpActiveGateAt=Math.max(actual+.003,deadline+dwClockSpan(index,art.span-1,interval,swing)+dwClockDuration(index+art.span-1,interval,swing)*art.gate);
- const releaseLead=dwBindingActiveEntry||arpActiveVoice&&!arpActiveVoice.release?DB_WALKER_GATE_LEAD:0;
+  dbTemporalStats.prepared++;
+  const late=Math.max(0,actual-deadline)*1000;
+  if(late>3){dbTemporalStats.late++;dbTemporalStats.maxLateMs=Math.max(dbTemporalStats.maxLateMs,late);}
+  const releaseLead=dwBindingActiveEntry||arpActiveVoice&&!arpActiveVoice.release?DB_WALKER_GATE_LEAD:0;
  function gate(){
   if(generation!==arpClockGeneration)return;
   if(ctx.state!=='running'||ctx.currentTime+.001<arpActiveGateAt-releaseLead){arpGateTimer=setTimeout(gate,Math.max(8,(arpActiveGateAt-releaseLead-ctx.currentTime)*1000));return;}
@@ -4661,9 +4696,11 @@ function dbArpSchedule(generation){
   if(!dreamArpEnabled||!arpHeldNotes.size){stopDreamArp();return;}
   if(ctx.state!=='running'){dbArpSchedule(generation);return;}
   const interval=getArpIntervalMs()/1000,now=ctx.currentTime;
+  dbEnforceSynthTailBudget(ctx,true,dwBindingClock);
   if(now+.002<arpNextDeadline-lead){dbArpSchedule(generation);return;}
   const tick=arpMode==='pattern'&&arpClockSwing?dwClockPlan(now,arpNextDeadline,interval,arpStepIndex,arpClockSwing):dbArpClockPlan(now,arpNextDeadline,interval,arpGate);arpNextDeadline=tick.next;
   if(tick.missed&&arpTieUntil>=arpStepIndex){if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}dbArpReleaseActive();}
+  dbTemporalStats.skipped+=tick.missed+(tick.play?0:1);
   arpStepIndex+=tick.missed;
   if(tick.play)playArpStep(tick.due);
   else{arpStepIndex++;if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}dbArpReleaseActive();}
@@ -4680,10 +4717,10 @@ function stopDreamArp(){
  ++arpClockGeneration;
  if(arpTimer){clearTimeout(arpTimer);arpTimer=null;}
  if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}
- if(arpUiTimer){clearTimeout(arpUiTimer);arpUiTimer=null;}
+ for(const timer of arpUiTimers)clearTimeout(timer);arpUiTimers.clear();
  dbArpReleaseActive();dwBindingClock=false;
  // Cancel prepared future notes, including ones already scheduled to release.
- if(audioContext)for(const v of dbSynthReleaseTails)if(v.dbArpVoice&&v.dbReleaseEnvelope?.start>audioContext.currentTime)dbRetireSynthTail(v,audioContext);
+ if(audioContext){const now=audioContext.currentTime;for(const v of [...dbSynthReleaseTails])if(v.dbArpVoice&&v.dbReleaseEnvelope?.start>now){dbSynthReleaseTails.delete(v);dbRetireSynthTail(v,audioContext,now);}}
  arpStepIndex=0;arpDirection=1;arpSkipUntil=-1;arpClockSwing=0;dbWalkerMark(-1);dwPhysicsPaint();
 }
 
@@ -20372,12 +20409,14 @@ function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafInd
 }
 function dbStopBindingEntry(frequency, entry, stolen=false, scheduledRelease=null) {
     if (!entry) return;
+    if(entry.sequenced)entry.dbReleasing=true;
     for (const layer of entry.layers) {
         const voice = layer?.voice;
         if (!voice) continue;
         if (layer.engine === 'synth') {
             // Reuse the exact existing Synth release/cleanup pathway, with no
             // duplicate release DSP or changes to the approved voices.
+            if(entry.sequenced)voice.dbArpGroup=entry;
             const id = String(frequency);
             const old = activeNotes.get(id);
             activeNotes.set(id, voice);
@@ -20388,6 +20427,7 @@ function dbStopBindingEntry(frequency, entry, stolen=false, scheduledRelease=nul
         // Piano intentionally uses its original natural tail, just like normal
         // Piano playback. Do not turn the piano into a gated synth.
     }
+    if(entry.sequenced){entry.dbReleasing=false;if(audioContext)dbEnforceSynthTailBudget(audioContext,true,true);}
 }
 function dbReleaseAllBindings() {
     if(dwBindingClock){stopDreamArp();arpHeldNotes.clear();arpPlayedOrder=[];}
