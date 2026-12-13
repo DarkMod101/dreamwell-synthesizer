@@ -1,4 +1,4 @@
-/* Dream Binder 15.7.0 — Living Interface I. Read-only state observer. */
+/* Dream Binder 15.7.1 — Living Interface II. Read-only state observer. */
 (()=>{
 'use strict';
 const shell=document.getElementById('dbInstrumentShell');
@@ -30,6 +30,41 @@ function read(){
  const prefix=mode==='layer'?'BIND':mode==='split'?'SPLIT':'STUDIO';
  return {state,caption:`${prefix} / ${{sequence:'SEQ',playing:'PLAY',armed:'ARMED',ready:'READY'}[state]}`};
 }
+// 15.7.1 — state-driven accents on existing performance controls.
+const get=id=>document.getElementById(id);
+const liveControls=Object.fromEntries(['dbPerfLatch','dbPerfArp','dbOpenMIDI','dbBindingToggle','dbPerfToggle','dbWalkerStatus'].map(id=>[id,get(id)]));
+const sourceCards=['A','B'].map(side=>[side,get('dbLayer'+side)?.closest('.db-binding-layer')]);
+function mark(el,state,description){
+ if(!el)return;
+ if(el.dataset.livingSignal!==state)el.dataset.livingSignal=state;
+ if(description&&el.title!==description)el.title=description;
+}
+function performancePaint(){
+ const mode=typeof dbGetMode==='function'?dbGetMode():'off';
+ const binding=mode==='layer'||mode==='split';
+ const latch=typeof arpLatchEnabled!=='undefined'&&arpLatchEnabled;
+ const arp=typeof dreamArpEnabled!=='undefined'&&dreamArpEnabled;
+ const eligible=!binding||(typeof dwBindingInput==='function'&&dwBindingInput());
+ const clock=typeof arpTimer!=='undefined'&&Boolean(arpTimer)&&eligible;
+ const rhythm=clock?'sequence':arp?(eligible?'armed':'blocked'):'off';
+ const m=typeof midiState!=='undefined'?midiState:null;
+ const midiReady=Boolean(m?.enabled&&!m.closing);
+ const midiConnected=midiReady&&Boolean(m?.ports?.size);
+ const midi=midiConnected?(m.pressed?.size||m.deferred?.size||m.sustain?.size?'playing':'connected'):midiReady?'waiting':'off';
+ mark(liveControls.dbPerfLatch,latch?'latch':'off');
+ mark(liveControls.dbPerfArp,rhythm);
+ mark(liveControls.dbPerfToggle,rhythm==='sequence'?'sequence':rhythm==='armed'?'armed':'off');
+ mark(liveControls.dbWalkerStatus,rhythm);
+ mark(liveControls.dbBindingToggle,binding?'binding':'off');
+ mark(liveControls.dbOpenMIDI,midi,({off:'MIDI disabled',waiting:'MIDI enabled — no selected connected input',connected:'MIDI input connected',playing:'MIDI input held or sustain active'})[midi]);
+ const edit=get('dbBindingEditTarget');
+ const target=binding&&edit?edit.value:null;
+ for(const [side,card] of sourceCards){
+  if(!card)continue;
+  const next=target==='both'||target===side?'selected':'off';
+  if(card.dataset.livingEdit!==next)card.dataset.livingEdit=next;
+ }
+}
 function paint(){
  const q=quality(),s=read(),signature=[s.state,s.caption,q,reduce.matches].join('|');
  if(signature!==previous){
@@ -40,6 +75,7 @@ function paint(){
   const next=input.checked?'enabled':'bypassed';
   if(panel.dataset.livingSwitch!==next){panel.dataset.livingSwitch=next;indicator.title=input.checked?'Module enabled in current controls':'Module bypassed in current controls';}
  }
+ performancePaint();
  return s.state;
 }
 function stop(){clearTimeout(timer);timer=0;}
