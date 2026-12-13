@@ -1,0 +1,87 @@
+/* Dream Binder · 15.6.0 · Chassis Renaissance I
+   Material-only finish. Never modify geometry, transforms, hitboxes, JS or audio.
+   Specialized hardware modules retain their approved art. */
+.db-edit-console .db-pane-modules > .db-renaissance {
+  --db-r-accent:#a0dfe8;
+  --db-r-metal:url('assets/interface/renaissance/black-titanium-mobile.webp');
+  border:1px solid #62616e!important;
+  border-radius:8px!important;
+  background-color:#101219!important;
+  background-image:linear-gradient(155deg,#9c85c40b,transparent 38%,#0005 100%),var(--db-r-metal)!important;
+  background-size:100% 100%,cover!important;
+  background-position:center!important;
+  background-repeat:no-repeat!important;
+  box-shadow:inset 0 1px 0 #ccd1e44d,inset 0 -1px 0 #000,0 3px 7px #0009!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance-resonance {--db-r-accent:#c5a4ee;}
+.db-edit-console .db-pane-modules > .db-renaissance-motion {--db-r-accent:#b9a2e5;}
+.db-edit-console .db-pane-modules > .db-renaissance-shape {--db-r-accent:#9bdce9;}
+.db-edit-console .db-pane-modules > .db-renaissance-master,
+.db-edit-console .db-pane-modules > .db-renaissance-fx {--db-r-accent:#dec397;}
+/* Existing frame art remains elsewhere. This material has its own machined edge. */
+.db-edit-console .db-pane-modules > .db-renaissance::after {display:none!important;}
+.db-edit-console .db-pane-modules > .db-renaissance > summary {
+  color:#d9d7e3!important;
+  background:linear-gradient(180deg,#e7e3f21a 0%,#9598b111 16%,#0c0d1444 48%,#0008 100%),var(--db-r-metal) center/cover!important;
+  border-bottom:1px solid #06070a!important;
+  box-shadow:inset 0 1px 0 #bcc1d13d,inset 0 -1px 0 #a4a9c51f!important;
+  text-shadow:0 1px 2px #000!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance[open] > summary {
+  color:var(--db-r-accent)!important;
+  box-shadow:inset 0 1px 0 #bcc1d13d,inset 0 -1px 0 var(--db-r-accent)!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance > summary::after {color:var(--db-r-accent)!important;}
+/* Smoked crystal face over black titanium. Only direct generic control cells;
+   nested purpose-built hardware (hsCore etc.) is excluded. */
+.db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label {
+  background:linear-gradient(145deg,#9dacc014 0%,#16203086 33%,#080b12ed 75%,#2424379c 100%)!important;
+  border-color:#656b803d!important;
+  border-radius:5px!important;
+  box-shadow:inset 0 1px 0 #bcc8ee15,inset 0 -1px 2px #0008!important;
+  color:#d1d4df!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label strong {color:var(--db-r-accent)!important;}
+.db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label > select {
+  background-color:#101822!important;border-color:#667485!important;box-shadow:inset 0 2px 4px #0009,0 1px 0 #9ba5c31c!important;
+}
+/* The original SVG arc, pointer, value and native input remain precisely where
+   they were. The new machined bevel / crystal face is a static background. */
+.db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label > .db-neon-control:not(.db-fader) {
+  background-image:radial-gradient(ellipse at 34% 22%,#a7b9d739,transparent 40%),
+    radial-gradient(circle at 50% 49%,#243348 0%,#111925 37%,#080c13 52%,#05070c 59%,#414653 62%,#abb0bb 65%,#3a3e4b 69%,#181a24 72%,#777d8d 75%,#171a22 78%)!important;
+  box-shadow:0 2px 5px #000c,inset 0 1px 1px #e4e9ff35!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label > .db-neon-control:not(.db-fader) .db-knob-well {
+  fill:#11192330!important;stroke:#566071!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label > .db-neon-control:not(.db-fader) .db-knob-track {stroke:#202b39!important;}
+.db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label > .db-neon-control:not(.db-fader) .db-neon-value {color:#edf4fa!important;text-shadow:0 1px 3px #000!important;}
+/* No extra animation or compositing filters. Existing quality modes own glow. */
+@media(min-width:1600px) and (pointer:fine) {
+ .db-edit-console .db-pane-modules > .db-renaissance {--db-r-metal:url('assets/interface/renaissance/black-titanium-4k.webp');}
+}
+
+/* Final finish: subtle polished titanium edge, a dark central reflection and
+   narrow highlights. Pure paint; the transparent trim has no hit area. */
+.db-edit-console .db-pane-modules > .db-renaissance::after {
+  display:block!important;content:"";position:absolute;inset:0;z-index:3;
+  border:0!important;border-image:none!important;border-radius:inherit;
+  box-shadow:inset 0 0 0 1px #a7a8b62b,inset 2px 0 0 #a8adbe24,inset -2px 0 0 #02030588,inset 0 -2px 0 #020305c9;
+  pointer-events:none!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance > summary {
+  background:linear-gradient(90deg,#0006,transparent 14%,#d4c6f31c 31%,#0002 48%,#b6dbe624 76%,#0005),
+   linear-gradient(180deg,#c6c9d82b 0%,#787c8d16 13%,#04060aa0 56%,#080a11a8 82%,#c2c4d118 100%),var(--db-r-metal) center/cover!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance[open] > summary {
+ box-shadow:inset 0 1px 0 #cbd2e35c,inset 0 -1px 0 color-mix(in srgb,var(--db-r-accent) 48%,#242531)!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label > .db-neon-control:not(.db-fader) .db-neon-value {
+  position:absolute!important;left:50%!important;top:50%!important;right:auto!important;bottom:auto!important;
+  transform:translate(-50%,-50%)!important;text-align:center!important;
+}
+.db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label > .db-neon-control:not(.db-fader) .db-neon-value {
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  padding:0!important;min-height:0!important;pointer-events:none!important;
+}
