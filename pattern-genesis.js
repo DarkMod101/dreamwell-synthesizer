@@ -103,7 +103,7 @@ select('dbPgMelody',melodies.map(k=>[k,({genre:'Genre motif',pulse:'Pedal pulse'
 for(const id of ['dbPgDensity','dbPgComplexity'])select(id,[...(id==='dbPgDensity'?[['genre','Style default']]:[]),...Array.from({length:21},(_,i)=>[String(i*5),i*5+'%']).filter(([v])=>id!=='dbPgDensity'||v!=='0')]);
 let draft=null,previous=null,base='',dirty=false;
 const status=message=>{el('dbPgStatus').textContent=message;};
-const signature=()=>JSON.stringify([dbWalkerSnapshot(),arpTempo,arpRate,arpMode,currentEngine,dbGetMode()]);
+const signature=()=>dbResonantPattern.signature();
 const source=()=>dbWalkerSnapshot();
 function current(){const p=source();draft={pattern:p,tempo:arpTempo,rate:arpRate,genre:'Current pattern',scale:'Unspecified',seed:p.physics.seed,gate:Math.round(arpGate*100)};previous=null;base=signature();dirty=false;el('dbPgSeed').value=draft.seed;paint();}
 function rhythmDensity(){el('dbPgDensity').value='genre';}
@@ -117,7 +117,7 @@ function paint(){
  for(let i=0;i<p.length;i++){const n=p.steps[i],a=p.articulation[i],cell=document.createElement('div');cell.className='db-pg-step'+(n===null?' rest':a.accent?' accent':'');const index=document.createElement('small'),pitch=document.createElement('strong'),velocity=document.createElement('small');index.textContent=String(i+1).padStart(2,'0');pitch.textContent=n===null?'—':(n>0?'+':'')+n;velocity.textContent=n===null?'REST':a.velocity+'%';cell.append(index,pitch,velocity);box.append(cell);}
  el('dbPgPrevious').disabled=!previous;el('dbPgApply').disabled=!dirty;
 }
-function open(){if(typeof dbWalkerSnapshot!=='function'){status('DreamWalker is unavailable.');return;}current();el('dbPgLength').value=String(draft.pattern.length);el('dbPgSeed').value=String(draft.seed);el('dbPgLockRhythm').checked=false;el('dbPgLockMelody').checked=false;el('dbPgTiming').checked=true;el('dbPgLength').disabled=false;status('Generate a draft. Nothing changes in the instrument until you apply it.');dialog.showModal();}
+function open(){if(typeof dbWalkerSnapshot!=='function'){status('DreamWalker is unavailable.');return;}current();el('dbPgLength').value=String(draft.pattern.length);el('dbPgSeed').value=String(draft.seed);el('dbPgLockRhythm').checked=false;el('dbPgLockMelody').checked=false;el('dbPgTiming').checked=true;el('dbPgLength').disabled=false;el('dbPgTarget').textContent=dbResonantPattern.context().label;status('Generate a draft. Nothing changes in the instrument until you apply it.');dialog.showModal();}
 el('dbPgOpen').addEventListener('click',open);el('dbPgClose').addEventListener('click',()=>dialog.close());
 el('dbPgGenre').addEventListener('change',genreDefaults);el('dbPgDefaults').addEventListener('click',genreDefaults);el('dbPgRhythm').addEventListener('change',rhythmDensity);el('dbPgGenre').value='Trance';genreDefaults();el('dbPgComplexity').value='35';
 el('dbPgLockRhythm').addEventListener('change',()=>{const locked=el('dbPgLockRhythm').checked;el('dbPgLength').disabled=locked;if(locked)el('dbPgLength').value=String(source().length);});
@@ -132,13 +132,8 @@ el('dbPgCurrent').addEventListener('click',()=>{current();status('Current instal
 el('dbPgApply').addEventListener('click',()=>{
  if(!draft||!dirty)return;
  if(signature()!==base){status('The instrument or pattern changed. Generate a fresh draft before applying.');return;}
- if(dbGetMode()!=='off'||currentEngine!=='synth'){status('Initial Pattern Genesis supports Single Synth only. Binding integration is a later stage.');return;}
- if(arpTimer||arpHeldNotes.size){status('Stop the sequence and release its held notes before applying.');return;}
- const normalized=dbWalkerNormalize(draft.pattern);
- dwSliderGesture=false;dwCommit(p=>Object.assign(p,normalized));
- if(arpMode!=='pattern'){el('arpMode').value='pattern';el('arpMode').dispatchEvent(new Event('change',{bubbles:true}));}
- if(el('dbPgTiming').checked){for(const [id,value] of [['arpTempo',draft.tempo],['arpRate',draft.rate]]){el(id).value=value;el(id).dispatchEvent(new Event('input',{bubbles:true}));}}
+ let target;try{target=dbResonantPattern.apply(draft,el('dbPgTiming').checked,false);}catch(e){status(e.message);return;}
  base=signature();dirty=false;previous=null;paint();status('Applied. Use DreamWalker Undo to recover the previous pattern; tempo, subdivision and mode are separate controls.');dialog.close();
- el('dbPgNotice').textContent='Pattern applied · '+draft.genre+' · '+draft.pattern.length+' steps'+(el('dbPgTiming').checked?' · timing applied':' · existing timing retained')+'. Enable Dream Arpeggiator and play a key when ready.';
+ el('dbPgNotice').textContent='Pattern applied · '+target+' · '+draft.genre+' · '+draft.pattern.length+' steps'+(el('dbPgTiming').checked?' · timing applied':' · existing timing retained')+'. Enable Dream Arpeggiator and play a key when ready.';
 });
 })(typeof window!=='undefined'?window:globalThis);
