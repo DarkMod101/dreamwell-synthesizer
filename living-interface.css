@@ -57,3 +57,28 @@
  :is(#dbPerfLatch,#dbPerfArp,#dbPerfToggle,#dbOpenMIDI,#dbBindingToggle,#dbWalkerStatus)[data-living-signal]:not([data-living-signal="off"]):not([data-living-signal="blocked"]):not(:disabled) {box-shadow:inset 0 -2px 0 var(--db-signal-color)!important;}
  #dbBindingStudio .db-binding-layer[data-living-edit="selected"] .db-layer-icon {box-shadow:none!important;}
 }
+
+/* 15.7.2 — Signal Path Identity: route configuration, never audio metering.
+   Inset color rails are paint-only; the new caption is in normal document flow. */
+#dbNexusRoutesPanel .db-living-nexus-overview {
+ display:grid;gap:4px;margin:8px 0;padding:8px 10px;
+ border:1px solid #62677a;background:#10141e;border-radius:5px;color:#d9dce6;
+}
+#dbNexusRoutesPanel .db-living-nexus-overview > strong {color:#c5a4ee;font-size:.72rem;letter-spacing:.11em;}
+#dbNexusRoutesPanel .db-living-nexus-count {font-size:.75rem;line-height:1.4;overflow-wrap:anywhere;}
+#dbNexusRoutesPanel .db-living-nexus-overview > small {color:#aab1c3;font-size:.68rem;line-height:1.4;}
+#dbNexusRoutesPanel [data-living-route="positive"] {--db-route-color:#9be8e4;}
+#dbNexusRoutesPanel [data-living-route="negative"] {--db-route-color:#c5a4ee;}
+#dbNexusRoutesPanel [data-living-route="zero"] {--db-route-color:#dec397;}
+#dbNexusRoutesPanel [data-living-route="mixed"] {--db-route-color:#e8b384;}
+#dbNexusRoutesPanel [data-living-route="bypassed"],
+#dbNexusRoutesPanel [data-living-route="unavailable"] {--db-route-color:#a1a5b4;}
+#dbNexusRoutesPanel [data-living-route] .db-living-route-caption {
+ display:block;box-sizing:border-box;margin:3px 0 6px;padding:4px 7px;
+ border-left:2px solid var(--db-route-color);border-radius:2px;
+ background:#0e121b;color:var(--db-route-color);font-size:.66rem;
+ line-height:1.35;letter-spacing:.055em;overflow-wrap:anywhere;pointer-events:none;
+}
+#dbInstrumentShell[data-living-quality="cinematic"][data-living-reduced="false"] #dbNexusRoutesPanel :is([data-living-route="positive"],[data-living-route="negative"]) .db-living-route-caption {
+ box-shadow:inset 3px 0 7px color-mix(in srgb,var(--db-route-color) 17%,transparent);
+}
