@@ -1,4 +1,4 @@
-/* Dream Binder 15.7.1 — Living Interface II. Read-only state observer. */
+/* Dream Binder 15.7.2 — Living Interface III. Read-only state observer. */
 (()=>{
 'use strict';
 const shell=document.getElementById('dbInstrumentShell');
@@ -65,6 +65,45 @@ function performancePaint(){
   if(card.dataset.livingEdit!==next)card.dataset.livingEdit=next;
  }
 }
+// 15.7.2 — Nexus route configuration feedback. Read the existing editor,
+// not the audio monitor. Mixed leaves remain mixed, never inferred from one leaf.
+const nexusPanel=get('dbNexusRoutesPanel');
+const nexusFields=get('dbNexusRouteFields');
+const nexusRows=[...(nexusFields?.querySelectorAll('[data-nexus-route]')||[])].map(row=>{
+ const enabled=row.querySelector('[data-nexus-field="enabled"]');
+ const depth=row.querySelector('[data-nexus-field="depth"]');
+ const mixed=row.querySelector('[data-nexus-mixed]');
+ const header=row.querySelector('header');
+ if(!enabled||!depth||!mixed||!header)return null;
+ const signal=document.createElement('div');signal.className='db-living-route-caption';
+ header.after(signal);
+ return {row,enabled,depth,mixed,signal};
+}).filter(Boolean);
+let nexusOverview=null;
+if(nexusFields&&nexusRows.length){
+ nexusOverview=document.createElement('div');nexusOverview.className='db-living-nexus-overview';
+ const heading=document.createElement('strong');heading.textContent='ROUTE CONFIGURATION';
+ const count=document.createElement('span');count.className='db-living-nexus-count';
+ const note=document.createElement('small');note.textContent='Depth polarity, not live signal direction. MIXED means selected Synth leaves differ.';
+ nexusOverview.append(heading,count,note);nexusFields.before(nexusOverview);
+}
+function nexusPaint(){
+ if(!nexusPanel?.open||!nexusOverview)return;
+ const mode=typeof dbGetMode==='function'?dbGetMode():'off';
+ const unavailable=nexusFields.disabled||(mode==='off'&&typeof currentEngine!=='undefined'&&currentEngine!=='synth');
+ const counts={positive:0,negative:0,zero:0,bypassed:0,mixed:0,unavailable:0};
+ for(const {row,enabled,depth,mixed,signal} of nexusRows){
+  const value=Number(depth.value);
+  const state=unavailable?'unavailable':!mixed.hidden?'mixed':!enabled.checked?'bypassed':value>0?'positive':value<0?'negative':'zero';
+  counts[state]++;
+  if(row.dataset.livingRoute!==state)row.dataset.livingRoute=state;
+  const caption=({positive:'POSITIVE DEPTH',negative:'INVERTED DEPTH',zero:'ARMED · ZERO DEPTH',bypassed:'BYPASSED',mixed:'MIXED · MULTIPLE SETTINGS',unavailable:'NO SYNTH TARGET'})[state];
+  if(signal.textContent!==caption)signal.textContent=caption;
+ }
+ const summary=unavailable?'SYNTH TARGET REQUIRED':`${counts.positive+counts.negative} CONFIGURED · ${counts.zero} ZERO · ${counts.bypassed} BYPASSED · ${counts.mixed} MIXED`;
+ const count=nexusOverview.querySelector('.db-living-nexus-count');
+ if(count.textContent!==summary)count.textContent=summary;
+}
 function paint(){
  const q=quality(),s=read(),signature=[s.state,s.caption,q,reduce.matches].join('|');
  if(signature!==previous){
@@ -76,6 +115,7 @@ function paint(){
   if(panel.dataset.livingSwitch!==next){panel.dataset.livingSwitch=next;indicator.title=input.checked?'Module enabled in current controls':'Module bypassed in current controls';}
  }
  performancePaint();
+ nexusPaint();
  return s.state;
 }
 function stop(){clearTimeout(timer);timer=0;}
@@ -88,6 +128,7 @@ function tick(){
 // indicators; polling also catches MIDI, preset recall, and programmatic edits.
 function refresh(){if(!pageLive||document.hidden||failed)return;try{paint();}catch(error){failed=true;stop();console.warn('Living Interface disabled:',error);}}
 for(const type of ['input','change'])document.addEventListener(type,refresh,{passive:true});
+nexusPanel?.addEventListener('toggle',refresh);
 const event=window.dbVisualQuality?.event;if(event)document.addEventListener(event,refresh);
 reduce.addEventListener?.('change',refresh);
 document.addEventListener('visibilitychange',()=>document.hidden?stop():tick());
