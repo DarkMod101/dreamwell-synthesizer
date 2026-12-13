@@ -1200,9 +1200,9 @@
 <button class="preset-browser-tab" data-bank="user">My Presets</button>
 </div>
 <section class="db-library-tools" aria-label="Search and filter sounds">
-<div class="db-library-searchline"><input id="dbLibrarySearch" type="search" aria-label="Search sounds in this view" placeholder="Search this view…" autocomplete="off" maxlength="100"/><button id="dbLibraryClear" type="button">Clear</button></div>
-<div class="db-library-filters"><label>TYPE<select id="dbLibraryEngine"><option value="all">All types</option><option value="synth">Synth</option><option value="piano">Piano</option><option value="choir">Choir</option><option value="sequence">Sequenced</option><option value="evolution">Evolution</option></select></label><label>SORT<select id="dbLibrarySort"><option value="default">View order</option><option value="az">Name A–Z</option><option value="za">Name Z–A</option></select></label><span id="dbLibraryCount" role="status" aria-live="polite"></span></div>
-<p id="dbLibraryMessage" role="status" aria-live="polite">Search All Sounds for any factory or personal patch. Tap a star to save a favorite.</p>
+<div class="db-library-searchline"><input id="dbLibrarySearch" type="search" aria-label="Search presets by name, genre or dream realm" placeholder="Search presets…" autocomplete="off" maxlength="100"/><button id="dbLibraryClear" type="button">Clear</button></div>
+<div class="db-library-filters"><label>SEARCH SCOPE<select id="dbLibraryScope"><option value="all">All Sounds</option><option value="view">This view</option></select></label><label>TYPE<select id="dbLibraryEngine"><option value="all">All types</option><option value="synth">Synth</option><option value="piano">Piano</option><option value="choir">Choir</option><option value="sequence">Sequenced</option><option value="evolution">Evolution</option></select></label><label>SORT<select id="dbLibrarySort"><option value="default">View order</option><option value="az">Name A–Z</option><option value="za">Name Z–A</option></select></label><span id="dbLibraryCount" role="status" aria-live="polite"></span></div>
+<p id="dbLibraryMessage" role="status" aria-live="polite">Search by name, genre or Dream Realm across the library. Select This view to narrow the search.</p>
 </section>
 <div id="dbGenreFilters" hidden class="db-genre-filters"><label for="dbGenreSelect">MUSIC GENRE <select id="dbGenreSelect"><option value="all">All genres</option><option value="Industrial">Industrial</option><option value="Electronic">Electronic</option><option value="Trance">Trance</option><option value="Techno">Techno</option><option value="Hip Hop">Hip Hop</option><option value="Drum &amp; Bass">Drum &amp; Bass</option><option value="Atmosphere">Atmosphere</option><option value="Cinematic Soundtrack">Cinematic Soundtrack</option><option value="Witch House">Witch House</option><option value="Industrial Metal">Industrial Metal</option><option value="Dream Pop">Dream Pop</option><option value="Darkwave">Darkwave</option><option value="Italo Dance">Italo Dance</option><option value="EBM">EBM</option></select></label><span id="dbGenreCount"></span></div>
 <div class="dream-atlas-filters" hidden="" id="dreamAtlasFilters">
@@ -1236,6 +1236,7 @@
 <option value="bass">Bass</option>
 <option value="textures">Textures</option>
 <option value="arpeggiator">Arpeggiator</option>
+<option value="industrial">Industrial / Percussion</option>
 </select>
 </label>
 <p aria-live="polite" class="dream-atlas-theme" id="dreamAtlasRealmTheme">Choose a realm to enter its atmosphere.</p>
@@ -1252,7 +1253,7 @@
 <script src="spectral-engine.js?v=13-2-0"></script>
 <script src="resonance-routes.js?v=13-8-9"></script>
 <script src="resonance-discovery.js?v=13-8-6"></script>
-<script src="app.js?v=15-5-2a"></script>
+<script src="app.js?v=15-5-2b"></script>
 <script src="resonance-nexus-monitor.js?v=13-5-0"></script>
 <script src="dream-matrix.js?v=13-5-3" defer></script>
 <script src="nexus-ui.js?v=release-10-5-4"></script>
