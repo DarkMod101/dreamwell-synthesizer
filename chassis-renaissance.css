@@ -108,3 +108,50 @@
 .db-edit-console .db-pane-modules > .db-renaissance > :is(.db-module-content,.fm-resonance-content,.resonant-field-content,.polynomial-ring-content) > label > .db-neon-control:not(.db-fader) {
   background-image:radial-gradient(ellipse at 34% 22%,color-mix(in srgb,var(--db-r-accent) 23%,transparent),transparent 40%),radial-gradient(circle at 50% 49%,#243348 0%,#111925 37%,#080c13 52%,#05070c 59%,#414653 62%,#abb0bb 65%,#3a3e4b 69%,#181a24 72%,#777d8d 75%,#171a22 78%)!important;
 }
+
+/* 15.6.2 — Resonant Glyph Illumination. Live vectors replace only the old
+   engraved background image. No control geometry, event targets or audio changes. */
+.db-edit-console .db-pane-modules > .db-renaissance.db-glyph-mounted {
+  isolation:isolate;
+  position:relative;
+}
+.db-edit-console .db-pane-modules > .db-renaissance.db-glyph-mounted[open] {
+  background-image:linear-gradient(155deg,color-mix(in srgb,var(--db-r-accent) 7%,transparent),transparent 38%,#0005 100%),var(--db-r-metal)!important;
+  background-size:100% 100%,cover!important;
+  background-position:center!important;
+}
+.db-renaissance > .db-resonant-glyph {
+  display:none;position:absolute;right:14px;bottom:12px;width:72px;height:72px;
+  z-index:-1;pointer-events:none!important;overflow:visible;
+  color:var(--db-r-accent,#a0dfe8);fill:none;stroke:currentColor;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.db-renaissance[open] > .db-resonant-glyph {display:block;}
+.db-resonant-glyph .db-glyph-engraving {stroke-width:1.15;opacity:.38;}
+.db-resonant-glyph .db-glyph-halo {stroke-width:3.1;opacity:.09;}
+.db-resonant-glyph .db-glyph-glow {stroke-width:1.15;opacity:.55;}
+.db-resonant-glyph.db-glyph-breathe .db-glyph-light {
+  animation:db-glyph-breathe 5.6s ease-in-out infinite;
+}
+@keyframes db-glyph-breathe {0%,100%{opacity:.45}50%{opacity:1}}
+.db-resonant-glyph .db-glyph-laser {opacity:0;stroke-dasharray:18 82;stroke-dashoffset:100;}
+.db-resonant-glyph .db-glyph-laser-halo {stroke-width:3.8;}
+.db-resonant-glyph .db-glyph-laser-core {stroke-width:1.6;stroke:color-mix(in srgb,currentColor 58%,#fff);}
+.db-resonant-glyph.db-glyph-tracing .db-glyph-laser {
+  animation:db-glyph-laser var(--db-glyph-duration,1.2s) linear var(--db-glyph-delay,0s) 1 both;
+}
+@keyframes db-glyph-laser {
+  0%{stroke-dashoffset:100;opacity:0}
+  10%{opacity:.9}
+  85%{opacity:.9}
+  100%{stroke-dashoffset:0;opacity:0}
+}
+.db-resonant-glyph[data-quality="eco"] {--db-glyph-duration:.85s;}
+.db-resonant-glyph[data-quality="eco"] .db-glyph-halo,
+.db-resonant-glyph[data-quality="eco"] .db-glyph-laser-halo {display:none;}
+.db-resonant-glyph[data-quality="cinematic"] .db-glyph-halo {opacity:.17;stroke-width:4.2;}
+.db-resonant-glyph[data-quality="cinematic"] .db-glyph-laser-halo {stroke-width:5;}
+@media(prefers-reduced-motion:reduce){
+ .db-resonant-glyph.db-glyph-breathe .db-glyph-light,
+ .db-resonant-glyph.db-glyph-tracing .db-glyph-laser {animation:none!important;}
+}
