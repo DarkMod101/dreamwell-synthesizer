@@ -1129,11 +1129,30 @@ function dwBindingSupported(){
  return counts.every(n=>n>0)&&(dbGetMode()==='split'?Math.max(...counts):counts[0]+counts[1])<=dbEvolutionMaxLeaves;
 }
 function dwBindingInput(){return dreamArpEnabled&&dwBindingEnabled&&dwBindingSupported();}
-function dwSequenceSnapshot(){return {arpEnabled:true,arpMode:'pattern',arpRate,arpTempo,arpGate,dreamWalkerPattern:dbWalkerSnapshot()};}
+function dwSequenceSnapshot(){return {arpEnabled:dreamArpEnabled,arpMode:'pattern',arpRate,arpTempo,arpGate,dreamWalkerPattern:dbWalkerSnapshot()};}
+function dwEvolutionHasPattern(){return dwBindingEnabled&&dwBindingSupported()&&arpMode==='pattern';}
 function dwSourceSequence(side){const patch=dbSettingsForLayer(dbUI[side]?.value);const raw=patch?.engine==='evolution'?patch.evolution?.dreamWalkerSequence:patch?.settings;return raw?.arpMode==='pattern'&&raw.dreamWalkerPattern?raw:null;}
 function dwBindingPaint(){const panel=document.getElementById('dwBindingPanel');if(!panel)return;const binding=dwBindingMode();panel.hidden=!binding;if(!binding)return;const eligible=dwBindingSupported();const check=document.getElementById('dwBindingEnable');check.checked=dwBindingEnabled;check.disabled=!eligible;document.getElementById('dwBindingInfo').textContent=!eligible?'Shared sequencing requires Synth-only sources within the device layer budget. Mixed or oversized Bindings play normally.':dwBindingEnabled?'SHARED CLOCK · A + B · independent sounds and Nexus routes. Enable Dream Arpeggiator to play.':'MANUAL BINDING · Enable shared sequencing to use DreamWalker with these sources.';for(const side of ['A','B'])document.getElementById('dwRecall'+side).disabled=!eligible||!dwSourceSequence(side);}
 function dwResetBindingPerformance(){stopDreamArp();arpHeldNotes.clear();midiRootVelocity.clear();arpPlayedOrder=[];dbReleaseAllBindings();clearKeyHighlights();}
-function dwRecallSequence(side){const raw=dwSourceSequence(side);if(!raw||!dwBindingSupported())return;dwResetBindingPerformance();dwBindingEnabled=true;dreamArpEnabled=true;arpMode='pattern';arpRate=Math.max(1,Math.min(4,Math.round(Number(raw.arpRate)||2)));arpTempo=Math.max(40,Math.min(220,Number(raw.arpTempo)||100));arpGate=Math.max(.1,Math.min(1,Number(raw.arpGate)||.7));dreamArpEnabledCheckbox.checked=true;arpModeSelect.value=arpMode;arpRateSlider.value=arpRate;arpRateValue.textContent=arpRateLabels[arpRate];arpTempoSlider.value=arpTempo;arpTempoValue.textContent=`${arpTempo} BPM`;arpGateSlider.value=Math.round(arpGate*100);arpGateValue.textContent=`${Math.round(arpGate*100)}%`;dbWalkerLoad(raw.dreamWalkerPattern);dwBindingPaint();}
+// 15.5.4a: Evolution loading restores the saved shared sequence after mode sync.
+function dwRestoreSequence(raw,forceEnable=false){
+ if(raw?.arpMode!=='pattern'||!raw.dreamWalkerPattern)return null;
+ dwResetBindingPerformance();
+ const eligible=dwBindingSupported();
+ dwBindingEnabled=eligible;
+ dreamArpEnabled=eligible&&(forceEnable||raw.arpEnabled!==false);
+ arpMode='pattern';
+ arpRate=Math.max(1,Math.min(4,Math.round(Number(raw.arpRate)||2)));
+ arpTempo=Math.max(40,Math.min(220,Number(raw.arpTempo)||100));
+ arpGate=Math.max(.1,Math.min(1,Number(raw.arpGate)||.7));
+ dreamArpEnabledCheckbox.checked=dreamArpEnabled;arpModeSelect.value=arpMode;
+ arpRateSlider.value=arpRate;arpRateValue.textContent=arpRateLabels[arpRate];
+ arpTempoSlider.value=arpTempo;arpTempoValue.textContent=`${arpTempo} BPM`;
+ arpGateSlider.value=Math.round(arpGate*100);arpGateValue.textContent=`${Math.round(arpGate*100)}%`;
+ dbWalkerLoad(raw.dreamWalkerPattern);dwBindingPaint();
+ return {eligible,enabled:dreamArpEnabled};
+}
+function dwRecallSequence(side){const raw=dwSourceSequence(side);if(!raw||!dwBindingSupported())return;dwRestoreSequence(raw,true);}
 
 // DreamWalker 13.8.0: one audio-clock grid, no catch-up bursts.
 const DB_WALKER_LEAD=.045, DB_WALKER_GATE_LEAD=.018;
@@ -21025,7 +21044,7 @@ function dbEvolutionOpen(){
     try{
         if(dbGetMode()!=='layer') throw Error('Select Bind · Both sounds together before saving.');
         const preview=dbEvolutionPreview();
-        if(status)status.textContent=`Generation ${preview.depth} · ${preview.leaves.length} active sound layers`;
+        if(status)status.textContent=`Generation ${preview.depth} · ${preview.leaves.length} active sound layers${dwEvolutionHasPattern()?' · DreamWalker pattern included':''}`;
         document.getElementById('dbEvolutionName').value='';
         document.getElementById('dbEvolutionDialog')?.showModal();
         dbSuggestEvolutionName();
@@ -21041,11 +21060,11 @@ function dbEvolutionSave(event){
         const preview=dbEvolutionPreview();
         const library=dbEvolutionLibrary();
         const id=globalThis.crypto?.randomUUID?.()||`evo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        library[id]={name:name.slice(0,64),depth:preview.depth,leaves:preview.leaves,created:Date.now(),...(dwBindingInput()&&arpMode==='pattern'?{dreamWalkerSequence:dwSequenceSnapshot()}:{})};
+        library[id]={name:name.slice(0,64),depth:preview.depth,leaves:preview.leaves,created:Date.now(),...(dwEvolutionHasPattern()?{dreamWalkerSequence:dwSequenceSnapshot()}:{})};
         dbEvolutionStore(library);
         dbFillLayerSelectors();
         document.getElementById('dbEvolutionDialog')?.close();
-        dbSetStatus(`∞ EVOLUTION SAVED · ${name} · Generation ${preview.depth}. Available as Source A or B.`);
+        dbSetStatus(`∞ EVOLUTION SAVED · ${name} · Generation ${preview.depth}${library[id].dreamWalkerSequence?' · DREAMWALKER PATTERN SAVED':''}. Available as Source A or B.`);
         dbEvolutionUpdateLimit();
     }catch(error){if(status)status.textContent=`Could not save: ${error.message}`;}
 }
@@ -21093,8 +21112,11 @@ function dbEvolutionLoad(){
                 dbNexusResetSide(side);
                 dbUI.mode.value='layer';
                 dbSyncMode();dbUpdateBlend();dbEvolutionUpdateLimit();
+                // Restore after mode sync, so preset/mode resets cannot overwrite the pattern.
+                const sequence=dwRestoreSequence(item.dreamWalkerSequence);
                 dialog.close();
-                dbSetStatus(`∞ EVOLUTION LOADED · ${item.name} as Source ${side}.`);
+                const note=!sequence?'':!sequence.eligible?' · DREAMWALKER PATTERN RESTORED · Select compatible Synth sources within the device layer budget to play.':sequence.enabled?' · DREAMWALKER PATTERN RESTORED · Play a key to begin.':' · DREAMWALKER PATTERN RESTORED · Enable Dream Arpeggiator to play.';
+                dbSetStatus(`∞ EVOLUTION LOADED · ${item.name} as Source ${side}.${note}`);
                 document.getElementById('dbBindingStudio')?.scrollIntoView({behavior:'smooth',block:'start'});
             });
             actions.append(button);
