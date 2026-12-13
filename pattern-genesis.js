@@ -88,7 +88,7 @@ function generate(options={},source={}){
    articulation[i]={velocity:clamp(Math.round((accent?94:heavy?83:airy?70:77)+(random()-.5)*(10+complexity/5)),1,100),accent,gate:clamp(Math.round((gateBase+(random()-.5)*complexity/5)/5)*5,10,100),tie:false,probability:100};
    note++;
  }
- return {pattern:{length,steps,articulation,physics:{swing:g.swing,density:100,evolution:0,humanize:0,seed}},tempo:integer(options.tempo,g.bpm,40,220),rate:integer(options.rate,g.rate,1,4),genre:g.name,seed,family:first.name+(length===32?' / '+second.name:'')};
+ return {pattern:{length,steps,articulation,physics:{swing:g.swing,density:100,evolution:0,humanize:0,seed}},tempo:integer(options.tempo,g.bpm,40,220),rate:integer(options.rate,g.rate,1,4),genre:g.name,scale:scales[options.scale]?options.scale:g.scale,seed,family:first.name+(length===32?' / '+second.name:'')};
 }
 const api={profiles,scales,rhythms,melodies,phraseBank,generate};
 if(typeof module==='object'&&module.exports)module.exports=api;
@@ -105,7 +105,7 @@ let draft=null,previous=null,base='',dirty=false;
 const status=message=>{el('dbPgStatus').textContent=message;};
 const signature=()=>JSON.stringify([dbWalkerSnapshot(),arpTempo,arpRate,arpMode,currentEngine,dbGetMode()]);
 const source=()=>dbWalkerSnapshot();
-function current(){const p=source();draft={pattern:p,tempo:arpTempo,rate:arpRate,genre:'Current pattern',seed:p.physics.seed};previous=null;base=signature();dirty=false;el('dbPgSeed').value=draft.seed;paint();}
+function current(){const p=source();draft={pattern:p,tempo:arpTempo,rate:arpRate,genre:'Current pattern',scale:'Unspecified',seed:p.physics.seed,gate:Math.round(arpGate*100)};previous=null;base=signature();dirty=false;el('dbPgSeed').value=draft.seed;paint();}
 function rhythmDensity(){el('dbPgDensity').value='genre';}
 function genreDefaults(){const g=profiles.find(p=>p.name===el('dbPgGenre').value);el('dbPgTempo').value=g.bpm;el('dbPgRate').value=g.rate;el('dbPgScale').value='genre';el('dbPgRange').value='genre';el('dbPgRhythm').value='genre';el('dbPgMelody').value='genre';select('dbPgFamily',[['auto','Auto · cycle through 6 phrases'],...phraseBank[g.name].map((p,i)=>[String(i),p.name])]);rhythmDensity();status('Genre defaults restored. Generate a new draft; deliberate locks remain active.');}
 function paint(){
@@ -123,8 +123,9 @@ el('dbPgGenre').addEventListener('change',genreDefaults);el('dbPgDefaults').addE
 el('dbPgLockRhythm').addEventListener('change',()=>{const locked=el('dbPgLockRhythm').checked;el('dbPgLength').disabled=locked;if(locked)el('dbPgLength').value=String(source().length);});
 function make(advance){try{let seed=integer(el('dbPgSeed').value,1,1,2147483647);if(advance)seed=seed%2147483647+1;el('dbPgSeed').value=seed;
  const next=generate({genre:el('dbPgGenre').value,family:el('dbPgFamily').value,scale:el('dbPgScale').value,rhythm:el('dbPgRhythm').value,melody:el('dbPgMelody').value,length:Number(el('dbPgLength').value),rate:el('dbPgRate').value,tempo:el('dbPgTempo').value,density:el('dbPgDensity').value,complexity:el('dbPgComplexity').value,range:el('dbPgRange').value,seed,lockRhythm:el('dbPgLockRhythm').checked,lockMelody:el('dbPgLockMelody').checked},source());
- const sig=signature();previous=base===sig?{draft,dirty}:null;draft=next;base=sig;dirty=true;paint();status('Draft ready. Generate advances the seed; Repeat seed reproduces it. Locks refer to the current installed pattern.');
+ const sig=signature();previous=base===sig?{draft,dirty}:null;draft={...next,gate:Math.round(arpGate*100)};base=sig;dirty=true;paint();status('Draft ready. Generate advances the seed; Repeat seed reproduces it. Locks refer to the current installed pattern.');
 }catch(e){status(e.message);}}
+el('dbPgSaveDraft').addEventListener('click',()=>{if(draft)window.dbPatternLibraryOpen(draft);});
 el('dbPgGenerate').addEventListener('click',()=>make(true));el('dbPgRepeat').addEventListener('click',()=>make(false));
 el('dbPgPrevious').addEventListener('click',()=>{if(!previous)return;const old={draft,dirty};({draft,dirty}=previous);previous=old;el('dbPgSeed').value=draft.seed;paint();status('Previous preview restored. Instrument unchanged.');});
 el('dbPgCurrent').addEventListener('click',()=>{current();status('Current installed pattern restored to preview.');});
