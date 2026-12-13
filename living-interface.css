@@ -1,0 +1,34 @@
+/* Dream Binder 15.7.0 — Living Interface I. Static paint + short transitions. */
+#dbInstrumentShell[data-living-state="ready"] {--db-living-color:#91a5a8;}
+#dbInstrumentShell[data-living-state="armed"] {--db-living-color:#dec397;}
+#dbInstrumentShell[data-living-state="playing"] {--db-living-color:#9be8e4;}
+#dbInstrumentShell[data-living-state="sequence"] {--db-living-color:#c5a4ee;}
+#dbInstrumentShell[data-living-state] .db-live-dot {
+ background:var(--db-living-color)!important;
+ box-shadow:0 0 6px color-mix(in srgb,var(--db-living-color) 50%,transparent)!important;
+ animation:none!important;
+ transition:background-color 180ms ease,box-shadow 180ms ease;
+}
+#dbInstrumentShell[data-living-state] .db-live-status {
+ color:var(--db-living-color)!important;
+ transition:color 180ms ease;
+}
+#dbInstrumentShell[data-living-quality="cinematic"]:is([data-living-state="playing"],[data-living-state="sequence"]) .db-live-dot {
+ box-shadow:0 0 5px var(--db-living-color),0 0 12px color-mix(in srgb,var(--db-living-color) 35%,transparent)!important;
+}
+/* Indicator occupies no layout space. Existing summary label/arrow stay intact.
+   A tiny inset rail is safer than placing a badge over the text or touch area. */
+.db-renaissance.db-living-switchable > summary {position:relative;}
+.db-living-module-led {
+ position:absolute;left:2px;top:25%;height:50%;width:2px;border-radius:2px;
+ background:#626773;opacity:.55;pointer-events:none!important;
+ transition:background-color 180ms ease,opacity 180ms ease,box-shadow 180ms ease;
+}
+.db-renaissance[data-living-switch="enabled"] > summary > .db-living-module-led {
+ background:var(--db-r-accent,#a0dfe8);opacity:1;
+ box-shadow:0 0 5px color-mix(in srgb,var(--db-r-accent,#a0dfe8) 60%,transparent);
+}
+#dbInstrumentShell[data-living-quality="eco"] :is(.db-live-dot,.db-living-module-led),
+#dbInstrumentShell[data-living-reduced="true"] :is(.db-live-dot,.db-living-module-led) {box-shadow:none!important;transition:none!important;}
+#dbInstrumentShell[data-living-quality="eco"] .db-live-status,
+#dbInstrumentShell[data-living-reduced="true"] .db-live-status {transition:none!important;}
