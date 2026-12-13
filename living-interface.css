@@ -32,3 +32,28 @@
 #dbInstrumentShell[data-living-reduced="true"] :is(.db-live-dot,.db-living-module-led) {box-shadow:none!important;transition:none!important;}
 #dbInstrumentShell[data-living-quality="eco"] .db-live-status,
 #dbInstrumentShell[data-living-reduced="true"] .db-live-status {transition:none!important;}
+
+/* 15.7.1 — Performance Resonance. Inset edge, no layout or hitbox changes. */
+[data-living-signal="latch"] {--db-signal-color:#dec397;}
+[data-living-signal="armed"], [data-living-signal="waiting"] {--db-signal-color:#dec397;}
+[data-living-signal="sequence"], [data-living-signal="binding"] {--db-signal-color:#c5a4ee;}
+[data-living-signal="connected"], [data-living-signal="playing"] {--db-signal-color:#9be8e4;}
+:is(#dbPerfLatch,#dbPerfArp,#dbPerfToggle,#dbOpenMIDI,#dbBindingToggle,#dbWalkerStatus)[data-living-signal]:not([data-living-signal="off"]):not([data-living-signal="blocked"]):not(:disabled) {
+ color:var(--db-signal-color)!important;
+ box-shadow:inset 0 -2px 0 var(--db-signal-color),inset 0 0 9px color-mix(in srgb,var(--db-signal-color) 12%,transparent)!important;
+}
+/* Highlight actual edit target, not which sound is audible. */
+#dbBindingStudio .db-binding-layer[data-living-edit="selected"] .db-layer-icon {
+ color:#c5a4ee!important;
+ outline:1px solid #c5a4ee;outline-offset:1px;
+ box-shadow:0 0 6px #c5a4ee50!important;
+}
+/* The dock is outside the instrument shell; use its shared main ancestor. */
+.db-workstation:has(#dbInstrumentShell:is([data-living-quality="eco"],[data-living-reduced="true"])) :is(#dbPerfLatch,#dbPerfArp,#dbPerfToggle,#dbOpenMIDI,#dbBindingToggle,#dbWalkerStatus)[data-living-signal]:not([data-living-signal="off"]):not([data-living-signal="blocked"]):not(:disabled) {
+ box-shadow:inset 0 -2px 0 var(--db-signal-color)!important;
+}
+.db-workstation:has(#dbInstrumentShell:is([data-living-quality="eco"],[data-living-reduced="true"])) #dbBindingStudio .db-binding-layer[data-living-edit="selected"] .db-layer-icon {box-shadow:none!important;}
+@media (prefers-reduced-motion:reduce) {
+ :is(#dbPerfLatch,#dbPerfArp,#dbPerfToggle,#dbOpenMIDI,#dbBindingToggle,#dbWalkerStatus)[data-living-signal]:not([data-living-signal="off"]):not([data-living-signal="blocked"]):not(:disabled) {box-shadow:inset 0 -2px 0 var(--db-signal-color)!important;}
+ #dbBindingStudio .db-binding-layer[data-living-edit="selected"] .db-layer-icon {box-shadow:none!important;}
+}
