@@ -311,3 +311,26 @@
  #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob-name{font-size:clamp(9px,2.35cqw,15px)!important;}
  #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob output{top:calc(100% + 7px)!important;}
 }
+
+/* 15.8.3a — Ancient Alien chassis; only DarkNShimmer changes. */
+#dbAdvancedFxRack [data-afx="darkNShimmer"]{--afx-accent:#c5a5fb;border-color:#51415f!important;background:#151019!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] > summary{background:#211726!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-body{background:#151019!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top{top:31%!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob{--socket-y:47%;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob:nth-child(n+5){--socket-y:71.5%;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-dial{background:#100b17!important;box-shadow:0 0 0 2px #34283f,0 0 0 4px #5b456c,0 3px 7px 4px #000a!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"][data-wet=true] .afx-rotor::after{background:#f3dcff;box-shadow:0 0 5px #b275ff;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob output{background:linear-gradient(#130d1a,#2b1c36)!important;border-color:#71558c!important;}
+@container(max-width:680px){
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-body{aspect-ratio:1200/3100!important;}
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top{top:17.3%!important;}
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob{--socket-y:28%;}
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob:nth-child(n+3){--socket-y:45.5%;}
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob:nth-child(n+5){--socket-y:63%;}
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob:nth-child(n+7){--socket-y:80.5%;}
+}
+@container(min-width:681px){
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob{width:10%!important;--socket-y:46.5%;}
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob:nth-child(n+5){--socket-y:73%;}
+}
