@@ -1,4 +1,4 @@
-/* Dream Binder 15.7.2 — Living Interface III. Read-only state observer. */
+/* Dream Binder 15.7.3 — Living Interface IV. Read-only state observer. */
 (()=>{
 'use strict';
 const shell=document.getElementById('dbInstrumentShell');
@@ -104,6 +104,73 @@ function nexusPaint(){
  const count=nexusOverview.querySelector('.db-living-nexus-count');
  if(count.textContent!==summary)count.textContent=summary;
 }
+// 15.7.3 — Binding readiness. Metadata only; never flatten, clone, save,
+// recall or change a source. Cache library lookups between user actions.
+const bindingStudio=get('dbBindingStudio');
+const bindingLimit=get('dbEvolutionLimit');
+const readinessRows=['A','B'].map(side=>{
+ const select=get('dbLayer'+side),anchor=get('dbBrefInfo'+side)?.parentElement;
+ if(!select||!anchor)return null;
+ const info=document.createElement('small');info.className='db-living-source-meta';
+ anchor.after(info);return {side,select,info};
+}).filter(Boolean);
+let readiness=null,readinessDirty=true,readinessKey='',readinessCache=null,readinessSignature='';
+if(bindingStudio&&bindingLimit&&readinessRows.length===2){
+ readiness=document.createElement('div');readiness.className='db-living-binding-ready';
+ const heading=document.createElement('strong');heading.textContent='EVOLUTION READINESS';
+ for(const name of ['budget','sequence','save']){const line=document.createElement('small');line.dataset.readinessLine=name;readiness.append(line);}
+ readiness.prepend(heading);bindingLimit.after(readiness);
+}
+function sourceMeta(patch){
+ if(!patch)return null;
+ const evo=patch.engine==='evolution',leaves=evo?patch.evolution?.leaves:null;
+ if(evo&&(!Array.isArray(leaves)||!leaves.length))return null;
+ const engines=evo?leaves.map(l=>l?.patch?.engine):[patch.engine];
+ if(engines.some(e=>!e))return null;
+ const raw=evo?patch.evolution?.dreamWalkerSequence:patch.settings;
+ const pattern=raw?.arpMode==='pattern'&&raw.dreamWalkerPattern;
+ return {count:engines.length,depth:evo?(Number(patch.evolution.depth)||1):0,
+  synthOnly:engines.every(e=>e==='synth'),engines:[...new Set(engines)].map(e=>String(e).toUpperCase()).join(' + '),
+  pattern:pattern?{length:Number(raw.dreamWalkerPattern.length)===32?32:16,tempo:Math.max(40,Math.min(220,Number(raw.arpTempo)||100))}:null};
+}
+function readinessLine(name,text,state){
+ const el=readiness.querySelector(`[data-readiness-line="${name}"]`);
+ if(el.textContent!==text)el.textContent=text;
+ if(el.dataset.readinessState!==state)el.dataset.readinessState=state;
+}
+function bindingReadinessPaint(){
+ if(!readiness||bindingStudio.closest('[hidden]')||typeof dbSettingsForLayer!=='function'||typeof dbGetMode!=='function'||typeof dbEvolutionMaxLeaves==='undefined'||typeof dbEvolutionMaxDepth==='undefined')return;
+ const mode=dbGetMode(),key=JSON.stringify(readinessRows.map(r=>[r.select.value,r.select.selectedOptions[0]?.textContent]));
+ if(readinessDirty||key!==readinessKey||!readinessCache){
+  readinessCache=readinessRows.map(r=>sourceMeta(dbSettingsForLayer(r.select.value)));
+  readinessKey=key;readinessDirty=false;readinessSignature='';
+  readinessRows.forEach(({info},i)=>{
+   const m=readinessCache[i];
+   const text=m?`${m.depth?'G'+m.depth+' · ':''}${m.count} ${m.count===1?'LAYER':'LAYERS'} · ${m.engines} · ${m.pattern?'SAVED PATTERN '+m.pattern.length+' STEPS / '+m.pattern.tempo+' BPM':'NO SAVED PATTERN'}`:'SOURCE UNAVAILABLE';
+   if(info.textContent!==text)info.textContent=text;
+   info.dataset.readinessState=m?.pattern?'pattern':m?'neutral':'warning';
+  });
+ }
+ const [a,b]=readinessCache,shared=typeof dwBindingEnabled!=='undefined'&&dwBindingEnabled,patternMode=typeof arpMode!=='undefined'&&arpMode==='pattern',armed=typeof dreamArpEnabled!=='undefined'&&dreamArpEnabled;
+ const sig=JSON.stringify([mode,shared,patternMode,armed,dbEvolutionMaxLeaves,dbEvolutionMaxDepth]);
+ if(sig===readinessSignature)return;readinessSignature=sig;
+ if(!a||!b){readinessLine('budget','SELECT TWO VALID SOURCES','warning');readinessLine('sequence','SHARED SEQUENCE · UNAVAILABLE','warning');readinessLine('save','EVOLUTION SAVE · SOURCE REQUIRED','warning');return;}
+ const count=a.count+b.count,depth=Math.max(a.depth,b.depth)+1;
+ const within=count<=dbEvolutionMaxLeaves&&depth<=dbEvolutionMaxDepth;
+ const eligible=mode!=='off'&&a.synthOnly&&b.synthOnly&&(mode==='split'?Math.max(a.count,b.count):count)<=dbEvolutionMaxLeaves;
+ readinessLine('budget',`NEXT EVOLUTION · G${depth}/${dbEvolutionMaxDepth} · ${count}/${dbEvolutionMaxLeaves} STORED LAYERS`,within?'neutral':'warning');
+ const sequence=mode==='off'?'BINDING OFF':!eligible?'SYNTH-ONLY / LAYER BUDGET REQUIRED':!shared?'SHARED SEQUENCER OFF':!patternMode?'SELECT DREAMWALKER PATTERN MODE':armed?'PATTERN ARMED':'PATTERN READY · ARP OFF';
+ readinessLine('sequence','SHARED SEQUENCE · '+sequence,eligible&&shared&&patternMode?'pattern':!eligible&&mode!=='off'?'warning':'neutral');
+ if(mode!=='layer')readinessLine('save','EVOLUTION SAVE · SELECT BIND MODE','neutral');
+ else if(!within)readinessLine('save','EVOLUTION SAVE · LIMIT EXCEEDED','warning');
+ else if(eligible&&shared&&patternMode)readinessLine('save','ON SAVE · SOUND + CURRENT SHARED PATTERN','pattern');
+ else readinessLine('save','ON SAVE · SOUND ONLY','neutral');
+}
+// Invalidate on completed interaction, not on every knob movement. A selection
+// key check in the existing observer also detects programmatic source switches.
+for(const type of ['click','change','storage','pageshow'])window.addEventListener(type,()=>{readinessDirty=true;},{passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)readinessDirty=true;});
+
 function paint(){
  const q=quality(),s=read(),signature=[s.state,s.caption,q,reduce.matches].join('|');
  if(signature!==previous){
@@ -116,6 +183,7 @@ function paint(){
  }
  performancePaint();
  nexusPaint();
+ bindingReadinessPaint();
  return s.state;
 }
 function stop(){clearTimeout(timer);timer=0;}
