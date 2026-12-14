@@ -82,3 +82,13 @@
 #dbInstrumentShell[data-living-quality="cinematic"][data-living-reduced="false"] #dbNexusRoutesPanel :is([data-living-route="positive"],[data-living-route="negative"]) .db-living-route-caption {
  box-shadow:inset 3px 0 7px color-mix(in srgb,var(--db-route-color) 17%,transparent);
 }
+
+/* 15.7.3 — Binding Intelligence. Normal-flow readouts; no new hit targets. */
+#dbBindingStudio .db-living-source-meta,
+#dbBindingStudio .db-living-binding-ready {box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere;}
+#dbBindingStudio .db-living-source-meta {display:block;font-size:.66rem;line-height:1.45;color:#aab1c3;border-left:2px solid currentColor;padding:4px 6px;margin:4px 0;background:#10141e;border-radius:2px;}
+#dbBindingStudio .db-living-binding-ready {display:grid;gap:5px;text-align:left;margin:5px 0;padding:8px;border:1px solid #62677a;border-radius:5px;background:#10141e;color:#c6cad7;}
+#dbBindingStudio .db-living-binding-ready > strong {font-size:.69rem;letter-spacing:.08em;color:#c5a4ee;}
+#dbBindingStudio .db-living-binding-ready > small {display:block;font-size:.66rem;line-height:1.45;color:#aab1c3;border-left:2px solid currentColor;padding-left:6px;}
+#dbBindingStudio :is(.db-living-source-meta,.db-living-binding-ready > small)[data-readiness-state="pattern"] {color:#9be8e4!important;}
+#dbBindingStudio :is(.db-living-source-meta,.db-living-binding-ready > small)[data-readiness-state="warning"] {color:#e8b384!important;}
