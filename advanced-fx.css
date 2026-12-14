@@ -205,15 +205,22 @@
  #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob-name {font-size:9px!important;}
 }
 
-/* 15.8.1g — Center the rack title on ONE line; preserve the subtitle's left edge.
-   Only this header and the Vintage Verb power glyph are affected. */
+/* 15.8.1h — Center both rack heading lines independently.
+   Retain the approved 15.8.1g power glyph alignment. */
 #dbAdvancedFxRack > .afx-rack-title > strong {
  display:block!important;flex:0 0 100%!important;width:100%!important;
  min-width:0!important;box-sizing:border-box!important;text-align:center!important;
  white-space:nowrap!important;margin-inline:0!important;
 }
 #dbAdvancedFxRack > .afx-rack-title > small {
- text-align:left!important;align-self:baseline!important;
+ display:block!important;flex:0 0 100%!important;width:100%!important;
+ min-width:0!important;box-sizing:border-box!important;text-align:center!important;
+ white-space:nowrap!important;margin-inline:0!important;align-self:baseline!important;
+}
+@media(max-width:360px) {
+ #dbAdvancedFxRack > .afx-rack-title > small {
+  font-size:clamp(7px,2.35vw,9px)!important;letter-spacing:.07em!important;
+ }
 }
 @media(max-width:360px) {
  #dbAdvancedFxRack > .afx-rack-title > strong {
