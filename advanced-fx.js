@@ -42,5 +42,43 @@ register('warmReverb',{
   return {in:input,out,update(s){const scale=.55+1.3*s.room; smooth(shelf.gain,-1+5*s.warmth,c);smooth(color.frequency,11500-6500*s.warmth,c);for(const x of taps)smooth(x.d.delayTime,x.t*scale,c);for(const x of lines){const t=x.t*scale;smooth(x.d.delayTime,t,c);smooth(x.f.frequency,1100+8500*Math.pow(1-s.damping,1.4),c);smooth(x.feedback.gain,Math.min(.94,Math.pow(10,-3*t/s.decay)),c);}smooth(early.gain,.60-.38*s.bloom,c);smooth(late.gain,.32+.55*s.bloom,c);},dispose(){for(const n of nodes)try{n.disconnect();}catch(_){}}};
  }
 });
+// 15.8.3 — DarkNShimmer: dark resonance plus dual-head pitch-shifted harmonic atmosphere.
+register('darkNShimmer',{
+ params:{darkness:[0,1,.65],shimmer:[0,1,.48],ascension:[0,3,1],abyss:[.5,8,3.8],motion:[0,1,.28],bloom:[0,1,.45],feedback:[0,1,.32],mix:[0,1,.35]},
+ format:(k,v)=>k==='abyss'?v.toFixed(1)+' s':k==='ascension'?('+'+[7,12,19,24][Math.round(v)]+' st'):Math.round(v*100)+'%',
+ build(c){
+ const nodes=[],sources=[],make=(type,...args)=>{const n=c[type](...args);nodes.push(n);return n;},gain=v=>{const n=make('createGain');n.gain.value=v;return n;},delay=(max,t)=>{const n=make('createDelay',max);n.delayTime.value=t;return n;},filter=(type,f)=>{const n=make('createBiquadFilter');n.type=type;n.frequency.value=f;n.Q.value=-3;return n;};
+ const input=gain(1),hp=filter('highpass',100),dark=filter('lowpass',2500),darkOut=gain(.72),shimmerOut=gain(.4),out=gain(.48);input.connect(hp);hp.connect(dark);darkOut.connect(out);shimmerOut.connect(out);
+ // Independent damped late reflection loops, no matrix feedback summation.
+ const lines=[.0473,.0617,.0739,.0893].map((t,i)=>{const d=delay(.15,t),f=filter('lowpass',2300),fb=gain(.65),send=gain(.23),tap=gain(.27),pan=make('createStereoPanner');pan.pan.value=[-.86,.81,-.34,.45][i];dark.connect(send);send.connect(d);d.connect(f);f.connect(fb);fb.connect(d);d.connect(tap);tap.connect(pan);pan.connect(darkOut);return {t,f,fb};});
+ // A dual moving-delay pitch shifter, with complementary Hann crossfades at the delay resets.
+ // Both channels stay stereo; no recording, worklet or granular voice allocation.
+ const pitchInput=filter('lowpass',6500),pitched=gain(.85),heads=[],window=.085,N=4096;
+ hp.connect(pitchInput);
+ for(let i=0;i<2;i++){
+  const d=delay(.12,.008),a=gain(0),ramp=c.createBuffer(1,N,c.sampleRate),env=c.createBuffer(1,N,c.sampleRate);
+  const rv=ramp.getChannelData(0),ev=env.getChannelData(0);
+  for(let j=0;j<N;j++){const phase=(j/N+i*.5)%1;rv[j]=window*(1-phase);ev[j]=.5-.5*Math.cos(2*Math.PI*phase);}
+  const rs=make('createBufferSource'),es=make('createBufferSource');rs.buffer=ramp;es.buffer=env;rs.loop=es.loop=true;
+  const rate=(Math.pow(2,12/12)-1)*N/(window*c.sampleRate);rs.playbackRate.value=es.playbackRate.value=rate;
+  rs.connect(d.delayTime);es.connect(a.gain);pitchInput.connect(d);d.connect(a);a.connect(pitched);heads.push({rs,es});sources.push(rs,es);
+ }
+ const now=c.currentTime;for(const src of sources)src.start(now);
+ const bright=filter('lowpass',6500),shHP=filter('highpass',180),bloomDirect=gain(.5),bloomLate=gain(.5);pitched.connect(shHP);shHP.connect(bright);
+ // Recirculation is after pitch shift: repeats pitched material without runaway octave stacking.
+ const shLines=[.083,.117,.149].map((t,i)=>{const d=delay(.32,t),f=filter('lowpass',5200),fb=gain(.45),send=gain(.26),pan=make('createStereoPanner');pan.pan.value=[-.72,.74,.05][i];bright.connect(send);send.connect(d);d.connect(f);f.connect(fb);fb.connect(d);d.connect(pan);pan.connect(bloomLate);return {d,f,fb,t};});
+ const onset=delay(.25,.035);bright.connect(onset);onset.connect(bloomDirect);bloomDirect.connect(shimmerOut);bloomLate.connect(shimmerOut);
+ const lfo=make('createOscillator');lfo.frequency.value=.18;const mods=shLines.map((x,i)=>{const g=gain(0);lfo.connect(g);g.connect(x.d.delayTime);return {g,sign:i%2?-1:1};});lfo.start(now);sources.push(lfo);
+ let lastInterval=12;
+ return {in:input,out,update(s){
+  smooth(dark.frequency,950+5500*Math.pow(1-s.darkness,1.7),c);smooth(darkOut.gain,.80-.22*s.shimmer,c);
+  for(const x of lines){smooth(x.f.frequency,850+5200*Math.pow(1-s.darkness,1.6),c);smooth(x.fb.gain,Math.min(.94,Math.pow(10,-3*x.t/s.abyss)),c);}
+  const interval=[7,12,19,24][Math.round(s.ascension)];if(interval!==lastInterval){lastInterval=interval;const rate=(Math.pow(2,interval/12)-1)*N/(window*c.sampleRate);for(const x of heads){smooth(x.rs.playbackRate,rate,c);smooth(x.es.playbackRate,rate,c);}}
+  smooth(shimmerOut.gain,s.shimmer*.85,c);smooth(bright.frequency,2500+6500*s.bloom,c);smooth(onset.delayTime,.012+.13*s.bloom,c);smooth(bloomDirect.gain,.68-.48*s.bloom,c);smooth(bloomLate.gain,.25+.60*s.bloom,c);
+  for(const x of shLines){smooth(x.fb.gain,Math.min(.84,(.20+.64*s.feedback)*Math.pow(10,-1.2*x.t/s.abyss)),c);smooth(x.f.frequency,3000+4300*s.bloom,c);}
+  smooth(lfo.frequency,.12+.48*s.motion,c);for(const x of mods)smooth(x.g.gain,x.sign*.0018*s.motion,c);
+ },dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
+ }
+});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
