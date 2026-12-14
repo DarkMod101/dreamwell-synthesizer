@@ -172,3 +172,35 @@
  #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power input,
  #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power .afx-power-icon {width:clamp(26px,7.3cqw,42px)!important;}
 }
+
+
+/* 15.8.1f — engraved copper nameplate; inward utility buttons; lower value readouts. */
+#dbAdvancedFxRack [data-afx="vintageVerb"] > summary {
+ position:relative!important;isolation:isolate!important;display:flex!important;align-items:center!important;
+ box-sizing:border-box!important;min-height:0!important;height:clamp(56px,8.4cqw,88px)!important;
+ padding:0 3.2%!important;margin:0!important;border:0!important;overflow:hidden!important;
+ background:#3b261a!important;border-radius:0!important;
+}
+#dbAdvancedFxRack [data-afx="vintageVerb"] > summary .afx-nameplate {
+ position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+ max-width:none!important;max-height:none!important;object-fit:fill!important;pointer-events:none!important;
+ padding:0!important;margin:0!important;border:0!important;z-index:0!important;
+}
+#dbAdvancedFxRack [data-afx="vintageVerb"] > summary .afx-nameplate-narrow {display:none!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] > summary .afx-nameplate-wide {display:block!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] > summary .afx-led {position:relative!important;z-index:1!important;flex:none!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] > summary::after {position:relative!important;z-index:1!important;margin-left:auto!important;color:#f6cc91!important;text-shadow:0 1px 3px #000!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] > summary .afx-header-accessible {position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;padding:0!important;margin:0!important;border:0!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top {left:16%!important;right:16%!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob output {top:calc(100% + 11px)!important;}
+@container (max-width:680px) {
+ #dbAdvancedFxRack [data-afx="vintageVerb"] > summary {height:clamp(56px,16.3cqw,96px)!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] > summary .afx-nameplate-narrow {display:block!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] > summary .afx-nameplate-wide {display:none!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top {left:11%!important;right:11%!important;}
+}
+/* Smallest supported panels: keep readouts below the dials without touching row two. */
+@container (max-width:320px) {
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob output {top:calc(100% + 8px)!important;padding-block:1px!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob-name {font-size:9px!important;}
+}
