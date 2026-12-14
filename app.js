@@ -2100,8 +2100,9 @@ masterLimiter.attack.value = 0.003;
 masterLimiter.release.value = 0.25;
 
 const eqInput = g8Connect(audioContext, masterLimiter);
-masterGain.connect(eqInput);
-g7Connect(audioContext, masterGain, eqInput);
+const advancedFxInput = globalThis.dbAdvancedFx?.connect(audioContext, eqInput) || eqInput;
+masterGain.connect(advancedFxInput);
+g7Connect(audioContext, masterGain, advancedFxInput);
 // Release audio pass: transparent soft ceiling after the limiter. Below ~0.85 FS
 // the signal is untouched; peaks above are rounded instead of hard-clipping at the DAC.
 const dbSafety = audioContext.createWaveShaper();
@@ -18734,6 +18735,7 @@ function applyPresetSettings(preset) {
     dbSHApplyPreset(preset);
     dbGateApplyPreset(preset);
     if (!preset) return;
+    globalThis.dbAdvancedFx?.load(preset.advancedFx);
     midiForgetInput();
     agLoad(preset);
     rfLoad(preset);
@@ -19276,6 +19278,7 @@ function getCurrentPresetSettings() {
     nexusRoutes:dbNexusRead(),
     ...sfRead(),
     ...dbTextureRead(),
+    advancedFx: globalThis.dbAdvancedFx?.snapshot() || {},
     genesisModFx: g7Read(),
     genesisFx: {...g8State},
     dbRingEnabled: dbRingState.enabled,
