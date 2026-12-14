@@ -3,7 +3,7 @@
 #dbAdvancedFxRack .afx-rack-title{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;border-bottom:1px solid #6b5b43;padding:6px 9px;}
 #dbAdvancedFxRack .afx-rack-title strong{font-size:12px;letter-spacing:.14em;color:#e7ce9a;}
 #dbAdvancedFxRack .afx-rack-title small{font-size:9px;letter-spacing:.1em;color:#a6a0a0;}
-#dbAdvancedFxRack .afx-unit{--afx-accent:#e5bb7e;position:relative;min-width:0;border:1px solid #78664d;border-radius:9px;overflow:hidden;background:#191719 url('assets/interface/fx/vintage-verb/chassis-mobile.webp') center/100% 100% no-repeat;box-shadow:inset 0 0 0 1px #0a0909,0 3px 8px #0008;}
+#dbAdvancedFxRack .afx-unit{--afx-accent:#e5bb7e;position:relative;min-width:0;border:1px solid #78664d;border-radius:9px;overflow:hidden;background:#191719 url('assets/interface/fx/vintage-verb/premium-mobile-1581b.webp') center/100% 100% no-repeat;box-shadow:inset 0 0 0 1px #0a0909,0 3px 8px #0008;}
 #dbAdvancedFxRack .afx-unit>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:9px;padding:12px 17px;color:#e4c99c;font-size:13px;font-weight:650;letter-spacing:.12em;background:linear-gradient(180deg,#ba9c5e16,#0908099c);}
 #dbAdvancedFxRack .afx-unit>summary::-webkit-details-marker{display:none;}
 #dbAdvancedFxRack .afx-unit>summary::after{content:'+';margin-left:auto;color:#d2b581;font-size:20px;line-height:1;}
@@ -22,14 +22,14 @@
 #dbAdvancedFxRack .afx-knob{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;margin:0;padding:7px 2px;border:1px solid #6b5d4538;border-radius:5px;background:linear-gradient(155deg,#bda57412,#0c0b0dc9);color:#e5d7bd;}
 #dbAdvancedFxRack .afx-knob-name{font-size:9px;font-weight:600;letter-spacing:.04em;white-space:nowrap;}
 #dbAdvancedFxRack .afx-dial{position:relative;display:block;width:min(100%,76px);aspect-ratio:1;min-height:44px;isolation:isolate;border-radius:50%;background:radial-gradient(circle,#080809 53%,#67583c 55%,#d6bc85 57%,#493d2d 59%,#100e0e 61%,transparent 72%);}
-#dbAdvancedFxRack .afx-rotor{position:absolute;inset:9%;background:url('assets/interface/fx/vintage-verb/knob.webp') center/contain no-repeat;transform:rotate(var(--angle,0deg));pointer-events:none;}
+#dbAdvancedFxRack .afx-rotor{position:absolute;inset:9%;background:url('assets/interface/fx/vintage-verb/crystal-knob-1581b.webp') center/contain no-repeat;transform:rotate(var(--angle,0deg));pointer-events:none;}
 #dbAdvancedFxRack [data-wet=true] .afx-dial{box-shadow:inset 0 0 10px #e9ad5f22;}
 #dbAdvancedFxRack .afx-dial input[type=range]{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;margin:0!important;padding:0!important;opacity:0!important;cursor:ew-resize;touch-action:pan-y;}
 #dbAdvancedFxRack .afx-dial:focus-within{outline:2px solid #f3ca87;outline-offset:2px;}
 #dbAdvancedFxRack .afx-knob output{font-size:10px;font-variant-numeric:tabular-nums;color:#f1d9b0;white-space:nowrap;}
 #dbAdvancedFxRack .afx-note{font-size:10px;color:#b1aaa0;margin:10px 0 0;line-height:1.4;}
 @media(max-width:620px){#dbAdvancedFxRack .afx-knobs{grid-template-columns:repeat(3,minmax(0,1fr));}#dbAdvancedFxRack .afx-dial{width:64px;max-width:100%;}}
-@media(min-width:1600px) and (pointer:fine){#dbAdvancedFxRack .afx-unit{background-image:url('assets/interface/fx/vintage-verb/chassis-4k.webp');}}
+@media(min-width:1600px) and (pointer:fine){#dbAdvancedFxRack .afx-unit{background-image:url('assets/interface/fx/vintage-verb/premium-4k-1581b.webp');}}
 .db-workstation:has(#dbInstrumentShell[data-living-quality=eco]) #dbAdvancedFxRack :is(.afx-led,.afx-dial){box-shadow:none!important;}
 @media(prefers-reduced-motion:reduce){#dbAdvancedFxRack :is(.afx-led,.afx-dial){box-shadow:none!important;}}
 
@@ -37,7 +37,7 @@
    Only this processor's faceplate geometry changes. All input elements and DSP stay intact. */
 #dbAdvancedFxRack [data-afx="vintageVerb"]{container-type:inline-size;border:1px solid #957048;background:#110d0c;box-shadow:0 5px 13px #0009,inset 0 0 0 1px #24190e;}
 #dbAdvancedFxRack [data-afx="vintageVerb"]>summary{background:linear-gradient(180deg,#584634,#1a1715 35%,#0b0909 85%,#715032);border-bottom:1px solid #a47a4366;text-shadow:0 1px 2px #000;}
-#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-body{position:relative;isolation:isolate;box-sizing:border-box;width:100%;padding:0;aspect-ratio:2;background:#171312 url('assets/interface/fx/vintage-verb/chassis-mobile.webp') center/100% 100% no-repeat;overflow:hidden;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-body{position:relative;isolation:isolate;box-sizing:border-box;width:100%;padding:0;aspect-ratio:2;background:#171312 url('assets/interface/fx/vintage-verb/premium-mobile-1581b.webp') center/100% 100% no-repeat;overflow:hidden;}
 #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top{position:absolute;left:13%;right:13%;top:43.1%;transform:translateY(-50%);display:flex;flex-wrap:nowrap;align-items:center;gap:clamp(4px,1cqw,12px);min-width:0;padding:0;border:0;background:none;}
 #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-power{flex:none;display:flex;align-items:center;gap:5px;font-size:clamp(10px,1.5cqw,16px);color:#f3d19e;text-shadow:0 1px 3px #000;}
 #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-power input{appearance:none;-webkit-appearance:none;flex:none;box-sizing:border-box;display:inline-grid;place-items:center;width:clamp(26px,4.2cqw,46px);height:clamp(26px,4.2cqw,46px);border-radius:50%;border:1px solid #a17846;background:radial-gradient(circle,#312522 0%,#100b0c 63%,#8c633b 70%,#392518 80%);color:#ac8d72;cursor:pointer;}
@@ -63,14 +63,14 @@
 #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-dial::before{content:'';position:absolute;inset:0;border-radius:50%;z-index:0;pointer-events:none;background:radial-gradient(circle,transparent 0 53%,#ffce7b 62%,#b86bee 72%,#f9c76e 88%,transparent 99%);opacity:.06;transition:opacity .16s ease;}
 #dbAdvancedFxRack [data-afx="vintageVerb"][data-wet=true] .afx-dial::before{opacity:.93;}
 #dbAdvancedFxRack [data-afx="vintageVerb"][data-enabled=true][data-wet=false] .afx-dial::before{opacity:.36;}
-#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-rotor{position:absolute;inset:0;z-index:1;transform:rotate(var(--angle,0deg));background:url('assets/interface/fx/vintage-verb/knob.webp') center/contain no-repeat;pointer-events:none;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-rotor{position:absolute;inset:0;z-index:1;transform:rotate(var(--angle,0deg));background:url('assets/interface/fx/vintage-verb/crystal-knob-1581b.webp') center/contain no-repeat;pointer-events:none;}
 /* A single live index mark, not a pointer baked into the bitmap. */
 #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-rotor::after{content:'';position:absolute;left:calc(50% - 1px);top:11%;width:2px;height:31%;border-radius:2px;background:#f5d7ae;box-shadow:0 0 3px #e0b276;}
 #dbAdvancedFxRack [data-afx="vintageVerb"][data-wet=true] .afx-rotor::after{background:#fff1bd;box-shadow:0 0 5px #ffb64b;}
 #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-dial input[type=range]{z-index:3;}
 #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-note{padding:5px 10px;margin:0;background:#110e0d;color:#baab9b;font-size:10px;}
 @container (max-width: 680px){
- #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-body{aspect-ratio:1440/1660;background-image:url('assets/interface/fx/vintage-verb/chassis-portrait.webp');}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-body{aspect-ratio:1440/1660;background-image:url('assets/interface/fx/vintage-verb/premium-portrait-1581b.webp');}
  #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top{top:24.6%;left:8%;right:8%;}
  #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob{width:21.2%;--socket-y:40.36%;}
  #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob:nth-child(3n+1){--socket-x:19.45%;}
@@ -79,8 +79,35 @@
  #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob:nth-child(n+4){--socket-y:72.29%;}
  #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob-name,#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob output{font-size:clamp(10px,2.6cqw,16px);}
 }
-@media(min-width:1600px) and (pointer:fine){@container (min-width:681px){#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-body{background-image:url('assets/interface/fx/vintage-verb/chassis-4k.webp');}}}
+@media(min-width:1600px) and (pointer:fine){@container (min-width:681px){#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-body{background-image:url('assets/interface/fx/vintage-verb/premium-4k-1581b.webp');}}}
 .db-workstation:has(#dbInstrumentShell[data-living-quality=eco]) #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-dial::before,
 .db-workstation:has(#dbInstrumentShell[data-living-quality=eco]) #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-power input,
 .db-workstation:has(#dbInstrumentShell[data-living-quality=eco]) #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-rotor::after{transition:none!important;box-shadow:none!important;}
 @media(prefers-reduced-motion:reduce){#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-dial::before{transition:none;}}
+
+/* 15.8.1b — dedicated hardware isolation. Images are real DOM layers, not competing backgrounds. */
+#dbAdvancedFxRack [data-afx="vintageVerb"]{background:#110d0c!important;container-type:inline-size!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-body{position:relative!important;isolation:isolate!important;display:block!important;box-sizing:border-box!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;aspect-ratio:2!important;padding:0!important;margin:0!important;background:#171312!important;overflow:hidden!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-face{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;object-fit:fill!important;pointer-events:none!important;z-index:0!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-face-wide{display:block!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-face-wide img{display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:fill!important;border:0!important;margin:0!important;padding:0!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-face-narrow{display:none!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top{z-index:3!important;background:none!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knobs{z-index:2!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-knob{display:block!important;position:absolute!important;min-height:0!important;min-width:0!important;height:auto!important;padding:0!important;margin:0!important;border:0!important;box-shadow:none!important;background:none!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-dial{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;min-height:0!important;display:block!important;border-radius:50%!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-rotor{display:block!important;position:absolute!important;inset:0!important;background:none!important;transform:rotate(var(--angle,0deg))!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-rotor img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain!important;border:0!important;padding:0!important;margin:0!important;pointer-events:none!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-dial input[type=range]{display:block!important;appearance:none!important;-webkit-appearance:none!important;pointer-events:auto!important;min-width:0!important;max-width:none!important;min-height:0!important;touch-action:pan-y!important;background:transparent!important;border:0!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-power{position:relative!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-power input::before{content:none!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-power-icon{position:absolute;left:0;top:50%;transform:translateY(-50%);width:clamp(26px,4.2cqw,46px);aspect-ratio:1;display:grid;place-items:center;pointer-events:none;color:#a98e76;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-power-icon svg{width:66%!important;height:66%!important;display:block!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-power input:checked+.afx-power-icon{color:#ffdc93;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-note{display:block!important;order:99!important;}
+@container(max-width:680px){
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-body{aspect-ratio:1440/1660!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-face-wide{display:none!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-face-narrow{display:block!important;}
+}
+/* Protect against cached/older nexus-ui: dedicated ranges are already isolated in the patched script. */
