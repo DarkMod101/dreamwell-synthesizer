@@ -123,3 +123,52 @@
 #dbAdvancedFxRack [data-afx] .afx-dial.afx-dragging {cursor:grabbing!important;}
 #dbAdvancedFxRack [data-afx] .afx-dial:focus-visible,
 #dbAdvancedFxRack [data-afx] .afx-dial:has(input:focus-visible) {outline:1px solid #e8c78b;outline-offset:3px;}
+
+/* 15.8.1e — Vintage Verb utility band. Symmetric layout; no knob, DSP or touch changes. */
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top {
+ position:absolute!important;left:13%!important;right:13%!important;top:41.2%!important;
+ transform:translateY(-50%)!important;display:grid!important;
+ grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)!important;
+ align-items:center!important;justify-items:center!important;gap:0!important;
+ padding:0!important;margin:0!important;height:auto!important;min-height:0!important;
+ box-sizing:border-box!important;border:0!important;background:none!important;
+}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power {
+ justify-self:start!important;align-self:center!important;display:flex!important;
+ flex-direction:row!important;justify-content:flex-start!important;align-items:center!important;
+ gap:5px!important;padding:0!important;margin:0!important;min-height:0!important;
+ height:auto!important;width:max-content!important;max-width:100%!important;
+ border:0!important;background:none!important;white-space:nowrap!important;
+ line-height:1!important;font-size:clamp(10px,1.45cqw,15px)!important;
+}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power input,
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power .afx-power-icon {
+ width:clamp(26px,3.8cqw,42px)!important;height:clamp(26px,3.8cqw,42px)!important;
+ min-width:0!important;min-height:0!important;flex:none!important;
+}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power input {margin:0!important;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > [data-afx-status] {
+ justify-self:stretch!important;align-self:center!important;display:block!important;
+ width:100%!important;min-width:0!important;margin:0!important;padding:0 2px!important;
+ box-sizing:border-box!important;text-align:center!important;white-space:normal!important;
+ overflow:visible!important;text-overflow:clip!important;line-height:1.12!important;
+ font-size:clamp(9px,1.25cqw,14px)!important;letter-spacing:.045em!important;
+}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > [data-afx-reset] {
+ justify-self:end!important;align-self:center!important;display:grid!important;place-items:center!important;
+ box-sizing:border-box!important;margin:0!important;padding:0 clamp(8px,1.2cqw,14px)!important;
+ width:auto!important;min-width:0!important;max-width:100%!important;
+ height:clamp(26px,3.8cqw,42px)!important;min-height:0!important;
+ font-size:clamp(10px,1.25cqw,14px)!important;line-height:1!important;
+}
+@container (max-width:680px) {
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top {top:21.1%!important;left:8%!important;right:8%!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power {font-size:clamp(9px,2.5cqw,14px)!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > [data-afx-status] {font-size:clamp(9px,2.3cqw,13px)!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > [data-afx-reset] {font-size:clamp(9px,2.4cqw,14px)!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power input,
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power .afx-power-icon,
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > [data-afx-reset] {height:clamp(26px,7.3cqw,42px)!important;}
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power input,
+ #dbAdvancedFxRack [data-afx="vintageVerb"] .afx-top > .afx-power .afx-power-icon {width:clamp(26px,7.3cqw,42px)!important;}
+}
