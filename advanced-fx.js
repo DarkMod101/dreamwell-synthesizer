@@ -120,6 +120,34 @@ register('dreadSpace',{
  return{in:input,out,update(s){smooth(hp.frequency,45+35*s.dread,c);smooth(dark.frequency,650+7400*Math.pow(1-s.dread,1.5),c);smooth(shadow.gain,.12+.68*s.presence,c);smooth(wash.gain,.15+.66*s.smear,c);smooth(pressure.gain,.83-.20*s.pulse,c);smooth(breathDepth.gain,.14*s.pulse,c);smooth(breath.frequency,.07+.20*s.pulse,c);for(const [i,x] of wander.entries()){smooth(x.d.delayTime,x.t*(.8+.45*s.abyss),c);smooth(x.mod.gain,(.0004+.012*s.drift)*(1+i*.10),c);smooth(x.mod2.gain,.0035*s.instability,c);smooth(x.lfo.frequency,[.071,.113,.163,.239][i]*(.75+.75*s.instability),c);smooth(x.lfo2.frequency,[.39,.57,.83,1.07][i]*(.65+.9*s.instability),c);smooth(x.pan.pan,x.side*s.spread,c);smooth(x.f.frequency,950+5500*(1-s.dread),c);}for(const x of lines){const t=x.t*(.68+.95*s.abyss);smooth(x.d.delayTime,t,c);smooth(x.fb.gain,Math.min(.88,Math.pow(10,-3*t/s.decay)),c);smooth(x.f.frequency,650+4600*(1-s.dread),c);smooth(x.send.gain,.09+.13*s.smear,c);smooth(x.pan.pan,x.side*s.spread,c);}},dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
  }
 });
+// 15.8.6 — Ultra Metal Stomp. Independent pre-EQ, dual nonlinear paths, post-EQ and cabinet filtering.
+register('ultraMetalStomp',{
+ params:{drive:[0,1,.62],tight:[0,1,.78],crush:[0,1,.20],character:[0,5,0],tone:[0,1,.55],cabinet:[0,1,.72],output:[-18,6,-3],mix:[0,1,.8]},
+ format:(k,v)=>k==='character'?['TIGHT','INDUSTRIAL','DOOM','GRIND','BLACKENED','LEAD'][Math.round(v)]:k==='output'?`${v>0?'+':''}${Number(v.toFixed(1))} dB`:Math.round(v*100)+'%',
+ build(c){
+  const nodes=[],make=(type,...args)=>{const n=c[type](...args);nodes.push(n);return n;};
+  const gain=v=>{const n=make('createGain');n.gain.value=v;return n;};
+  const filter=(type,f,q=.707,db=0)=>{const n=make('createBiquadFilter');n.type=type;n.frequency.value=f;n.Q.value=q;n.gain.value=db;return n;};
+  const shaper=(fn,oversample='2x')=>{const n=make('createWaveShaper');const a=new Float32Array(4097);for(let i=0;i<a.length;i++)a[i]=fn(i/(a.length-1)*2-1);n.curve=a;n.oversample=oversample;return n;};
+  const input=gain(1),hp=filter('highpass',95),preLow=filter('lowshelf',190,.7,-4),bite=filter('peaking',1050,.85,3),preGain=gain(8);
+  // Odd, compressed high-gain path and asymmetric industrial tube-like path. Both are static; voicing changes crossfade smoothly.
+  const modern=shaper(x=>Math.tanh(x*2.3)/Math.tanh(2.3)),industrial=shaper(x=>{const b=.17;return (Math.tanh(2.8*(x+b))-Math.tanh(2.8*b))*.72;}),modernMix=gain(.85),industrialMix=gain(.15),merge=gain(1),stageGain=gain(1.25),hard=shaper(x=>Math.max(-.82,Math.min(.82,1.75*x))),soft=shaper(x=>Math.tanh(1.4*x)),hardMix=gain(.18),softMix=gain(.82),post=gain(1);
+  const dc=filter('highpass',32),body=filter('lowshelf',180,.7,1),mid=filter('peaking',760,.9,-2),presence=filter('peaking',2500,.9,2),air=filter('highshelf',3700,.7,-2);
+  const cabinetHP=filter('highpass',80),cabinetBump=filter('peaking',135,1.1,2),cabinetNotch=filter('peaking',430,1,-3),cabinetLP=filter('lowpass',4700,.707),cabinetLP2=filter('lowpass',5500,.707),cabMix=gain(.72),directMix=gain(.28),sum=gain(1),level=gain(.7),guard=shaper(x=>.96*Math.tanh(1.2*x),'none'),out=gain(1);
+  input.connect(hp);hp.connect(preLow);preLow.connect(bite);bite.connect(preGain);preGain.connect(modern);preGain.connect(industrial);modern.connect(modernMix);industrial.connect(industrialMix);modernMix.connect(merge);industrialMix.connect(merge);merge.connect(stageGain);stageGain.connect(hard);stageGain.connect(soft);hard.connect(hardMix);soft.connect(softMix);hardMix.connect(post);softMix.connect(post);post.connect(dc);dc.connect(body);body.connect(mid);mid.connect(presence);presence.connect(air);air.connect(directMix);directMix.connect(sum);air.connect(cabinetHP);cabinetHP.connect(cabinetBump);cabinetBump.connect(cabinetNotch);cabinetNotch.connect(cabinetLP);cabinetLP.connect(cabinetLP2);cabinetLP2.connect(cabMix);cabMix.connect(sum);sum.connect(level);level.connect(guard);guard.connect(out);
+  // Original genre-inspired voicings, not models of particular equipment or recordings.
+  const modes=[
+   {hp:78,low:-6,bite:5,biteHz:1250,asym:.08,drive:1.15,hard:.28,body:1,mid:-2,midHz:680,pres:3,cab:4700},
+   {hp:55,low:-2,bite:3,biteHz:850,asym:.73,drive:1.03,hard:.18,body:3,mid:2,midHz:1050,pres:1,cab:3950},
+   {hp:29,low:3,bite:-1,biteHz:650,asym:.54,drive:1.12,hard:.25,body:5,mid:1,midHz:410,pres:-2,cab:2700},
+   {hp:105,low:-3,bite:6,biteHz:1700,asym:.55,drive:1.22,hard:.63,body:0,mid:3,midHz:1400,pres:4,cab:5300},
+   {hp:88,low:-5,bite:4,biteHz:1900,asym:.25,drive:1.1,hard:.48,body:-2,mid:-4,midHz:720,pres:5,cab:6100},
+   {hp:45,low:-1,bite:3,biteHz:950,asym:.40,drive:.83,hard:.08,body:1,mid:4,midHz:1200,pres:2,cab:4400}
+  ];
+  return {in:input,out,update(s){const m=modes[Math.round(s.character)]||modes[0];smooth(hp.frequency,m.hp+125*s.tight,c);smooth(preLow.gain,m.low-7*s.tight,c);smooth(bite.frequency,m.biteHz,c);smooth(bite.gain,m.bite+2*s.tight,c);smooth(preGain.gain,m.drive*(1.1+15*Math.pow(s.drive,1.7)),c);smooth(modernMix.gain,1-m.asym,c);smooth(industrialMix.gain,m.asym,c);smooth(stageGain.gain,1+1.5*s.crush,c);const h=Math.min(.94,m.hard+.62*s.crush);smooth(hardMix.gain,h,c);smooth(softMix.gain,1-h,c);smooth(body.gain,m.body,c);smooth(mid.frequency,m.midHz,c);smooth(mid.gain,m.mid,c);smooth(presence.gain,m.pres+4*(s.tone-.5),c);smooth(air.gain,-9+15*s.tone,c);smooth(cabinetHP.frequency,48+50*s.tight,c);smooth(cabinetBump.gain,1+2*s.cabinet,c);smooth(cabinetLP.frequency,m.cab*(.7+.65*s.tone),c);smooth(cabinetLP2.frequency,m.cab*(.9+.5*s.tone),c);smooth(cabMix.gain,s.cabinet,c);smooth(directMix.gain,1-s.cabinet,c);smooth(level.gain,.68*Math.pow(10,s.output/20),c);},dispose(){for(const n of nodes)try{n.disconnect();}catch(_){}}};
+ }
+});
+
 // Separate living-eye layer. No audio nodes or polling needed for the animation.
 function dreadMount(){
  const el=document.querySelector('[data-afx="dreadSpace"]'),cv=el?.querySelector('.dread-display'),g=cv?.getContext('2d');if(!g)return;
