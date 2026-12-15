@@ -80,5 +80,29 @@ register('darkNShimmer',{
  },dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
  }
 });
+// 15.8.4 — Space Echo: stereo magnetic tape-inspired delay, bounded feedback.
+register('spaceEcho',{
+ params:{echoTime:[60,900,320],feedback:[0,1,.38],age:[0,1,.35],wow:[0,1,.22],flutter:[0,1,.15],saturation:[0,1,.32],spread:[0,1,.55],mix:[0,1,.30]},
+ format:(k,v)=>k==='echoTime'?Math.round(v)+' ms':Math.round(v*100)+'%',
+ build(c){
+  const nodes=[],sources=[],make=(type,...args)=>{const n=c[type](...args);nodes.push(n);return n;},gain=v=>{const n=make('createGain');n.gain.value=v;return n;},filter=(type,f)=>{const n=make('createBiquadFilter');n.type=type;n.frequency.value=f;n.Q.value=-6;return n;};
+  const input=gain(1),split=make('createChannelSplitter',2),merge=make('createChannelMerger',2),out=gain(.84);
+  input.channelCount=2;input.channelCountMode='explicit';input.channelInterpretation='speakers';input.connect(split);merge.connect(out);
+  const wow=make('createOscillator'),flutter=make('createOscillator');wow.frequency.value=.32;flutter.frequency.value=5.9;
+  // Passive saturation curve: derivative never exceeds one, even at maximum drive.
+  const N=2049,curve=new Float32Array(N);for(let i=0;i<N;i++){const x=i/(N-1)*2-1;curve[i]=Math.tanh(2.4*x)/2.4;}
+  const guardCurve=new Float32Array(N);for(let i=0;i<N;i++){const x=i/(N-1)*2-1,a=Math.abs(x);guardCurve[i]=Math.sign(x)*(a<=.65?a:.65+.30*Math.tanh((a-.65)/.30));}
+  const lines=[];
+  for(let i=0;i<2;i++){
+   const d=make('createDelay',1.2);d.delayTime.value=.32;const hp=filter('highpass',80),lp=filter('lowpass',6500),fb=gain(0),send=gain(.85),clean=gain(.8),colored=gain(.2),shaper=make('createWaveShaper'),guard=make('createWaveShaper'),sum=gain(1),wg=gain(0),fg=gain(0);
+   guard.curve=guardCurve;guard.oversample='2x';shaper.curve=curve;shaper.oversample='2x';split.connect(send,i);send.connect(d);d.connect(hp);hp.connect(lp);lp.connect(clean);lp.connect(shaper);shaper.connect(colored);clean.connect(sum);colored.connect(sum);sum.connect(guard);guard.connect(fb);fb.connect(d);guard.connect(merge,0,i);wow.connect(wg);wg.connect(d.delayTime);flutter.connect(fg);fg.connect(d.delayTime);lines.push({d,hp,lp,fb,clean,colored,wg,fg,sign:i===0?-1:1});
+  }
+  wow.start();flutter.start();sources.push(wow,flutter);
+  return {in:input,out,update(s){
+   const t=s.echoTime/1000;
+   for(const x of lines){smooth(x.d.delayTime,t*(1+x.sign*.105*s.spread),c);smooth(x.fb.gain,.88*s.feedback,c);smooth(x.hp.frequency,45+245*s.age,c);smooth(x.lp.frequency,1200+11800*Math.pow(1-s.age,1.65),c);smooth(x.clean.gain,1-s.saturation*.86,c);smooth(x.colored.gain,s.saturation*.86,c);smooth(x.wg.gain,x.sign*.0038*s.wow,c);smooth(x.fg.gain,x.sign*.00065*s.flutter,c);}
+  },dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
+ }
+});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
