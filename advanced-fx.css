@@ -676,3 +676,16 @@
 #dbPumpNavigator .pump-nav-inner{background:linear-gradient(135deg,#303449,#1d2035 42%,#151522);}
 #dbPumpNavigator h2{color:#c6f4ff!important;text-shadow:0 0 9px #58ccfa66;}
 #dbPumpNavigator .pump-nav-selected{color:#dbe9ff;}
+
+/* 15.8.7b — Resonant Wave Architecture. */
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-bank{padding:10px 4% 13px;min-width:0;background:linear-gradient(145deg,#e7e1f0,#b6acc7 56%,#d8cfe0);border-block:2px ridge #e9dfef;box-shadow:inset 0 0 0 1px #80748f;}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-title{color:#403450;font:700 11px/1.3 system-ui,sans-serif;letter-spacing:.10em;text-align:center;margin-bottom:8px;text-shadow:0 1px #fff;}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button{appearance:none!important;display:grid!important;justify-items:center!important;align-content:center!important;gap:4px!important;min-width:0!important;min-height:52px!important;padding:4px 2px!important;margin:0!important;border:1px solid #80758e!important;border-radius:5px!important;background:linear-gradient(#323344,#171823)!important;color:#c8b4e6!important;box-shadow:inset 0 1px #b7a8cc55!important;font:700 9px/1.1 system-ui,sans-serif!important;letter-spacing:.02em!important;touch-action:manipulation;}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons svg{width:30px;height:20px;max-width:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button[aria-pressed="true"]{color:#c7faff!important;border-color:#81edff!important;background:linear-gradient(#34566a,#182b3d)!important;box-shadow:inset 0 0 8px #68d9f477,0 0 6px #92e8ff!important;text-shadow:0 0 5px #82ebff;}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button[aria-pressed="true"] svg{filter:drop-shadow(0 0 2px #83e9ff);}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button:focus-visible{outline:2px solid #315c79;outline-offset:2px;}
+@container(max-width:520px){#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons{grid-template-columns:repeat(8,minmax(0,1fr));}#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button{min-height:49px!important;}}
+
+@container(max-width:520px){#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button{grid-column:span 2;}#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button:nth-child(5){grid-column:2 / span 2;}}
