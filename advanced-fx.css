@@ -477,3 +477,57 @@
 #dbAdvancedFxRack .stomp-message{font-size:11px;line-height:1.35;color:#f4bc9f;overflow-wrap:anywhere;}
 #dbAdvancedFxRack .stomp-message:empty{display:none;}
 @container(max-width:520px){#dbAdvancedFxRack .stomp-actions{grid-template-columns:repeat(2,minmax(0,1fr));}#dbAdvancedFxRack .stomp-led-screen{min-height:78px;padding:8px 6px;}#dbAdvancedFxRack .stomp-bay-heading{letter-spacing:.06em;}}
+
+/* 15.8.6b — Stomp Navigator, native modal independent of rack geometry. */
+#dbStompNavigator:not([open]),#dbStompNavigator [hidden]{display:none!important;}
+#dbStompNavigator{position:fixed!important;inset:0!important;margin:auto!important;box-sizing:border-box!important;width:min(680px,94vw)!important;max-width:94vw!important;max-height:88vh!important;max-height:88dvh!important;padding:0!important;border:2px solid #896359!important;border-radius:12px!important;background:#171313!important;color:#f4d9cd!important;box-shadow:0 0 0 3px #211816,0 16px 70px #000c!important;overflow:auto!important;overscroll-behavior:contain;scrollbar-color:#9a5043 #1a1210;font-family:system-ui,sans-serif!important;}
+#dbStompNavigator::backdrop{background:rgba(0,0,0,.76);}
+#dbStompNavigator *{box-sizing:border-box;min-width:0;}
+#dbStompNavigator .stomp-nav-inner{display:grid;gap:12px;padding:clamp(12px,3vw,22px);background:linear-gradient(135deg,#392721 0,#1c1715 27%,#151110 75%);}
+#dbStompNavigator .stomp-nav-head{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #785047;padding-bottom:12px;}
+#dbStompNavigator h2{font:800 clamp(15px,4vw,23px)/1.25 system-ui,sans-serif!important;letter-spacing:.09em!important;color:#ffd0bd!important;margin:0!important;text-shadow:0 0 9px #b4432a55;}
+#dbStompNavigator .stomp-nav-sub{font-size:10px;letter-spacing:.07em;color:#bb9182;margin-top:5px;line-height:1.3;}
+#dbStompNavigator button{appearance:none!important;display:flex!important;align-items:center!important;justify-content:center!important;min-height:42px!important;padding:9px 8px!important;margin:0!important;border:1px solid #81564c!important;border-radius:5px!important;background:linear-gradient(#41302a,#211916 55%,#170f0e)!important;color:#f2c7b8!important;font:650 11px/1.3 system-ui,sans-serif!important;letter-spacing:.035em!important;box-shadow:inset 0 1px #b68b7440;cursor:pointer;touch-action:manipulation;white-space:normal!important;}
+#dbStompNavigator button:focus-visible,#dbStompNavigator :is(input,select):focus-visible{outline:2px solid #ff9a76!important;outline-offset:2px!important;}
+#dbStompNavigator button:disabled{opacity:.38;cursor:default;}
+#dbStompNavigator button[aria-pressed="true"],#dbStompNavigator .stomp-nav-primary:not(:disabled){border-color:#dc6752!important;background:linear-gradient(#602b22,#321510)!important;color:#ffb7a3!important;box-shadow:inset 0 0 9px #c943262e,0 0 6px #aa2e2033;}
+#dbStompNavigator [data-stomp="close"]{flex:none;width:42px;font-size:17px!important;}
+#dbStompNavigator [data-stomp="savePanel"],#dbStompNavigator [data-stomp="loadPanel"],#dbStompNavigator [data-stomp="renamePanel"],#dbStompNavigator [data-stomp="deletePanel"]{display:grid;gap:10px;}
+#dbStompNavigator :is(input,select){width:100%!important;min-height:42px!important;border:1px solid #81564c!important;border-radius:5px!important;background:#110b0a!important;color:#f5e0d7!important;font:400 16px/1.3 system-ui,sans-serif!important;padding:9px!important;margin:0!important;}
+#dbStompNavigator input::placeholder{color:#ad9288;opacity:1;}
+#dbStompNavigator label{font:650 10px/1.2 system-ui,sans-serif!important;letter-spacing:.07em;color:#d5ac9c!important;margin:0!important;}
+#dbStompNavigator .stomp-nav-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+#dbStompNavigator .stomp-nav-filter{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:9px;}
+#dbStompNavigator .stomp-nav-count{font:600 10px/1.4 ui-monospace,monospace;color:#e78d73;letter-spacing:.06em;}
+#dbStompNavigator .stomp-nav-results{display:grid;gap:5px;max-height:min(35vh,340px);max-height:min(35dvh,340px);min-height:60px;overflow:auto;overscroll-behavior:contain;padding:3px;scrollbar-color:#9a5043 #1a1210;}
+#dbStompNavigator .stomp-nav-row{display:grid!important;justify-items:start!important;justify-content:stretch!important;gap:4px;min-height:53px!important;text-align:left!important;padding:9px 12px!important;background:linear-gradient(100deg,#30211d,#1c1513)!important;}
+#dbStompNavigator .stomp-nav-row[aria-pressed="true"]{background:linear-gradient(100deg,#602b22,#321510)!important;}
+#dbStompNavigator .stomp-nav-row-name{font-size:14px;font-weight:700;overflow-wrap:anywhere;}
+#dbStompNavigator .stomp-nav-row-meta{font:600 10px/1.3 ui-monospace,monospace;color:#e1947d;letter-spacing:.04em;}
+#dbStompNavigator .stomp-nav-selected{background:#100b0a;border:1px solid #69483f;border-radius:5px;padding:10px;color:#eab6a4;font-size:11px;line-height:1.5;overflow-wrap:anywhere;}
+#dbStompNavigator .stomp-nav-actions{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:6px;}
+#dbStompNavigator .stomp-nav-confirm{grid-template-columns:1fr 1fr;}
+#dbStompNavigator :is([data-stomp="renamePanel"],[data-stomp="deletePanel"]){border:1px solid #865447;background:#211412;padding:9px;border-radius:5px;}
+#dbStompNavigator :is(.stomp-nav-message,.stomp-nav-note,.stomp-nav-empty){font:400 12px/1.5 system-ui,sans-serif!important;color:#d7b7a9!important;margin:0!important;overflow-wrap:anywhere;}
+#dbStompNavigator .stomp-nav-message:empty{display:none;}
+@media(max-height:480px){#dbStompNavigator{max-height:94vh!important;max-height:94dvh!important;}#dbStompNavigator .stomp-nav-inner{gap:8px;padding:12px;}#dbStompNavigator .stomp-nav-results{max-height:30vh;max-height:30dvh;}}
+/* Wide, short mobile landscape: list on the left, preview and actions on the right. */
+@media (orientation:landscape) and (max-height:520px) and (min-width:560px){
+ #dbStompNavigator{width:min(850px,96vw)!important;max-width:96vw!important;}
+ #dbStompNavigator .stomp-nav-inner{padding:10px 12px;gap:7px;}
+ #dbStompNavigator .stomp-nav-head{padding-bottom:6px;}
+ #dbStompNavigator h2{font-size:18px!important;}
+ #dbStompNavigator .stomp-nav-sub{margin-top:2px;}
+ #dbStompNavigator [data-stomp="loadPanel"]{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:6px 10px;align-items:start;}
+ #dbStompNavigator [data-stomp="search"]{grid-column:1;grid-row:1;}
+ #dbStompNavigator .stomp-nav-tabs{grid-column:2;grid-row:1;}
+ #dbStompNavigator .stomp-nav-filter{grid-column:1;grid-row:2;}
+ #dbStompNavigator .stomp-nav-count{grid-column:2;grid-row:2;align-self:center;}
+ #dbStompNavigator .stomp-nav-results{grid-column:1;grid-row:3 / span 3;max-height: min(39dvh,180px);min-height:60px;}
+ #dbStompNavigator .stomp-nav-selected{grid-column:2;grid-row:3;}
+ #dbStompNavigator .stomp-nav-actions:not(.stomp-nav-confirm){grid-column:2;grid-row:4;}
+ #dbStompNavigator :is([data-stomp="renamePanel"],[data-stomp="deletePanel"]){grid-column:2;grid-row:5;}
+ #dbStompNavigator :is(button,input,select){min-height:38px!important;padding:5px 7px!important;}
+ #dbStompNavigator .stomp-nav-row{min-height:45px!important;padding:6px 8px!important;gap:2px;}
+ #dbStompNavigator .stomp-nav-selected{padding:7px;line-height:1.35;}
+}
