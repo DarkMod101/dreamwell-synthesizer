@@ -194,7 +194,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 // 15.8.6a — Stomp Memory. Isolated, event-driven factory and user library.
 function mountStompMemory(){
  const id='ultraMetalStomp', el=document.querySelector('[data-afx="'+id+'"] .stomp-memory');if(!el||stompMemory)return;
- const q=k=>el.querySelector('[data-stomp="'+k+'"]'), keys=['drive','tight','crush','character','tone','cabinet','output','mix'], families=['Tight','Industrial','Doom','Grind','Blackened','Lead'], storageKey='db.stompMemory.v1';
+ const dialog=document.getElementById('dbStompNavigator');if(!dialog)return;
+ const q=k=>el.querySelector('[data-stomp="'+k+'"]')||dialog.querySelector('[data-stomp="'+k+'"]'), keys=['drive','tight','crush','character','tone','cabinet','output','mix'], families=['Tight','Industrial','Doom','Grind','Blackened','Lead'], storageKey='db.stompMemory.v1';
  const fromArray=a=>Object.fromEntries(keys.map((k,i)=>[k,a[i]]));
  const specs=[
  ['Mechanical Djent',[.82,.95,.35,0,.62,.85,-5,1]],['Precision Hammer',[.68,1,.20,0,.72,.91,-4,.96]],['Razor Chug',[.91,.87,.56,0,.82,.70,-7,.96]],
@@ -208,20 +209,49 @@ function mountStompMemory(){
  const cleanName=v=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().replace(/\s+/g,' ').slice(0,36);
  const cleanParams=raw=>{if(!raw||!keys.every(k=>typeof raw[k]==='number'&&Number.isFinite(raw[k])))return null;const out={};for(const k of keys){const [lo,hi]=definitions.get(id).params[k];const step=k==='character'?1:k==='output'?.5:.01;const v=clamp(raw[k],lo,hi);out[k]=Number((Math.round(v/step)*step).toFixed(2));}return out;};
  const equal=(a,b)=>keys.every(k=>Math.abs(a[k]-b[k])<1e-6), live=()=>Object.fromEntries(keys.map(k=>[k,state[id][k]]));
- let users=[], active={id:null,name:'Manual Stomp',params:live()}, previous=null, nextId=0, mode='', pendingDelete=null;
+ let users=[], active={id:null,name:'Manual Stomp',params:live()}, previous=null, nextId=0, mode='', pendingDelete=null, bank='all';
  let available=true;try{const raw=localStorage.getItem(storageKey);if(raw){const data=JSON.parse(raw);if(!Array.isArray(data))throw Error('invalid library');const seen=new Set();for(const u of data.slice(0,128)){const name=cleanName(u?.name),params=cleanParams(u?.params);if(name&&params&&typeof u.id==='string'&&/^u[\w-]+$/.test(u.id)&&!seen.has(u.id)){seen.add(u.id);users.push({id:u.id,name,params,user:true});}}}}catch(e){available=false;}
  const library=()=>[...factory,...users], get=x=>library().find(p=>p.id===x), clone=p=>({id:p.id,name:p.name,params:{...p.params}});
- function message(s=''){q('message').textContent=s;}
+ function message(s=''){q('message').textContent=s;q('dialogMessage').textContent=s;}
  function persist(next){try{localStorage.setItem(storageKey,JSON.stringify(next));users=next;available=true;return true;}catch(e){available=false;message('Storage unavailable. No library changes were saved.');return false;}}
  function paintMemory(){const list=library(), i=list.findIndex(p=>p.id===active.id), changed=!equal(live(),active.params);q('name').textContent=active.name;q('bank').textContent=i<0?'LIVE SETTINGS':list[i].user?'USER BANK':'FACTORY BANK';q('number').textContent=i<0?'--':list[i].user?`${String(i-factory.length+1).padStart(2,'0')} / ${users.length}`:`${String(i+1).padStart(2,'0')} / 18`;q('family').textContent=families[Math.round(state[id].character)]||'Tight';q('edited').textContent=changed?'● EDITED':'READY';el.dataset.edited=String(changed);q('previous').disabled=!previous;q('current').disabled=!changed;q('update').disabled=!get(active.id)?.user;}
  function apply(params){state[id]=normalize(definitions.get(id),{...params,enabled:state[id].enabled});sync(id);paint(id);}
  function entry(){return {base:clone(active),values:live()};}
  function selectPreset(p){if(!p)return;if(active.id!==p.id||!equal(live(),p.params))previous=entry();active=clone(p);apply(active.params);message();}
  function step(n){const list=library(),i=list.findIndex(p=>p.id===active.id);selectPreset(list[i<0?(n>0?0:list.length-1):(i+n+list.length)%list.length]);}
- function browse(){const select=q('browse'), before=select.value;select.replaceChildren();for(let i=0;i<families.length;i++){const group=document.createElement('optgroup');group.label=families[i]+' · Factory';for(const p of factory.filter(p=>p.params.character===i)){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;group.append(opt);}select.append(group);}const group=document.createElement('optgroup');group.label='User Stomps';for(const p of users){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;group.append(opt);}if(users.length)select.append(group);select.value=get(before)?before:get(active.id)?active.id:factory[0].id;manage();}
- function manage(){const user=!!get(q('browse').value)?.user;q('rename').disabled=q('delete').disabled=!user;q('renamePanel').hidden=q('deletePanel').hidden=true;pendingDelete=null;}
- function close(){mode='';q('editor').hidden=true;q('save').setAttribute('aria-expanded','false');q('load').setAttribute('aria-expanded','false');}
- function show(which){if(mode===which){close();return;}mode=which;q('editor').hidden=false;q('savePanel').hidden=which!=='save';q('loadPanel').hidden=which!=='load';q('editorTitle').textContent=which==='save'?'SAVE USER STOMP':'STOMP LIBRARY';q('save').setAttribute('aria-expanded',String(which==='save'));q('load').setAttribute('aria-expanded',String(which==='load'));message();if(which==='save')q('saveName').value=get(active.id)?.user?active.name:'';else browse();paintMemory();}
+ function renderResults(){
+  const term=q('search').value.trim().toLowerCase(), filter=q('filter').value;
+  const list=library().filter(p=>(bank==='all'||(bank==='user')===p.user)&&(filter==='all'||String(p.params.character)===filter)&&(!term||(p.name+' '+families[p.params.character]).toLowerCase().includes(term)));
+  const select=q('browse'), before=select.value;select.replaceChildren();
+  for(const p of list){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;select.append(opt);}
+  select.value=list.some(p=>p.id===before)?before:list.some(p=>p.id===active.id)?active.id:'';
+  const target=q('results');target.replaceChildren();
+  for(const p of list){const btn=document.createElement('button');btn.type='button';btn.className='stomp-nav-row';btn.dataset.presetId=p.id;btn.setAttribute('aria-pressed',String(p.id===select.value));
+   const title=document.createElement('span');title.className='stomp-nav-row-name';title.textContent=p.name;
+   const meta=document.createElement('span');meta.className='stomp-nav-row-meta';meta.textContent=families[p.params.character]+' · '+(p.user?'USER':'FACTORY')+(p.id===active.id?' · CURRENT':'');btn.append(title,meta);
+   btn.addEventListener('click',()=>{select.value=p.id;manage();});target.append(btn);}
+  if(!list.length){const empty=document.createElement('p');empty.className='stomp-nav-empty';empty.textContent=bank==='user'&&!users.length?'No custom Stomps yet. Use Save Stomp to create your first.':'No matching Stomps. Try another search or filter.';target.append(empty);}
+  q('count').textContent=`${list.length} ${list.length===1?'STOMP':'STOMPS'} · ${users.length}/128 USER SLOTS`;
+  for(const btn of dialog.querySelectorAll('[data-bank]'))btn.setAttribute('aria-pressed',String(btn.dataset.bank===bank));manage();
+ }
+ function browse(){renderResults();}
+ function manage(){const p=get(q('browse').value),user=!!p?.user;q('recall').disabled=!p;q('rename').disabled=q('delete').disabled=!user;q('renamePanel').hidden=q('deletePanel').hidden=true;pendingDelete=null;
+  for(const btn of q('results').querySelectorAll('[data-preset-id]'))btn.setAttribute('aria-pressed',String(btn.dataset.presetId===p?.id));
+  q('selected').textContent=p?`${p.name} · ${families[p.params.character]} | Drive ${Math.round(p.params.drive*100)}% · Tight ${Math.round(p.params.tight*100)}% · Crush ${Math.round(p.params.crush*100)}% · Tone ${Math.round(p.params.tone*100)}% · Cabinet ${Math.round(p.params.cabinet*100)}% · Output ${p.params.output} dB · Mix ${Math.round(p.params.mix*100)}%`:'Select a Stomp to preview its settings.';
+ }
+ function resetDialog(){mode='';q('save').setAttribute('aria-expanded','false');q('load').setAttribute('aria-expanded','false');}
+ function close(){resetDialog();if(dialog.open)dialog.close();}
+ function show(which){mode=which;q('savePanel').hidden=which!=='save';q('loadPanel').hidden=which!=='load';q('editorTitle').textContent=which==='save'?'SAVE USER STOMP · INDEPENDENT FX MEMORY':'FACTORY / USER LIBRARY · SOUND PRESERVED';q('save').setAttribute('aria-expanded',String(which==='save'));q('load').setAttribute('aria-expanded',String(which==='load'));message();
+  if(which==='save')q('saveName').value=get(active.id)?.user?active.name:'';else{bank=users.length?'user':'factory';q('search').value='';q('filter').value='all';q('browse').replaceChildren();browse();}
+  paintMemory();if(!dialog.open)dialog.showModal();(which==='save'?q('saveName'):q('close')).focus({preventScroll:true});
+ }
+ dialog.addEventListener('close',resetDialog);
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+ dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}});
+ // Prevent typing/navigation inside the modal from reaching instrument keyboard shortcuts.
+ for(const type of ['keydown','keyup'])dialog.addEventListener(type,e=>e.stopPropagation());
+ q('search').addEventListener('input',renderResults);q('filter').addEventListener('change',renderResults);
+ for(const btn of dialog.querySelectorAll('[data-bank]'))btn.addEventListener('click',()=>{bank=btn.dataset.bank;renderResults();});
  function validName(input,except){const name=cleanName(input);if(!name){message('Enter a Stomp name.');return null;}if(library().some(p=>p.id!==except&&p.name.toLowerCase()===name.toLowerCase())){message('That name already exists. Choose another.');return null;}return name;}
  const click=(k,f)=>q(k).addEventListener('click',f);
  click('left',()=>step(-1));click('right',()=>step(1));click('previous',()=>{if(!previous)return;const p=previous;previous=entry();active=clone(p.base);apply(p.values);message('Previous sound recalled.');});click('current',()=>{apply(active.params);message('Current Stomp restored.');});
