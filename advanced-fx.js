@@ -104,5 +104,71 @@ register('spaceEcho',{
   },dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
  }
 });
+// 15.8.5 — VisionSpark Chorus. One event model for the audio and procedural display.
+const visionLive={ctx:null,events:[],active:false,raf:0};
+function visionEvent(s,t,random=Math.random){
+ const n=Math.round(s.voices),period=1/s.rate,duration=period*(.40+.54*s.ember),attack=Math.min(duration*.26,.009+.13*(1-s.ignition));
+ const vary=(base,amount)=>base+(random()*2-1)*amount*s.variation;
+ const voices=Array.from({length:n},(_,i)=>{
+  const side=n===1?0:(2*i/(n-1)-1),direction=clamp(vary(side,.42),-1,1);
+  return {direction,pan:direction*s.spread,travel:clamp(vary(.75,.28),.4,1.1),rise:clamp(vary(.76,.23),.4,1),phase: vary(i*2.399963,Math.PI),speed:clamp(vary(1,.45),.5,1.5),hue:[190,278,44,310,207,158,260,22][i],strength:clamp(vary(1,.35),.6,1.35)};
+ });
+ return {t,period,duration,attack,voices,depth:s.depth,expansion:s.expansion,flutter:s.flutter,spread:s.spread,ember:s.ember,variation:s.variation};
+}
+function visionShape(e,v,elapsed){
+ const u=clamp(elapsed/e.duration,0,1),rise=Math.min(1,elapsed/e.attack),fade=Math.pow(Math.max(0,1-u),.65+1.8*(1-e.ember));
+ const flutter=1-.40*e.flutter*(.5+.5*Math.sin(2*Math.PI*(7+5*v.speed)*elapsed+v.phase))*Math.pow(u,.65);
+ const fizz=1-.30*e.flutter*Math.pow(u,2)*Math.pow(.5+.5*Math.sin(2*Math.PI*(19+v.speed*9)*elapsed+v.phase+1.4*Math.sin(2*Math.PI*11*elapsed)),3);
+ const envelope=Math.max(0,rise)*fade*flutter*fizz;
+ const outward=1-Math.exp(-u*(5+7*e.expansion));
+ const drift=Math.sin(v.phase+2*Math.PI*(.55+v.speed*.45)*elapsed)*(.001+.006*e.depth)*e.depth;
+ const delay=.014+(.003+.024*e.expansion)*v.travel*outward+(v.direction*.008*e.depth)*outward+drift+.0016*e.flutter*Math.sin(2*Math.PI*(6+v.speed*4)*elapsed+v.phase);
+ return {u,envelope,outward,delay:clamp(delay,.004,.085)};
+}
+function visionDraw(){
+ if(visionLive.raf)return;
+ const el=document.querySelector('[data-afx="visionSpark"]'),canvas=el?.querySelector('.vision-display');if(!el||!canvas)return;
+ const ctx=canvas.getContext('2d');if(!ctx)return;let last=0;
+ function frame(ms){visionLive.raf=0;if(!visionLive.active||!visionLive.ctx||document.hidden||!el.open||!el.getClientRects().length)return;
+  const rect=canvas.getBoundingClientRect();if(rect.width<2||rect.height<2||rect.bottom<0||rect.top>innerHeight)return;
+  const eco=document.getElementById('dbVisualQuality')?.value==='eco'||document.getElementById('dbInstrumentShell')?.dataset.livingQuality==='eco'||matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(ms-last>=(eco?65:33)){
+   last=ms;const scale=Math.min(devicePixelRatio||1,eco?1:1.5),w=Math.round(rect.width*scale),h=Math.round(rect.height*scale);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+   ctx.fillStyle='#070911';ctx.fillRect(0,0,w,h);const t=visionLive.ctx.currentTime;
+   // No decorative sparks: every visible trajectory comes from an audio burst.
+   for(const e of visionLive.events){const dt=t-e.t;if(dt<0||dt>=e.duration)continue;
+    for(const v of e.voices){const sh=visionShape(e,v,dt),originX=w*.5,originY=h*.84;
+     function position(at){const z=visionShape(e,v,Math.max(0,at)),x=originX+v.direction*w*(.16+.29*e.spread)*z.outward*(.4+.6*e.expansion),y=originY-h*(.48+.26*v.rise)*z.outward*v.travel+h*.43*z.u*z.u;return [x,y];}
+     const [x,y]=position(dt),tail=Math.min(dt,Math.min(.70,e.duration*.82)),segments=eco?4:12;
+     for(let j=segments;j>0;j--){const a=dt-tail*j/segments,b=dt-tail*(j-1)/segments,[ax,ay]=position(a),[bx,by]=position(b),fade=(1-(j-1)/segments)*Math.pow(Math.max(0,1-sh.u),.7),power=Math.min(1,fade*(.75+1.1*sh.envelope));ctx.strokeStyle=`hsla(${v.hue},100%,65%,${power*.55})`;ctx.lineWidth=(eco?1:4.2*scale)*(.4+.6*fade);ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();if(!eco){ctx.strokeStyle=`hsla(${v.hue},100%,85%,${Math.min(1,power*1.1)})`;ctx.lineWidth=Math.max(.7,scale*.8);ctx.stroke();}}
+     ctx.fillStyle=`hsla(${v.hue},100%,80%,${Math.min(1,sh.envelope*1.9)})`;ctx.beginPath();ctx.arc(x,y,Math.max(1,3*scale*Math.sqrt(sh.envelope)),0,Math.PI*2);ctx.fill();
+     if(!eco){for(let j=1;j<=7;j++){const at=dt-j*.032;if(at<0)continue;const [tx,ty]=position(at);ctx.fillStyle=`hsla(${v.hue+j*7},95%,67%,${sh.envelope*(1-j*.11)})`;ctx.fillRect(tx+(Math.sin(v.phase+j*3+dt*15)*j*e.flutter*2),ty+j*j*.55,1.5*scale,1.5*scale);if(j%2===0){ctx.beginPath();ctx.arc(tx+Math.cos(v.phase+j*2.4)*j*2.4,ty+j*j*.33,Math.max(.5,scale*(1-j*.09)),0,Math.PI*2);ctx.fill();}}}
+    }
+    if(dt<e.attack*1.6){const glow=Math.max(0,1-dt/(e.attack*1.6));ctx.fillStyle=`rgba(225,210,255,${glow*.7})`;ctx.beginPath();ctx.arc(w*.5,h*.84,Math.max(1,glow*8*scale),0,Math.PI*2);ctx.fill();}
+   }
+  }
+  if(visionLive.events.some(e=>e.t+e.duration>visionLive.ctx.currentTime))visionLive.raf=requestAnimationFrame(frame);
+ }
+ visionLive.raf=requestAnimationFrame(frame);
+}
+function visionWakeDisplay(){const el=document.querySelector('[data-afx="visionSpark"]');if(!el)return;const canvas=el.querySelector('.vision-display');if(!canvas)return;const clear=()=>{const ctx=canvas.getContext('2d');if(ctx){ctx.fillStyle='#070911';ctx.fillRect(0,0,canvas.width,canvas.height);}};el.addEventListener('toggle',()=>{if(el.open)visionDraw();else clear();});document.addEventListener('visibilitychange',()=>{if(!document.hidden)visionDraw();});if('IntersectionObserver' in window){new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))visionDraw();}).observe(canvas);}else window.addEventListener('scroll',visionDraw,{passive:true,capture:true});}
+register('visionSpark',{
+ params:{rate:[.2,3,1],depth:[0,1,.55],spread:[0,1,.8],mix:[0,1,.35],voices:[2,8,5],ignition:[0,1,.8],expansion:[0,1,.7],flutter:[0,1,.35],ember:[0,1,.7],variation:[0,1,.55]},
+ format:(k,v)=>k==='rate'?v.toFixed(1)+' Hz':k==='voices'?String(Math.round(v)):Math.round(v*100)+'%',
+ build(c){
+  const nodes=[],make=(type,...args)=>{const n=c[type](...args);nodes.push(n);return n;},gain=v=>{const n=make('createGain');n.gain.value=v;return n;};
+  const input=gain(1),sum=gain(1.18),out=gain(.9),an=make('createAnalyser');an.fftSize=256;input.connect(an);const sample=new Float32Array(an.fftSize);
+  const lines=Array.from({length:8},()=>{const delay=make('createDelay',.12),amp=gain(0),pan=make('createStereoPanner');delay.delayTime.value=.018;input.connect(delay);delay.connect(amp);amp.connect(pan);pan.connect(sum);return {delay,amp,pan};});
+  const guard=make('createWaveShaper'),curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=2*i/(curve.length-1)-1,a=Math.abs(x);curve[i]=Math.sign(x)*(a<.7?a:.7+.23*Math.tanh((a-.7)/.23));}guard.curve=curve;sum.connect(guard);guard.connect(out);
+  let s=null,next=0,disposed=false,timer=null;const offline=typeof c.startRendering==='function';
+  function schedule(e){const n=e.voices.length,N=Math.max(96,Math.ceil(e.duration*180));for(let i=0;i<8;i++){const x=lines[i],v=e.voices[i];if(!v){x.amp.gain.setValueAtTime(0,e.t);continue;}const a=new Float32Array(N),d=new Float32Array(N),p=new Float32Array(N);for(let j=0;j<N;j++){const elapsed=e.duration*j/(N-1),sh=visionShape(e,v,elapsed);a[j]=sh.envelope*v.strength/(Math.sqrt(n)*1.55);d[j]=sh.delay;p[j]=v.pan*sh.outward;}a[0]=a[N-1]=0;x.amp.gain.setValueCurveAtTime(a,e.t,e.duration);x.delay.delayTime.setValueCurveAtTime(d,e.t,e.duration);x.pan.pan.setValueCurveAtTime(p,e.t,e.duration);}if(!offline){visionLive.events.push(e);visionDraw();}}
+  function tick(){if(disposed||!s||c.state!=='running')return;const now=c.currentTime;visionLive.events=visionLive.events.filter(e=>e.t+e.duration>now-.15);an.getFloatTimeDomainData(sample);let peak=0;for(let i=0;i<sample.length;i++)peak=Math.max(peak,Math.abs(sample[i]));if(peak<.0007){if(next<now)next=now+.025;return;}if(next<now+.015)next=now+.025;if(next<=now+.085){const e=visionEvent(s,next);schedule(e);next=e.t+e.period;}}
+  if(!offline){visionLive.ctx=c;visionLive.active=true;visionLive.events=[];timer=setInterval(tick,30);}
+  let offlineScheduled=false;
+  return {in:input,out,update(p){s={...p,voices:Math.round(p.voices)};if(offline&&!offlineScheduled){offlineScheduled=true;for(let t=.025;t<c.length/c.sampleRate;t+=1/s.rate)schedule(visionEvent(s,t));}else if(!offline)tick();},dispose(){disposed=true;if(timer!==null)clearInterval(timer);if(!offline&&visionLive.ctx===c){visionLive.active=false;visionLive.events=[];if(visionLive.raf)cancelAnimationFrame(visionLive.raf);visionLive.raf=0;const cv=document.querySelector('.vision-display'),g=cv?.getContext('2d');if(g){g.fillStyle='#070911';g.fillRect(0,0,cv.width,cv.height);}}for(const n of nodes)try{n.disconnect();}catch(_){}}};
+ }
+});
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',visionWakeDisplay,{once:true});else visionWakeDisplay();
+
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
