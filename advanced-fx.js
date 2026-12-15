@@ -1,6 +1,6 @@
 /* Dream Binder 15.8.0/1 — shared stereo insert, Vintage Verb. */
 (()=>{'use strict';
-const definitions=new Map(), state={}; let rack=null, stompMemory=null;
+const definitions=new Map(), state={}; let rack=null, stompMemory=null, pumpMemory=null;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function smooth(p,v,c){const t=c.currentTime;p.cancelScheduledValues(t);p.setTargetAtTime(v,t,.022);}
 function normalize(d,p){const s={enabled:p?.enabled===true};for(const [k,a] of Object.entries(d.params)){const n=p?.[k]==null?NaN:Number(p[k]);s[k]=clamp(Number.isFinite(n)?n:a[2],a[0],a[1]);}return s;}
@@ -11,9 +11,9 @@ function sync(id){const stage=rack?.stages.get(id),d=definitions.get(id),s=state
  if(active){if(stage.timer!==null){clearTimeout(stage.timer);stage.timer=null;}if(!stage.fx){let fx;try{fx=d.build(c);stage.input.connect(fx.in);fx.out.connect(stage.wet);stage.fx=fx;}catch(e){if(fx){try{stage.input.disconnect(fx.in);fx.dispose();}catch(_){}}stage.error=true;s.enabled=false;smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);console.warn('Advanced FX bypassed',e);return;}}stage.error=false;stage.fx.update(s);smooth(stage.dry.gain,1-s.mix,c);smooth(stage.wet.gain,s.mix,c);
  }else{smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);if(stage.fx&&stage.timer===null)stage.timer=setTimeout(()=>{stage.timer=null;if(!state[id].enabled||state[id].mix===0)retire(stage);},180);}}
 function connect(ctx,out){if(rack){if(rack.ctx===ctx)return rack.input;for(const stage of rack.stages.values())retire(stage);}const input=ctx.createGain(),stages=new Map();let previous=input;for(const id of definitions.keys()){const i=ctx.createGain(),o=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();dry.gain.value=1;wet.gain.value=0;previous.connect(i);i.connect(dry);dry.connect(o);wet.connect(o);stages.set(id,{input:i,out:o,dry,wet,fx:null,timer:null,error:false});previous=o;}previous.connect(out);rack={ctx,input,stages};for(const id of definitions.keys()){sync(id);paint(id);}return input;}
-function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();pumpUI?.externalLoad();}
+function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();pumpUI?.externalLoad();pumpMemory?.externalLoad();}
 function set(id,key,value){const d=definitions.get(id);if(!d||!(key==='enabled'||Object.hasOwn(d.params,key)))return;state[id]=normalize(d,{...state[id],[key]:value});sync(id);paint(id);}
-function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='ultraMetalStomp')stompMemory?.paint();if(id==='transcendentalPump')pumpUI?.paint();}
+function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='ultraMetalStomp')stompMemory?.paint();if(id==='transcendentalPump'){pumpUI?.paint();pumpMemory?.paint();}}
 function init(){for(const [id] of definitions){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)continue;el.querySelector('[data-afx-enable]')?.addEventListener('change',e=>set(id,'enabled',e.target.checked));for(const input of el.querySelectorAll('[data-param]'))input.addEventListener('input',()=>set(id,input.dataset.param,Number(input.value)));el.querySelector('[data-afx-reset]')?.addEventListener('click',()=>{state[id]=normalize(definitions.get(id));sync(id);paint(id);});paint(id);}}
 window.dbAdvancedFx={register,connect,snapshot,load,set};
 register('vintageVerb',{
@@ -204,8 +204,8 @@ function mountPump(){
  function paintPump(){const s=state[pumpId];for(const b of buttons)b.setAttribute('aria-pressed',String(+b.dataset.pumpMode===Math.round(s.mode)));for(const b of toggles)b.setAttribute('aria-pressed',String(s[b.dataset.pumpToggle]>=.5));ab.setAttribute('aria-pressed',String(slot===1));slotText.textContent=slot?'B':'A';clock.textContent=s.sync>=.5?`SYNC · ${pumpTempo()} BPM · ${pumpDivision(s)[0]}`:`FREE · ${pumpRate(s).toFixed(2)} Hz`;}
  function resetAB(){slot=0;slots=[clone(),null];paintPump();}
  for(const b of buttons)b.addEventListener('click',()=>set(pumpId,'mode',+b.dataset.pumpMode));for(const b of toggles)b.addEventListener('click',()=>{const k=b.dataset.pumpToggle;set(pumpId,k,state[pumpId][k]>=.5?0:1);});
- ab.addEventListener('click',()=>{const now=clone();slots[slot]=now;slot=1-slot;const next=slots[slot]||now;state[pumpId]=normalize(definitions.get(pumpId),{...next,enabled:now.enabled});sync(pumpId);paint(pumpId);});
- el.querySelector('[data-afx-reset]').addEventListener('click',resetAB);
+ ab.addEventListener('click',()=>{const now=clone();pumpMemory?.beforeSlot(slot);slots[slot]=now;slot=1-slot;const next=slots[slot]||now;state[pumpId]=normalize(definitions.get(pumpId),{...next,enabled:now.enabled});sync(pumpId);paint(pumpId);pumpMemory?.afterSlot(slot);});
+ el.querySelector('[data-afx-reset]').addEventListener('click',()=>{resetAB();pumpMemory?.externalLoad();});
  for(const event of ['input','change'])document.getElementById('arpTempo')?.addEventListener(event,()=>{if(state[pumpId].sync>=.5){sync(pumpId);paint(pumpId);}});
  pumpUI={paint:paintPump,externalLoad:resetAB};resetAB();
  if(!g)return;
@@ -351,4 +351,77 @@ function mountStompMemory(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountStompMemory,{once:true});else mountStompMemory();
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountPump,{once:true});else mountPump();
+function mountPumpMemory(){
+ const id='transcendentalPump', el=document.querySelector('[data-afx="'+id+'"] .pump-memory');if(!el||pumpMemory)return;
+ const dialog=document.getElementById('dbPumpNavigator');if(!dialog)return;
+ const q=k=>el.querySelector('[data-pump="'+k+'"]')||dialog.querySelector('[data-pump="'+k+'"]'), keys=['depth','speed','pulse','wave','resonance','release','intensity','mix','mode','sync','link'], families=['Cycle','Gate','Duck','Breathe'], storageKey='db.pumpMemory.v1';
+ const fromArray=a=>Object.fromEntries(keys.map((k,i)=>[k,a[i]]));
+ const specs=[["Transcendental Trance", [0.8, 0.6, 0.45, 0.55, 0.3, 0.65, 0.8, 1.0, 0, 1, 1]], ["Bullet Time", [0.9, 0.28, 0.25, 0.75, 0.95, 0.8, 0.7, 0.85, 0, 0, 0]], ["Resonant Flight", [0.65, 0.5, 0.65, 0.35, 0.6, 0.55, 0.55, 0.9, 0, 1, 1]], ["Neon Orbit", [0.48, 0.33, 0.4, 0.68, 0.75, 0.77, 0.36, 0.65, 0, 1, 0]], ["Industrial Pulse", [1.0, 0.75, 0.35, 0.8, 0.2, 0.15, 0.95, 1.0, 1, 1, 1]], ["Machine Gate", [0.96, 0.83, 0.42, 0.75, 0.15, 0.08, 0.9, 1.0, 1, 1, 1]], ["Fractured Time", [0.85, 0.67, 0.23, 0.55, 0.8, 0.22, 0.75, 0.9, 1, 1, 0]], ["Stutter Portal", [0.75, 1.0, 0.18, 0.4, 0.45, 0.1, 0.85, 0.85, 1, 1, 1]], ["Celestial Sidechain", [0.9, 0.5, 0.4, 0.45, 0.15, 0.7, 0.85, 1.0, 2, 1, 1]], ["Four on the Floor", [1.0, 0.33, 0.5, 0.4, 0.05, 0.65, 0.9, 1.0, 2, 1, 1]], ["Deep Recovery", [0.85, 0.33, 0.75, 0.65, 0.2, 0.95, 0.6, 1.0, 2, 1, 1]], ["Afterglow Duck", [0.62, 0.5, 0.35, 0.25, 0.48, 0.8, 0.5, 0.85, 2, 1, 0]], ["Breathing Dimensions", [0.65, 0.12, 0.65, 0.35, 0.55, 0.85, 0.4, 0.7, 3, 0, 0]], ["Astral Inhale", [0.48, 0.05, 0.72, 0.25, 0.32, 0.95, 0.2, 0.75, 3, 0, 1]], ["Luminous Tide", [0.8, 0.17, 0.55, 0.45, 0.55, 0.78, 0.45, 0.85, 3, 0, 1]], ["Floating Sanctuary", [0.35, 0.0, 0.8, 0.18, 0.25, 0.92, 0.15, 0.65, 3, 0, 0]]];
+ const factory=specs.map(([name,a],i)=>({id:'f'+i,name,params:fromArray(a),user:false}));
+ const cleanName=v=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().replace(/\s+/g,' ').slice(0,36);
+ const cleanParams=raw=>{if(!raw||!keys.every(k=>typeof raw[k]==='number'&&Number.isFinite(raw[k])))return null;const out={};for(const k of keys){const [lo,hi]=definitions.get(id).params[k];const step=['mode','sync','link'].includes(k)?1:.01;const v=clamp(raw[k],lo,hi);out[k]=Number((Math.round(v/step)*step).toFixed(2));}return out;};
+ const equal=(a,b)=>keys.every(k=>Math.abs(a[k]-b[k])<1e-6), live=()=>Object.fromEntries(keys.map(k=>[k,state[id][k]]));
+ let users=[], active={id:null,name:'Manual Pump',params:live()}, previous=null, nextId=0, mode='', pendingDelete=null, bank='all';
+ let available=true;try{const raw=localStorage.getItem(storageKey);if(raw){const data=JSON.parse(raw);if(!Array.isArray(data))throw Error('invalid library');const seen=new Set();for(const u of data.slice(0,128)){const name=cleanName(u?.name),params=cleanParams(u?.params);if(name&&params&&typeof u.id==='string'&&/^u[\w-]+$/.test(u.id)&&!seen.has(u.id)){seen.add(u.id);users.push({id:u.id,name,params,user:true});}}}}catch(e){available=false;}
+ const library=()=>[...factory,...users], get=x=>library().find(p=>p.id===x), clone=p=>({id:p.id,name:p.name,params:{...p.params}});
+ function message(s=''){q('message').textContent=s;q('dialogMessage').textContent=s;}
+ function persist(next){try{localStorage.setItem(storageKey,JSON.stringify(next));users=next;available=true;return true;}catch(e){available=false;message('Storage unavailable. No library changes were saved.');return false;}}
+ function paintMemory(){const list=library(), i=list.findIndex(p=>p.id===active.id), changed=!equal(live(),active.params);q('name').textContent=active.name;q('bank').textContent=i<0?'LIVE SETTINGS':list[i].user?'USER BANK':'FACTORY BANK';q('number').textContent=i<0?'--':list[i].user?`${String(i-factory.length+1).padStart(2,'0')} / ${users.length}`:`${String(i+1).padStart(2,'0')} / ${factory.length}`;q('family').textContent=families[Math.round(state[id].mode)]||'Cycle';q('edited').textContent=changed?'● EDITED':'READY';el.dataset.edited=String(changed);q('previous').disabled=!previous;q('current').disabled=!changed;q('update').disabled=!get(active.id)?.user;}
+ function apply(params){state[id]=normalize(definitions.get(id),{...params,enabled:state[id].enabled});sync(id);paint(id);}
+ function entry(){return {base:clone(active),values:live()};}
+ function selectPreset(p){if(!p)return;if(active.id!==p.id||!equal(live(),p.params))previous=entry();active=clone(p);apply(active.params);message();}
+ function step(n){const list=library(),i=list.findIndex(p=>p.id===active.id);selectPreset(list[i<0?(n>0?0:list.length-1):(i+n+list.length)%list.length]);}
+ function renderResults(){
+  const term=q('search').value.trim().toLowerCase(), filter=q('filter').value;
+  const list=library().filter(p=>(bank==='all'||(bank==='user')===p.user)&&(filter==='all'||String(p.params.mode)===filter)&&(!term||(p.name+' '+families[p.params.mode]).toLowerCase().includes(term)));
+  const select=q('browse'), before=select.value;select.replaceChildren();
+  for(const p of list){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;select.append(opt);}
+  select.value=list.some(p=>p.id===before)?before:list.some(p=>p.id===active.id)?active.id:'';
+  const target=q('results');target.replaceChildren();
+  for(const p of list){const btn=document.createElement('button');btn.type='button';btn.className='pump-nav-row';btn.dataset.presetId=p.id;btn.setAttribute('aria-pressed',String(p.id===select.value));
+   const title=document.createElement('span');title.className='pump-nav-row-name';title.textContent=p.name;
+   const meta=document.createElement('span');meta.className='pump-nav-row-meta';meta.textContent=families[p.params.mode]+' · '+(p.user?'USER':'FACTORY')+(p.id===active.id?' · CURRENT':'');btn.append(title,meta);
+   btn.addEventListener('click',()=>{select.value=p.id;manage();});target.append(btn);}
+  if(!list.length){const empty=document.createElement('p');empty.className='pump-nav-empty';empty.textContent=bank==='user'&&!users.length?'No custom Pumps yet. Use Save Pump to create your first.':'No matching Pumps. Try another search or filter.';target.append(empty);}
+  q('count').textContent=`${list.length} ${list.length===1?'PUMP':'PUMPS'} · ${users.length}/128 USER SLOTS`;
+  for(const btn of dialog.querySelectorAll('[data-bank]'))btn.setAttribute('aria-pressed',String(btn.dataset.bank===bank));manage();
+ }
+ function browse(){renderResults();}
+ function manage(){const p=get(q('browse').value),user=!!p?.user;q('recall').disabled=!p;q('rename').disabled=q('delete').disabled=!user;q('renamePanel').hidden=q('deletePanel').hidden=true;pendingDelete=null;
+  for(const btn of q('results').querySelectorAll('[data-preset-id]'))btn.setAttribute('aria-pressed',String(btn.dataset.presetId===p?.id));
+  q('selected').textContent=p?`${p.name} · ${families[p.params.mode]} | Depth ${Math.round(p.params.depth*100)}% · Speed ${p.params.sync?pumpDivision(p.params)[0]:pumpRate(p.params).toFixed(2)+' Hz'} · Pulse ${Math.round(p.params.pulse*100)}% · Wave ${Math.round(p.params.wave*100)}% · Resonance ${Math.round(p.params.resonance*100)}% · Release ${Math.round(p.params.release*100)}% · Intensity ${Math.round(p.params.intensity*100)}% · Mix ${Math.round(p.params.mix*100)}% · Sync ${p.params.sync?'ON':'OFF'} · Link ${p.params.link?'ON':'OFF'}`:'Select a Pump to preview its settings.';
+ }
+ function resetDialog(){mode='';q('save').setAttribute('aria-expanded','false');q('load').setAttribute('aria-expanded','false');}
+ function close(){resetDialog();if(dialog.open)dialog.close();}
+ function show(which){mode=which;q('savePanel').hidden=which!=='save';q('loadPanel').hidden=which!=='load';q('editorTitle').textContent=which==='save'?'SAVE USER PUMP · INDEPENDENT FX MEMORY':'FACTORY / USER LIBRARY · SOUND PRESERVED';q('save').setAttribute('aria-expanded',String(which==='save'));q('load').setAttribute('aria-expanded',String(which==='load'));message();
+  if(which==='save')q('saveName').value=get(active.id)?.user?active.name:'';else{bank=users.length?'user':'factory';q('search').value='';q('filter').value='all';q('browse').replaceChildren();browse();}
+  paintMemory();if(!dialog.open)dialog.showModal();(which==='save'?q('saveName'):q('close')).focus({preventScroll:true});
+ }
+ dialog.addEventListener('close',resetDialog);
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+ dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}});
+ // Prevent typing/navigation inside the modal from reaching instrument keyboard shortcuts.
+ for(const type of ['keydown','keyup'])dialog.addEventListener(type,e=>e.stopPropagation());
+ q('search').addEventListener('input',renderResults);q('filter').addEventListener('change',renderResults);
+ for(const btn of dialog.querySelectorAll('[data-bank]'))btn.addEventListener('click',()=>{bank=btn.dataset.bank;renderResults();});
+ function validName(input,except){const name=cleanName(input);if(!name){message('Enter a Pump name.');return null;}if(library().some(p=>p.id!==except&&p.name.toLowerCase()===name.toLowerCase())){message('That name already exists. Choose another.');return null;}return name;}
+ const click=(k,f)=>q(k).addEventListener('click',f);
+ click('left',()=>step(-1));click('right',()=>step(1));click('previous',()=>{if(!previous)return;const p=previous;previous=entry();active=clone(p.base);apply(p.values);message('Previous sound recalled.');});click('current',()=>{apply(active.params);message('Current Pump restored.');});
+ click('save',()=>show('save'));click('load',()=>show('load'));click('close',close);q('browse').addEventListener('change',manage);
+ click('saveConfirm',()=>{const name=validName(q('saveName').value);if(!name)return;if(users.length>=128){message('User bank is full (128 Pumps).');return;}let uid;do{uid='u'+Date.now().toString(36)+'-'+(++nextId).toString(36);}while(get(uid));const p={id:uid,name,params:cleanParams(live()),user:true};if(!persist([...users,p]))return;previous=entry();active=clone(p);paintMemory();close();message('User Pump saved.');});
+ click('update',()=>{const p=get(active.id);if(!p?.user)return;const updated={...p,params:cleanParams(live())};if(!persist(users.map(x=>x.id===p.id?updated:x)))return;previous=entry();active=clone(updated);paintMemory();close();message('User Pump updated.');});
+ click('recall',()=>{const p=get(q('browse').value);if(p){selectPreset(p);close();message('Pump loaded.');}});
+ click('rename',()=>{const p=get(q('browse').value);if(!p?.user)return;q('deletePanel').hidden=true;q('renamePanel').hidden=false;q('renameName').value=p.name;});
+ click('renameConfirm',()=>{const p=get(q('browse').value);if(!p?.user)return;const name=validName(q('renameName').value,p.id);if(!name)return;if(!persist(users.map(x=>x.id===p.id?{...x,name}:x)))return;if(active.id===p.id)active.name=name;if(previous?.base.id===p.id)previous.base.name=name;browse();paintMemory();message('User Pump renamed.');});
+ click('delete',()=>{const p=get(q('browse').value);if(!p?.user)return;pendingDelete=p.id;q('renamePanel').hidden=true;q('deleteQuestion').textContent='Delete '+p.name+'?';q('deletePanel').hidden=false;});click('deleteCancel',manage);
+ click('deleteConfirm',()=>{const p=get(pendingDelete);if(!p?.user)return;if(!persist(users.filter(x=>x.id!==p.id)))return;if(active.id===p.id)active={id:null,name:'Manual Pump',params:live()};if(previous?.base.id===p.id)previous.base={...previous.base,id:null,name:'Manual Pump'};browse();paintMemory();message('User Pump deleted. Sound unchanged.');});
+ let slotMemory=[null,null];
+ function alignLive(){const match=library().find(p=>equal(p.params,live()));active=match?clone(match):{id:null,name:'Manual Pump',params:live()};previous=null;paintMemory();}
+ function externalLoad(){slotMemory=[null,null];alignLive();}
+ function beforeSlot(slot){slotMemory[slot]={active:clone(active),previous};}
+ function afterSlot(slot){const saved=slotMemory[slot];if(saved){active=clone(saved.active);previous=saved.previous;const current=get(active.id);if(current)active.name=current.name;const prior=get(previous?.base.id);if(prior)previous.base.name=prior.name;if(active.id&&!get(active.id))active={id:null,name:'Manual Pump',params:live()};if(previous?.base.id&&!get(previous.base.id))previous.base={...previous.base,id:null,name:'Manual Pump'};paintMemory();}else alignLive();}
+ pumpMemory={paint:paintMemory,externalLoad,beforeSlot,afterSlot};externalLoad();if(!available)message('User storage could not be read. Factory bank is available.');
+}
+
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountPumpMemory,{once:true});else mountPumpMemory();
 })();
