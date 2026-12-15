@@ -11,9 +11,9 @@ function sync(id){const stage=rack?.stages.get(id),d=definitions.get(id),s=state
  if(active){if(stage.timer!==null){clearTimeout(stage.timer);stage.timer=null;}if(!stage.fx){let fx;try{fx=d.build(c);stage.input.connect(fx.in);fx.out.connect(stage.wet);stage.fx=fx;}catch(e){if(fx){try{stage.input.disconnect(fx.in);fx.dispose();}catch(_){}}stage.error=true;s.enabled=false;smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);console.warn('Advanced FX bypassed',e);return;}}stage.error=false;stage.fx.update(s);smooth(stage.dry.gain,1-s.mix,c);smooth(stage.wet.gain,s.mix,c);
  }else{smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);if(stage.fx&&stage.timer===null)stage.timer=setTimeout(()=>{stage.timer=null;if(!state[id].enabled||state[id].mix===0)retire(stage);},180);}}
 function connect(ctx,out){if(rack){if(rack.ctx===ctx)return rack.input;for(const stage of rack.stages.values())retire(stage);}const input=ctx.createGain(),stages=new Map();let previous=input;for(const id of definitions.keys()){const i=ctx.createGain(),o=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();dry.gain.value=1;wet.gain.value=0;previous.connect(i);i.connect(dry);dry.connect(o);wet.connect(o);stages.set(id,{input:i,out:o,dry,wet,fx:null,timer:null,error:false});previous=o;}previous.connect(out);rack={ctx,input,stages};for(const id of definitions.keys()){sync(id);paint(id);}return input;}
-function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();}
+function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();pumpUI?.externalLoad();}
 function set(id,key,value){const d=definitions.get(id);if(!d||!(key==='enabled'||Object.hasOwn(d.params,key)))return;state[id]=normalize(d,{...state[id],[key]:value});sync(id);paint(id);}
-function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='ultraMetalStomp')stompMemory?.paint();}
+function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='ultraMetalStomp')stompMemory?.paint();if(id==='transcendentalPump')pumpUI?.paint();}
 function init(){for(const [id] of definitions){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)continue;el.querySelector('[data-afx-enable]')?.addEventListener('change',e=>set(id,'enabled',e.target.checked));for(const input of el.querySelectorAll('[data-param]'))input.addEventListener('input',()=>set(id,input.dataset.param,Number(input.value)));el.querySelector('[data-afx-reset]')?.addEventListener('click',()=>{state[id]=normalize(definitions.get(id));sync(id);paint(id);});paint(id);}}
 window.dbAdvancedFx={register,connect,snapshot,load,set};
 register('vintageVerb',{
@@ -148,6 +148,89 @@ register('ultraMetalStomp',{
  }
 });
 
+// 15.8.7 — Transcendental Pump: bounded rhythmic gain shaping, stereo phase and live control-signal visualization.
+const pumpId='transcendentalPump',pumpModes=['CYCLE','GATE','DUCK','BREATHE'];
+const pumpDivs=[['1/1',.25],['1/2',.5],['1/4',1],['1/8',2],['1/8T',3],['1/16',4],['1/32',8]];
+const pumpTempo=()=>clamp(Number(document.getElementById('arpTempo')?.value)||100,40,220);
+const pumpDivision=s=>pumpDivs[Math.round(s.speed*(pumpDivs.length-1))];
+const pumpRate=s=>s.sync>=.5?pumpTempo()/60*pumpDivision(s)[1]:.25*Math.pow(32,s.speed);
+function pumpShape(phase,s){
+ const p=((phase%1)+1)%1,mode=Math.round(s.mode),duty=.12+.70*s.pulse,release=.12+.85*s.release,shape=.45+2.8*s.wave;
+ const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+ let atten;
+ if(mode===1){ // gated: sustain the low interval, smooth both edges
+  const edge=.018+.065*s.release;atten=ease(p/edge)*(1-ease((p-duty)/Math.max(edge,.015)));
+ }else if(mode===2){ // rhythmic duck, fast attack and shaped recovery
+  const attack=.012+.035*(1-s.pulse), recovery=Math.min(.98-attack,(.15+.78*s.release)*(.65+.35*s.pulse));
+  atten=p<attack?ease(p/attack):Math.pow(1-ease((p-attack)/recovery),shape);
+ }else if(mode===3){ // breath: slow asymmetric inhale / exhale
+  const rise=.22+.45*s.pulse;atten=p<rise?Math.pow(ease(p/rise),shape*.75):Math.pow(1-ease((p-rise)/(1-rise)),.55+1.8*(1-s.release));
+ }else{ // cycle: rounded repeated pulse, variable crest and recovery
+  const rise=.10+.27*s.pulse, fall=Math.min(1-rise,.20+.72*release);
+  atten=p<rise?ease(p/rise):1-ease((p-rise)/fall);atten=Math.pow(clamp(atten,0,1),shape);
+ }
+ // Resonance adds a decaying train of ripples, not resonant EQ or extra output gain.
+ const ripple=s.resonance*.24*Math.pow(Math.sin(Math.PI*p),2)*Math.pow(Math.sin(Math.PI*p*(3+Math.round(s.wave*4))),2)*(1-p);
+ atten=clamp(Math.pow(clamp(atten,0,1),1.65-1.15*s.intensity)+ripple*(1-atten),0,1);
+ return clamp(1-s.depth*atten,0,1);
+}
+register(pumpId,{
+ params:{depth:[0,1,.72],speed:[0,1,.55],pulse:[0,1,.46],wave:[0,1,.50],resonance:[0,1,.25],release:[0,1,.55],intensity:[0,1,.65],mix:[0,1,.80],mode:[0,3,0],sync:[0,1,0],link:[0,1,1]},
+ format:(k,v)=>k==='speed'?(state[pumpId].sync>=.5?pumpDivision(state[pumpId])[0]:pumpRate(state[pumpId]).toFixed(2)+' Hz'):Math.round(v*100)+'%',
+ build(c){
+  const nodes=[],make=(t,...a)=>{const n=c[t](...a);nodes.push(n);return n;},gain=v=>{const n=make('createGain');n.gain.value=v;return n;};
+  const input=gain(1);input.channelCount=2;input.channelCountMode='explicit';input.channelInterpretation='speakers';
+  const split=make('createChannelSplitter',2),merge=make('createChannelMerger',2),left=gain(0),right=gain(0),out=gain(1);
+  input.connect(split);split.connect(left,0);split.connect(right,1);left.connect(merge,0,0);right.connect(merge,0,1);merge.connect(out);
+  const osc=make('createOscillator');osc.type='sawtooth';const shape=make('createWaveShaper'),lp=make('createBiquadFilter');lp.type='lowpass';lp.frequency.value=80;lp.Q.value=-3;
+  const lag=make('createDelay',2),direct=gain(1),offset=gain(0),rightControl=gain(1),analyser=make('createAnalyser');analyser.fftSize=256;analyser.smoothingTimeConstant=0;
+  osc.connect(shape);shape.connect(lp);lp.connect(left.gain);lp.connect(direct);lp.connect(lag);lag.connect(offset);direct.connect(rightControl);offset.connect(rightControl);rightControl.connect(right.gain);lp.connect(analyser);
+  let last='',settings=null,rate=-1,timer=null;const offline=typeof OfflineAudioContext!=='undefined'&&c instanceof OfflineAudioContext;
+  function tempo(){if(!settings)return;const hz=pumpRate(settings);if(Math.abs(rate-hz)<1e-6)return;rate=hz;if(!started){osc.frequency.value=hz;lag.delayTime.value=Math.min(1.95,.25/hz);}else{smooth(osc.frequency,hz,c);smooth(lag.delayTime,Math.min(1.95,.25/hz),c);}}
+  let started=false;
+  function update(s){settings={...s};const key=['depth','pulse','wave','resonance','release','intensity','mode'].map(k=>s[k]).join('|');if(last!==key){last=key;const a=new Float32Array(2049);for(let i=0;i<a.length;i++)a[i]=pumpShape(i/(a.length-1),s);shape.curve=a;}
+   tempo();if(!started){direct.gain.value=s.link>=.5?1:0;offset.gain.value=s.link>=.5?0:1;osc.start();started=true;}else{smooth(direct.gain,s.link>=.5?1:0,c);smooth(offset.gain,s.link>=.5?0:1,c);}
+   if(!offline&&s.sync>=.5&&timer===null)timer=setInterval(tempo,180);if(s.sync<.5&&timer!==null){clearInterval(timer);timer=null;}
+  }
+  return {in:input,out,analyser,update,dispose(){if(timer!==null)clearInterval(timer);try{osc.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
+ }
+});
+let pumpUI=null;
+function mountPump(){
+ const el=document.querySelector('[data-afx="'+pumpId+'"]');if(!el||pumpUI)return;const cv=el.querySelector('.pump-display'),g=cv.getContext('2d');let slot=0,slots=[null,null];
+ const buttons=[...el.querySelectorAll('[data-pump-mode]')],toggles=[...el.querySelectorAll('[data-pump-toggle]')],ab=el.querySelector('[data-pump-ab]');
+ const clock=el.querySelector('[data-pump-clock]'),slotText=el.querySelector('[data-pump-slot]');
+ const clone=()=>({...state[pumpId]});
+ function paintPump(){const s=state[pumpId];for(const b of buttons)b.setAttribute('aria-pressed',String(+b.dataset.pumpMode===Math.round(s.mode)));for(const b of toggles)b.setAttribute('aria-pressed',String(s[b.dataset.pumpToggle]>=.5));ab.setAttribute('aria-pressed',String(slot===1));slotText.textContent=slot?'B':'A';clock.textContent=s.sync>=.5?`SYNC · ${pumpTempo()} BPM · ${pumpDivision(s)[0]}`:`FREE · ${pumpRate(s).toFixed(2)} Hz`;}
+ function resetAB(){slot=0;slots=[clone(),null];paintPump();}
+ for(const b of buttons)b.addEventListener('click',()=>set(pumpId,'mode',+b.dataset.pumpMode));for(const b of toggles)b.addEventListener('click',()=>{const k=b.dataset.pumpToggle;set(pumpId,k,state[pumpId][k]>=.5?0:1);});
+ ab.addEventListener('click',()=>{const now=clone();slots[slot]=now;slot=1-slot;const next=slots[slot]||now;state[pumpId]=normalize(definitions.get(pumpId),{...next,enabled:now.enabled});sync(pumpId);paint(pumpId);});
+ el.querySelector('[data-afx-reset]').addEventListener('click',resetAB);
+ for(const event of ['input','change'])document.getElementById('arpTempo')?.addEventListener(event,()=>{if(state[pumpId].sync>=.5){sync(pumpId);paint(pumpId);}});
+ pumpUI={paint:paintPump,externalLoad:resetAB};resetAB();
+ if(!g)return;
+ // The animation follows the actual gain-control signal when active. No audio graph for visuals alone.
+ let raf=0,visible=false,last=0,clockTime=0,previous=0;const samples=new Float32Array(256);const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ function active(){return el.open&&visible&&!document.hidden&&cv.getClientRects().length>0;}
+ function draw(ts){raf=0;if(!active()){previous=0;return;}const eco=document.getElementById('dbVisualQuality')?.value==='eco'||document.getElementById('dbInstrumentShell')?.dataset.livingQuality==='eco';const still=reduced.matches;const period=eco?100:33;
+  if(previous)clockTime+=Math.min(.1,(ts-previous)/1000);previous=ts;
+  if(ts-last>=period||still){last=ts;const b=cv.getBoundingClientRect(),scale=Math.min(devicePixelRatio||1,eco?1:1.5),w=Math.max(1,Math.round(b.width*scale)),h=Math.max(1,Math.round(b.height*scale));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+   const s=state[pumpId],fx=rack?.stages.get(pumpId)?.fx,wet=s.enabled&&s.mix>0&&!!fx;let val=1;
+   if(wet&&fx.analyser){fx.analyser.getFloatTimeDomainData(samples);val=clamp(samples[samples.length-1],0,1);}const power=wet?(1-val)*s.mix:0;
+   g.clearRect(0,0,w,h);const cx=w*.5,cy=h*.5;g.save();g.globalCompositeOperation='screen';
+   const count=eco?5:9;for(let i=0;i<count;i++){const q=wet?((i/count+clockTime*(.17+.25*pumpRate(s)))%1):i/count;const r=(.04+.47*q)*w;g.strokeStyle=i%2?`rgba(119,232,255,${(.09+power*.68)*(1-q)})`:`rgba(220,153,255,${(.10+power*.65)*(1-q)})`;g.lineWidth=Math.max(1,w*.0025);g.beginPath();g.ellipse(cx,cy,r,Math.min(h*.48,r*.33),0,0,Math.PI*2);g.stroke();}
+   const glow=g.createRadialGradient(cx,cy,0,cx,cy,Math.max(1,h*.37));glow.addColorStop(0,`rgba(230,250,255,${.08+power*.55})`);glow.addColorStop(1,'rgba(130,100,255,0)');g.fillStyle=glow;g.fillRect(0,0,w,h);g.restore();
+   // A tiny moving envelope trace shows the configured shape without replacing the chamber artwork.
+   g.beginPath();for(let i=0;i<=100;i++){const x=w*(.18+.64*i/100),y=h*(.86-.17*pumpShape(i/100,s));i?g.lineTo(x,y):g.moveTo(x,y);}g.strokeStyle=wet?'rgba(167,255,255,.9)':'rgba(206,220,242,.35)';g.lineWidth=Math.max(1,w*.0018);g.stroke();
+  }
+  if(!still)raf=requestAnimationFrame(draw);
+ }
+ function wake(){if(!raf&&active())raf=requestAnimationFrame(draw);}function sleep(){if(raf)cancelAnimationFrame(raf);raf=0;previous=0;}
+ el.addEventListener('toggle',()=>el.open?wake():sleep());document.addEventListener('visibilitychange',()=>document.hidden?sleep():wake());window.addEventListener('resize',wake,{passive:true});reduced.addEventListener?.('change',()=>{sleep();wake();});el.addEventListener('input',wake);el.addEventListener('click',wake);
+ if('IntersectionObserver'in window)new IntersectionObserver(e=>{visible=e[0].isIntersecting;visible?wake():sleep();}).observe(cv);else{visible=true;wake();}
+}
+
+
 // Separate living-eye layer. No audio nodes or polling needed for the animation.
 function dreadMount(){
  const el=document.querySelector('[data-afx="dreadSpace"]'),cv=el?.querySelector('.dread-display'),g=cv?.getContext('2d');if(!g)return;
@@ -267,4 +350,5 @@ function mountStompMemory(){
  stompMemory={paint:paintMemory,externalLoad};externalLoad();if(!available)message('User storage could not be read. Factory bank is available.');
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountStompMemory,{once:true});else mountStompMemory();
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountPump,{once:true});else mountPump();
 })();
