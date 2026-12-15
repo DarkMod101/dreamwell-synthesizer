@@ -142,12 +142,15 @@ function dreadMount(){
  }
  function active(){return el.open&&visible&&!document.hidden&&el.getClientRects().length>0;}
  function render(ts){raf=0;if(!active()){previous=0;return;}const eco=document.getElementById('dbVisualQuality')?.value==='eco'||document.getElementById('dbInstrumentShell')?.dataset.livingQuality==='eco';if(previous)clock+=Math.min(.10,(ts-previous)/1000);previous=ts;const still=reduce.matches;const interval=eco?100:50;
- if(ts-last>=interval||still){last=ts;const r=cv.getBoundingClientRect(),scale=Math.min(devicePixelRatio||1,eco?1:1.35),w=Math.max(1,Math.round(r.width*scale)),h=Math.max(1,Math.round(r.height*scale));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}g.clearRect(0,0,w,h);const portrait=r.width<=680,topH=h*(portrait?560/3400:420/1450),wet=el.dataset.wet==='true',t=still?0:clock;
+ if(ts-last>=interval||still){last=ts;const r=cv.getBoundingClientRect(),scale=Math.min(devicePixelRatio||1,eco?1:1.35),w=Math.max(1,Math.round(r.width*scale)),h=Math.max(1,Math.round(r.height*scale));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}g.clearRect(0,0,w,h);const portrait=getComputedStyle(el.querySelector('.afx-face-narrow')).display!=='none',topH=h*(portrait?560/3400:420/1450),wet=el.dataset.wet==='true',t=still?0:clock;
   for(const e of eyes)eye(e,e.x*w,e.y*topH,e.w*w,e.h*topH,t,wet,still);
   // Slow translucent fog veils only the viewing chamber; no flashing or sudden jumps.
   g.save();g.beginPath();g.rect(w*.13,topH*.40,w*.74,topH*.55);g.clip();for(let i=0;i<(eco?2:4);i++){const x=w*(.19+.62*(.5+.5*Math.sin(t*.11+i*2.2))),y=topH*(.68+.12*Math.sin(t*.09+i)),rad=w*(.14+i*.018),fog=g.createRadialGradient(x,y,0,x,y,rad);fog.addColorStop(0,wet?'rgba(147,170,162,.13)':'rgba(113,133,127,.08)');fog.addColorStop(1,'rgba(90,108,100,0)');g.fillStyle=fog;g.fillRect(x-rad,y-rad,rad*2,rad*2);}g.restore();
   // Embedded rail ornaments gain independent moving pupils, too.
-  for(const [j,x] of [.071,.929].entries()){const e=railEyes[j];eye(e,x*w,(topH+(h-topH-h*(portrait?105/3400:124/1450))*.51),w*.055,w*.027,t,wet,still);}eye(railEyes[2],w*.5,h*(portrait?.985:.956),w*.052,w*.025,t,wet,still);
+  // Measured apertures on each native faceplate, independent of the knob grid.
+  const sockets=portrait?[[86,1931,56,34],[1114,1931,56,34],[600,3334,72,39]]:[[120,874,88,48],[1552,874,88,48],[836,1369,116,52]];
+  const nativeW=portrait?1200:1672,nativeH=portrait?3400:1450;
+  for(const [j,[x,y,ew,eh]] of sockets.entries())eye(railEyes[j],x*w/nativeW,y*h/nativeH,ew*w/nativeW,eh*h/nativeH,t,wet,still);
  }
  if(!still)raf=requestAnimationFrame(render);
  }
