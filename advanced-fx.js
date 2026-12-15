@@ -1,6 +1,6 @@
 /* Dream Binder 15.8.0/1 — shared stereo insert, Vintage Verb. */
 (()=>{'use strict';
-const definitions=new Map(), state={}; let rack=null;
+const definitions=new Map(), state={}; let rack=null, stompMemory=null;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function smooth(p,v,c){const t=c.currentTime;p.cancelScheduledValues(t);p.setTargetAtTime(v,t,.022);}
 function normalize(d,p){const s={enabled:p?.enabled===true};for(const [k,a] of Object.entries(d.params)){const n=p?.[k]==null?NaN:Number(p[k]);s[k]=clamp(Number.isFinite(n)?n:a[2],a[0],a[1]);}return s;}
@@ -11,9 +11,9 @@ function sync(id){const stage=rack?.stages.get(id),d=definitions.get(id),s=state
  if(active){if(stage.timer!==null){clearTimeout(stage.timer);stage.timer=null;}if(!stage.fx){let fx;try{fx=d.build(c);stage.input.connect(fx.in);fx.out.connect(stage.wet);stage.fx=fx;}catch(e){if(fx){try{stage.input.disconnect(fx.in);fx.dispose();}catch(_){}}stage.error=true;s.enabled=false;smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);console.warn('Advanced FX bypassed',e);return;}}stage.error=false;stage.fx.update(s);smooth(stage.dry.gain,1-s.mix,c);smooth(stage.wet.gain,s.mix,c);
  }else{smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);if(stage.fx&&stage.timer===null)stage.timer=setTimeout(()=>{stage.timer=null;if(!state[id].enabled||state[id].mix===0)retire(stage);},180);}}
 function connect(ctx,out){if(rack){if(rack.ctx===ctx)return rack.input;for(const stage of rack.stages.values())retire(stage);}const input=ctx.createGain(),stages=new Map();let previous=input;for(const id of definitions.keys()){const i=ctx.createGain(),o=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();dry.gain.value=1;wet.gain.value=0;previous.connect(i);i.connect(dry);dry.connect(o);wet.connect(o);stages.set(id,{input:i,out:o,dry,wet,fx:null,timer:null,error:false});previous=o;}previous.connect(out);rack={ctx,input,stages};for(const id of definitions.keys()){sync(id);paint(id);}return input;}
-function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}}
+function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();}
 function set(id,key,value){const d=definitions.get(id);if(!d||!(key==='enabled'||Object.hasOwn(d.params,key)))return;state[id]=normalize(d,{...state[id],[key]:value});sync(id);paint(id);}
-function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}}
+function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='ultraMetalStomp')stompMemory?.paint();}
 function init(){for(const [id] of definitions){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)continue;el.querySelector('[data-afx-enable]')?.addEventListener('change',e=>set(id,'enabled',e.target.checked));for(const input of el.querySelectorAll('[data-param]'))input.addEventListener('input',()=>set(id,input.dataset.param,Number(input.value)));el.querySelector('[data-afx-reset]')?.addEventListener('click',()=>{state[id]=normalize(definitions.get(id));sync(id);paint(id);});paint(id);}}
 window.dbAdvancedFx={register,connect,snapshot,load,set};
 register('vintageVerb',{
@@ -190,4 +190,51 @@ function dreadMount(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',dreadMount,{once:true});else dreadMount();
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+
+// 15.8.6a — Stomp Memory. Isolated, event-driven factory and user library.
+function mountStompMemory(){
+ const id='ultraMetalStomp', el=document.querySelector('[data-afx="'+id+'"] .stomp-memory');if(!el||stompMemory)return;
+ const q=k=>el.querySelector('[data-stomp="'+k+'"]'), keys=['drive','tight','crush','character','tone','cabinet','output','mix'], families=['Tight','Industrial','Doom','Grind','Blackened','Lead'], storageKey='db.stompMemory.v1';
+ const fromArray=a=>Object.fromEntries(keys.map((k,i)=>[k,a[i]]));
+ const specs=[
+ ['Mechanical Djent',[.82,.95,.35,0,.62,.85,-5,1]],['Precision Hammer',[.68,1,.20,0,.72,.91,-4,.96]],['Razor Chug',[.91,.87,.56,0,.82,.70,-7,.96]],
+ ['Industrial War Machine',[.78,.65,.40,1,.48,.85,-4,1]],['Factory Collapse',[.92,.48,.76,1,.34,.62,-7,.95]],['Steel March',[.66,.82,.28,1,.58,.94,-3,.92]],
+ ['Doom Monolith',[.90,.15,.50,2,.25,.90,-6,.90]],['Abyss Weight',[.78,.06,.30,2,.15,.98,-5,1]],['Cathedral Crush',[.97,.28,.69,2,.38,.82,-8,.95]],
+ ['Grinder Core',[.95,.80,.90,3,.80,.55,-8,.85]],['Shred Furnace',[.83,.65,.74,3,.63,.78,-6,1]],['Machine Teeth',[.76,.98,.98,3,.90,.38,-9,.82]],
+ ['Frozen Blade',[.85,.90,.65,4,.88,.70,-6,.95]],['Ashen Ritual',[.79,.70,.48,4,.65,.91,-5,1]],['Void Razor',[.96,.98,.88,4,.98,.51,-9,.90]],
+ ['Lead Inferno',[.72,.45,.20,5,.65,.75,-3,.80]],['Burning Halo',[.61,.25,.10,5,.52,.94,-2,.88]],['Molten Scream',[.88,.60,.40,5,.82,.63,-6,.96]]
+ ];
+ const factory=specs.map(([name,a],i)=>({id:'f'+i,name,params:fromArray(a),user:false}));
+ const cleanName=v=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().replace(/\s+/g,' ').slice(0,36);
+ const cleanParams=raw=>{if(!raw||!keys.every(k=>typeof raw[k]==='number'&&Number.isFinite(raw[k])))return null;const out={};for(const k of keys){const [lo,hi]=definitions.get(id).params[k];const step=k==='character'?1:k==='output'?.5:.01;const v=clamp(raw[k],lo,hi);out[k]=Number((Math.round(v/step)*step).toFixed(2));}return out;};
+ const equal=(a,b)=>keys.every(k=>Math.abs(a[k]-b[k])<1e-6), live=()=>Object.fromEntries(keys.map(k=>[k,state[id][k]]));
+ let users=[], active={id:null,name:'Manual Stomp',params:live()}, previous=null, nextId=0, mode='', pendingDelete=null;
+ let available=true;try{const raw=localStorage.getItem(storageKey);if(raw){const data=JSON.parse(raw);if(!Array.isArray(data))throw Error('invalid library');const seen=new Set();for(const u of data.slice(0,128)){const name=cleanName(u?.name),params=cleanParams(u?.params);if(name&&params&&typeof u.id==='string'&&/^u[\w-]+$/.test(u.id)&&!seen.has(u.id)){seen.add(u.id);users.push({id:u.id,name,params,user:true});}}}}catch(e){available=false;}
+ const library=()=>[...factory,...users], get=x=>library().find(p=>p.id===x), clone=p=>({id:p.id,name:p.name,params:{...p.params}});
+ function message(s=''){q('message').textContent=s;}
+ function persist(next){try{localStorage.setItem(storageKey,JSON.stringify(next));users=next;available=true;return true;}catch(e){available=false;message('Storage unavailable. No library changes were saved.');return false;}}
+ function paintMemory(){const list=library(), i=list.findIndex(p=>p.id===active.id), changed=!equal(live(),active.params);q('name').textContent=active.name;q('bank').textContent=i<0?'LIVE SETTINGS':list[i].user?'USER BANK':'FACTORY BANK';q('number').textContent=i<0?'--':list[i].user?`${String(i-factory.length+1).padStart(2,'0')} / ${users.length}`:`${String(i+1).padStart(2,'0')} / 18`;q('family').textContent=families[Math.round(state[id].character)]||'Tight';q('edited').textContent=changed?'● EDITED':'READY';el.dataset.edited=String(changed);q('previous').disabled=!previous;q('current').disabled=!changed;q('update').disabled=!get(active.id)?.user;}
+ function apply(params){state[id]=normalize(definitions.get(id),{...params,enabled:state[id].enabled});sync(id);paint(id);}
+ function entry(){return {base:clone(active),values:live()};}
+ function selectPreset(p){if(!p)return;if(active.id!==p.id||!equal(live(),p.params))previous=entry();active=clone(p);apply(active.params);message();}
+ function step(n){const list=library(),i=list.findIndex(p=>p.id===active.id);selectPreset(list[i<0?(n>0?0:list.length-1):(i+n+list.length)%list.length]);}
+ function browse(){const select=q('browse'), before=select.value;select.replaceChildren();for(let i=0;i<families.length;i++){const group=document.createElement('optgroup');group.label=families[i]+' · Factory';for(const p of factory.filter(p=>p.params.character===i)){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;group.append(opt);}select.append(group);}const group=document.createElement('optgroup');group.label='User Stomps';for(const p of users){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;group.append(opt);}if(users.length)select.append(group);select.value=get(before)?before:get(active.id)?active.id:factory[0].id;manage();}
+ function manage(){const user=!!get(q('browse').value)?.user;q('rename').disabled=q('delete').disabled=!user;q('renamePanel').hidden=q('deletePanel').hidden=true;pendingDelete=null;}
+ function close(){mode='';q('editor').hidden=true;q('save').setAttribute('aria-expanded','false');q('load').setAttribute('aria-expanded','false');}
+ function show(which){if(mode===which){close();return;}mode=which;q('editor').hidden=false;q('savePanel').hidden=which!=='save';q('loadPanel').hidden=which!=='load';q('editorTitle').textContent=which==='save'?'SAVE USER STOMP':'STOMP LIBRARY';q('save').setAttribute('aria-expanded',String(which==='save'));q('load').setAttribute('aria-expanded',String(which==='load'));message();if(which==='save')q('saveName').value=get(active.id)?.user?active.name:'';else browse();paintMemory();}
+ function validName(input,except){const name=cleanName(input);if(!name){message('Enter a Stomp name.');return null;}if(library().some(p=>p.id!==except&&p.name.toLowerCase()===name.toLowerCase())){message('That name already exists. Choose another.');return null;}return name;}
+ const click=(k,f)=>q(k).addEventListener('click',f);
+ click('left',()=>step(-1));click('right',()=>step(1));click('previous',()=>{if(!previous)return;const p=previous;previous=entry();active=clone(p.base);apply(p.values);message('Previous sound recalled.');});click('current',()=>{apply(active.params);message('Current Stomp restored.');});
+ click('save',()=>show('save'));click('load',()=>show('load'));click('close',close);q('browse').addEventListener('change',manage);
+ click('saveConfirm',()=>{const name=validName(q('saveName').value);if(!name)return;if(users.length>=128){message('User bank is full (128 Stomps).');return;}let uid;do{uid='u'+Date.now().toString(36)+'-'+(++nextId).toString(36);}while(get(uid));const p={id:uid,name,params:cleanParams(live()),user:true};if(!persist([...users,p]))return;previous=entry();active=clone(p);paintMemory();close();message('User Stomp saved.');});
+ click('update',()=>{const p=get(active.id);if(!p?.user)return;const updated={...p,params:cleanParams(live())};if(!persist(users.map(x=>x.id===p.id?updated:x)))return;previous=entry();active=clone(updated);paintMemory();close();message('User Stomp updated.');});
+ click('recall',()=>{const p=get(q('browse').value);if(p){selectPreset(p);close();message('Stomp loaded.');}});
+ click('rename',()=>{const p=get(q('browse').value);if(!p?.user)return;q('deletePanel').hidden=true;q('renamePanel').hidden=false;q('renameName').value=p.name;});
+ click('renameConfirm',()=>{const p=get(q('browse').value);if(!p?.user)return;const name=validName(q('renameName').value,p.id);if(!name)return;if(!persist(users.map(x=>x.id===p.id?{...x,name}:x)))return;if(active.id===p.id)active.name=name;if(previous?.base.id===p.id)previous.base.name=name;browse();paintMemory();message('User Stomp renamed.');});
+ click('delete',()=>{const p=get(q('browse').value);if(!p?.user)return;pendingDelete=p.id;q('renamePanel').hidden=true;q('deleteQuestion').textContent='Delete '+p.name+'?';q('deletePanel').hidden=false;});click('deleteCancel',manage);
+ click('deleteConfirm',()=>{const p=get(pendingDelete);if(!p?.user)return;if(!persist(users.filter(x=>x.id!==p.id)))return;if(active.id===p.id)active={id:null,name:'Manual Stomp',params:live()};if(previous?.base.id===p.id)previous.base={...previous.base,id:null,name:'Manual Stomp'};browse();paintMemory();message('User Stomp deleted. Sound unchanged.');});
+ function externalLoad(){const match=library().find(p=>equal(p.params,live()));active=match?clone(match):{id:null,name:'Instrument Settings',params:live()};previous=null;paintMemory();}
+ stompMemory={paint:paintMemory,externalLoad};externalLoad();if(!available)message('User storage could not be read. Factory bank is available.');
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountStompMemory,{once:true});else mountStompMemory();
 })();
