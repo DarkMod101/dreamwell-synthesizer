@@ -151,6 +151,14 @@ register('ultraMetalStomp',{
 // 15.8.7 — Transcendental Pump: bounded rhythmic gain shaping, stereo phase and live control-signal visualization.
 const pumpId='transcendentalPump',pumpModes=['CYCLE','GATE','DUCK','BREATHE'];
 const pumpWaveNames=['Auto','Sine','Triangle','Square','Rise','Fall','Pulse'];
+const pumpDestNames=['AMP','FILTER','HARMONIC','FUSION'];
+let pumpClock=null;
+const currentPumpFx=()=>rack?.stages.get(pumpId)?.fx;
+Object.assign(window.dbAdvancedFx,{
+ pumpClockStart(ctx,at){pumpClock={ctx,at};currentPumpFx()?.clockChanged();},
+ pumpClockStop(){pumpClock=null;currentPumpFx()?.clockChanged();},
+ pumpNote(ctx,at){const fx=currentPumpFx();if(fx&&(!ctx||ctx===rack.ctx))fx.note(at);}
+});
 const pumpDivs=[['1/1',.25],['1/2',.5],['1/4',1],['1/8',2],['1/8T',3],['1/16',4],['1/32',8]];
 const pumpTempo=()=>clamp(Number(document.getElementById('arpTempo')?.value)||100,40,220);
 const pumpDivision=s=>pumpDivs[Math.round(s.speed*(pumpDivs.length-1))];
@@ -193,39 +201,73 @@ function pumpShape(phase,s){
  // Resonance adds a decaying train of ripples, not resonant EQ or extra output gain.
  const ripple=s.resonance*.24*Math.pow(Math.sin(Math.PI*p),2)*Math.pow(Math.sin(Math.PI*p*(3+Math.round(s.wave*4))),2)*(1-p);
  atten=clamp(Math.pow(clamp(atten,0,1),1.65-1.15*s.intensity)+ripple*(1-atten),0,1);
+ // Repeat adds evenly spaced secondary impulses without changing the primary clock.
+ const repeat=Math.round(s.repeat||0);
+ if(repeat>0){const q=(p*(repeat+1))%1;const hit=ease(q/.07)*(1-ease((q-.12-.20*s.pulse)/(.10+.24*s.release)));atten=1-(1-atten)*(1-(.30+.48*s.intensity)*hit);}
  return clamp(1-s.depth*atten,0,1);
 }
 register(pumpId,{
- params:{depth:[0,1,.72],speed:[0,1,.55],pulse:[0,1,.46],wave:[0,1,.50],resonance:[0,1,.25],release:[0,1,.55],intensity:[0,1,.65],mix:[0,1,.80],mode:[0,3,0],sync:[0,1,0],link:[0,1,1],shapeType:[0,6,0]},
+ params:{depth:[0,1,.72],speed:[0,1,.55],pulse:[0,1,.46],wave:[0,1,.50],resonance:[0,1,.25],release:[0,1,.55],intensity:[0,1,.65],mix:[0,1,.80],mode:[0,3,0],sync:[0,1,0],link:[0,1,1],shapeType:[0,6,0],destination:[0,3,0],repeat:[0,3,0],phaseLock:[0,1,0],noteTrigger:[0,1,0]},
  format:(k,v)=>k==='speed'?(state[pumpId].sync>=.5?pumpDivision(state[pumpId])[0]:pumpRate(state[pumpId]).toFixed(2)+' Hz'):Math.round(v*100)+'%',
  build(c){
   const nodes=[],make=(t,...a)=>{const n=c[t](...a);nodes.push(n);return n;},gain=v=>{const n=make('createGain');n.gain.value=v;return n;};
   const input=gain(1);input.channelCount=2;input.channelCountMode='explicit';input.channelInterpretation='speakers';
-  const split=make('createChannelSplitter',2),merge=make('createChannelMerger',2),left=gain(0),right=gain(0),out=gain(1);
-  input.connect(split);split.connect(left,0);split.connect(right,1);left.connect(merge,0,0);right.connect(merge,0,1);merge.connect(out);
-  const osc=make('createOscillator');osc.type='sawtooth';const shape=make('createWaveShaper'),lp=make('createBiquadFilter');lp.type='lowpass';lp.frequency.value=80;lp.Q.value=-3;
+  const split=make('createChannelSplitter',2),merge=make('createChannelMerger',2),out=gain(1);
+  input.connect(split);merge.connect(out);
+  const shape=make('createWaveShaper'),lp=make('createBiquadFilter');lp.type='lowpass';lp.frequency.value=80;lp.Q.value=-3;
   const lag=make('createDelay',2),direct=gain(1),offset=gain(0),rightControl=gain(1),analyser=make('createAnalyser');analyser.fftSize=256;analyser.smoothingTimeConstant=0;
-  osc.connect(shape);shape.connect(lp);lp.connect(left.gain);lp.connect(direct);lp.connect(lag);lag.connect(offset);direct.connect(rightControl);offset.connect(rightControl);rightControl.connect(right.gain);lp.connect(analyser);
-  let last='',settings=null,rate=-1,timer=null;const offline=typeof OfflineAudioContext!=='undefined'&&c instanceof OfflineAudioContext;
-  function tempo(){if(!settings)return;const hz=pumpRate(settings);if(Math.abs(rate-hz)<1e-6)return;rate=hz;if(!started){osc.frequency.value=hz;lag.delayTime.value=Math.min(1.95,.25/hz);}else{smooth(osc.frequency,hz,c);smooth(lag.delayTime,Math.min(1.95,.25/hz),c);}}
-  let started=false;
-  function update(s){settings={...s};const key=['depth','pulse','wave','resonance','release','intensity','mode','shapeType'].map(k=>s[k]).join('|');if(last!==key){last=key;const a=new Float32Array(2049);for(let i=0;i<a.length;i++)a[i]=pumpShape(i/(a.length-1),s);shape.curve=a;}
-   tempo();if(!started){direct.gain.value=s.link>=.5?1:0;offset.gain.value=s.link>=.5?0:1;osc.start();started=true;}else{smooth(direct.gain,s.link>=.5?1:0,c);smooth(offset.gain,s.link>=.5?0:1,c);}
+  shape.connect(lp);lp.connect(direct);lp.connect(lag);lag.connect(offset);direct.connect(rightControl);offset.connect(rightControl);lp.connect(analyser);
+  const controlBus=make('createGain');controlBus.connect(shape);
+  const channels=[];
+  // Unity branches preserve the original amplitude path when the new destinations are off.
+  const maxHz=Math.min(18000,c.sampleRate*.42),range=1200*Math.log2(maxHz/180);
+  const curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=2*i/(curve.length-1)-1;curve[i]=Math.tanh(3.2*x)/Math.tanh(3.2);}
+  for(let i=0;i<2;i++){
+   const ctl=i?rightControl:lp,fd=gain(1),fw=gain(0),f=make('createBiquadFilter'),fm=gain(0),fs=gain(1),hd=gain(1),hw=gain(0),hs=gain(1),sh=make('createWaveShaper'),hm=gain(0),hm2=gain(0),amp=gain(1),am=gain(0);
+   f.type='lowpass';f.frequency.value=180;f.Q.value=-3;f.detune.value=range;sh.curve=curve;sh.oversample='2x';
+   split.connect(fd,i);split.connect(f,i);fd.connect(fs);f.connect(fw);fw.connect(fs);ctl.connect(fm);fm.connect(f.detune);
+   fs.connect(hd);hd.connect(hs);fs.connect(sh);sh.connect(hw);hw.connect(hs);ctl.connect(hm);hm.connect(hd.gain);ctl.connect(hm2);hm2.connect(hw.gain);
+   hs.connect(amp);ctl.connect(am);am.connect(amp.gain);amp.connect(merge,0,i);
+   channels.push({fd,fw,f,fm,hd,hw,hm,hm2,amp,am});
+  }
+  let last='',settings=null,rate=-1,timer=null,source=null,sourceGain=null,ramp=null,kind='',lastAnchor=null;const offline=typeof OfflineAudioContext!=='undefined'&&c instanceof OfflineAudioContext;
+  function anchor(){return settings?.sync>=.5&&settings?.phaseLock>=.5&&pumpClock?.ctx===c?pumpClock:null;}
+  function makeRamp(){if(ramp)return ramp;ramp=c.createBuffer(1,c.sampleRate,c.sampleRate);const d=ramp.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=2*i/d.length-1;return ramp;}
+  function restart(at,phase,useRamp){const now=c.currentTime,t=Math.max(now,at),old=source,oldGain=sourceGain,n=useRamp?c.createBufferSource():c.createOscillator(),g=c.createGain();
+   if(useRamp){n.buffer=makeRamp();n.loop=true;n.playbackRate.value=rate;}else{n.type='sawtooth';n.frequency.value=rate;}
+   n.connect(g);g.connect(controlBus);g.gain.value=old?0:1;
+   if(old){if(oldGain.gain.cancelAndHoldAtTime)oldGain.gain.cancelAndHoldAtTime(t);else oldGain.gain.cancelScheduledValues(t);oldGain.gain.linearRampToValueAtTime(0,t+.008);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.008);try{old.stop(t+.01);}catch(_){}old.onended=()=>{try{old.disconnect();oldGain.disconnect();}catch(_){}};}
+   if(useRamp)n.start(t,((phase%1)+1)%1);else n.start(t);source=n;sourceGain=g;kind=useRamp?'ramp':'osc';
+  }
+  function resetAt(at){const t=Math.max(c.currentTime,Number.isFinite(at)?at:c.currentTime);restart(t,Math.max(0,t-(Number.isFinite(at)?at:t))*rate,true);}
+  function tempo(force=false){if(!settings)return;const hz=pumpRate(settings),a=anchor(),wantRamp=!!a||settings.noteTrigger>=.5;
+   const initial=!source,changed=Math.abs(rate-hz)>1e-6;rate=hz;
+   if(!source||force||a!==lastAnchor||(wantRamp&&kind!=='ramp')||(!wantRamp&&kind!=='osc')){
+    const t=a?Math.max(c.currentTime,a.at):c.currentTime,phase=a?(t-a.at)*hz:0;restart(t,phase,wantRamp);
+   }else if(changed){if(a){const t=Math.max(c.currentTime,a.at);restart(t,(t-a.at)*hz,true);}else smooth(kind==='ramp'?source.playbackRate:source.frequency,hz,c);}
+   lastAnchor=a;if(changed){if(offline||initial)lag.delayTime.value=Math.min(1.95,.25/hz);else smooth(lag.delayTime,Math.min(1.95,.25/hz),c);}
+  }
+  function update(s){const first=!settings;settings={...s};const key=['depth','pulse','wave','resonance','release','intensity','mode','shapeType','repeat'].map(k=>s[k]).join('|');if(last!==key){last=key;const a=new Float32Array(2049);for(let i=0;i<a.length;i++)a[i]=pumpShape(i/(a.length-1),s);shape.curve=a;}
+   const dest=Math.round(s.destination),a=dest===0||dest===3,f=dest===1||dest===3,h=dest===2||dest===3,filterOn=f&&s.depth>0,amount=h?(.35+.55*s.intensity):0;
+   const setParam=(param,v)=>{if(first)param.value=v;else smooth(param,v,c);};
+   for(const x of channels){setParam(x.fd.gain,filterOn?0:1);setParam(x.fw.gain,filterOn?1:0);setParam(x.f.detune,filterOn?0:range);setParam(x.fm.gain,filterOn?range:0);
+    setParam(x.hd.gain,1-amount);setParam(x.hm.gain,amount);setParam(x.hw.gain,amount);setParam(x.hm2.gain,-amount);setParam(x.amp.gain,a?0:1);setParam(x.am.gain,a?1:0);}
+   setParam(direct.gain,s.link>=.5?1:0);setParam(offset.gain,s.link>=.5?0:1);tempo();
    if(!offline&&s.sync>=.5&&timer===null)timer=setInterval(tempo,180);if(s.sync<.5&&timer!==null){clearInterval(timer);timer=null;}
   }
-  return {in:input,out,analyser,update,dispose(){if(timer!==null)clearInterval(timer);try{osc.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
+  return {in:input,out,analyser,update,clockChanged(){tempo();},note(at){if(settings?.noteTrigger>=.5&&!anchor())resetAt(at);},dispose(){if(timer!==null)clearInterval(timer);try{source?.stop();source?.disconnect();sourceGain?.disconnect();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
  }
 });
 let pumpUI=null;
 function mountPump(){
  const el=document.querySelector('[data-afx="'+pumpId+'"]');if(!el||pumpUI)return;const cv=el.querySelector('.pump-display'),g=cv.getContext('2d');let slot=0,slots=[null,null];
- const waveButtons=[...el.querySelectorAll('[data-pump-shape]')];
+ const waveButtons=[...el.querySelectorAll('[data-pump-shape]')],destButtons=[...el.querySelectorAll('[data-pump-dest]')],repeatButtons=[...el.querySelectorAll('[data-pump-repeat]')];
  const buttons=[...el.querySelectorAll('[data-pump-mode]')],toggles=[...el.querySelectorAll('[data-pump-toggle]')],ab=el.querySelector('[data-pump-ab]');
  const clock=el.querySelector('[data-pump-clock]'),slotText=el.querySelector('[data-pump-slot]');
  const clone=()=>({...state[pumpId]});
- function paintPump(){const s=state[pumpId];for(const b of waveButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpShape===Math.round(s.shapeType)));for(const b of buttons)b.setAttribute('aria-pressed',String(+b.dataset.pumpMode===Math.round(s.mode)));for(const b of toggles)b.setAttribute('aria-pressed',String(s[b.dataset.pumpToggle]>=.5));ab.setAttribute('aria-pressed',String(slot===1));slotText.textContent=slot?'B':'A';clock.textContent=s.sync>=.5?`SYNC · ${pumpTempo()} BPM · ${pumpDivision(s)[0]}`:`FREE · ${pumpRate(s).toFixed(2)} Hz`;}
+ function paintPump(){const s=state[pumpId];for(const b of destButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpDest===Math.round(s.destination)));for(const b of repeatButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpRepeat===Math.round(s.repeat)));for(const b of waveButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpShape===Math.round(s.shapeType)));for(const b of buttons)b.setAttribute('aria-pressed',String(+b.dataset.pumpMode===Math.round(s.mode)));for(const b of toggles)b.setAttribute('aria-pressed',String(s[b.dataset.pumpToggle]>=.5));ab.setAttribute('aria-pressed',String(slot===1));slotText.textContent=slot?'B':'A';clock.textContent=s.sync>=.5?`SYNC · ${pumpTempo()} BPM · ${pumpDivision(s)[0]}`:`FREE · ${pumpRate(s).toFixed(2)} Hz`;}
  function resetAB(){slot=0;slots=[clone(),null];paintPump();}
- for(const b of waveButtons)b.addEventListener('click',()=>set(pumpId,'shapeType',+b.dataset.pumpShape));
+ for(const b of waveButtons)b.addEventListener('click',()=>set(pumpId,'shapeType',+b.dataset.pumpShape));for(const b of destButtons)b.addEventListener('click',()=>set(pumpId,'destination',+b.dataset.pumpDest));for(const b of repeatButtons)b.addEventListener('click',()=>set(pumpId,'repeat',+b.dataset.pumpRepeat));
  for(const b of buttons)b.addEventListener('click',()=>set(pumpId,'mode',+b.dataset.pumpMode));for(const b of toggles)b.addEventListener('click',()=>{const k=b.dataset.pumpToggle;set(pumpId,k,state[pumpId][k]>=.5?0:1);});
  ab.addEventListener('click',()=>{const now=clone();pumpMemory?.beforeSlot(slot);slots[slot]=now;slot=1-slot;const next=slots[slot]||now;state[pumpId]=normalize(definitions.get(pumpId),{...next,enabled:now.enabled});sync(pumpId);paint(pumpId);pumpMemory?.afterSlot(slot);});
  el.querySelector('[data-afx-reset]').addEventListener('click',()=>{resetAB();pumpMemory?.externalLoad();});
@@ -377,33 +419,34 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 function mountPumpMemory(){
  const id='transcendentalPump', el=document.querySelector('[data-afx="'+id+'"] .pump-memory');if(!el||pumpMemory)return;
  const dialog=document.getElementById('dbPumpNavigator');if(!dialog)return;
- const q=k=>el.querySelector('[data-pump="'+k+'"]')||dialog.querySelector('[data-pump="'+k+'"]'), keys=['depth','speed','pulse','wave','resonance','release','intensity','mix','mode','sync','link','shapeType'], families=['Cycle','Gate','Duck','Breathe'], storageKey='db.pumpMemory.v1';
- const fromArray=a=>Object.fromEntries(keys.map((k,i)=>[k,a[i]]));
+ const q=k=>el.querySelector('[data-pump="'+k+'"]')||dialog.querySelector('[data-pump="'+k+'"]'), keys=['depth','speed','pulse','wave','resonance','release','intensity','mix','mode','sync','link','shapeType','destination','repeat','phaseLock','noteTrigger'], families=['Cycle','Gate','Duck','Breathe'], storageKey='db.pumpMemory.v1';
+ const fromArray=a=>Object.fromEntries(keys.map((k,i)=>[k,a[i]??definitions.get(id).params[k][2]]));
  const specs=[["Transcendental Trance",[0.8,0.33,0.46,0.42,0.3,0.68,0.8,1.0,0,1,1,1]],["Bullet Time",[0.9,0.28,0.32,0.55,0.95,0.76,0.7,0.85,0,0,0,2]],["Resonant Flight",[0.65,0.5,0.55,0.38,0.6,0.65,0.55,0.9,0,1,1,4]],["Neon Orbit",[0.48,0.33,0.43,0.58,0.75,0.8,0.36,0.65,0,1,0,1]],["Industrial Pulse",[1.0,0.75,0.38,0.42,0.2,0.12,0.95,1.0,1,1,1,3]],["Machine Gate",[0.96,0.83,0.48,0.35,0.15,0.08,0.9,1.0,1,1,1,3]],["Fractured Time",[0.85,0.67,0.23,0.52,0.8,0.24,0.75,0.9,1,1,0,6]],["Stutter Portal",[0.75,1.0,0.13,0.32,0.45,0.1,0.85,0.85,1,1,1,6]],["Celestial Sidechain",[0.9,0.33,0.4,0.48,0.15,0.74,0.85,1.0,2,1,1,4]],["Four on the Floor",[1.0,0.33,0.45,0.45,0.05,0.72,0.9,1.0,2,1,1,4]],["Deep Recovery",[0.85,0.33,0.7,0.62,0.2,0.95,0.6,1.0,2,1,1,4]],["Afterglow Duck",[0.62,0.5,0.38,0.32,0.48,0.79,0.5,0.85,2,1,0,5]],["Breathing Dimensions",[0.65,0.12,0.65,0.3,0.55,0.88,0.4,0.7,3,0,0,1]],["Astral Inhale",[0.48,0.05,0.73,0.24,0.32,0.94,0.2,0.75,3,0,1,2]],["Luminous Tide",[0.8,0.17,0.55,0.4,0.55,0.82,0.45,0.85,3,0,1,5]],["Floating Sanctuary",[0.35,0.0,0.8,0.18,0.25,0.92,0.15,0.65,3,0,0,1]]];
+ specs.push(...[["Anthem Ascension",[0.85,0.33,0.45,0.42,0.25,0.7,0.8,1,2,1,1,4,0,0,1,0]],["Resonant Wobble",[0.9,0.5,0.5,0.44,0.4,0.48,0.8,1,0,1,1,1,1,0,1,0]],["Neon Repeater",[0.8,0.33,0.28,0.43,0.1,0.22,0.86,1,1,1,1,6,0,3,1,0]],["Dimensional Hoover",[0.88,0.5,0.55,0.58,0.36,0.45,0.85,0.9,0,1,0,2,3,1,1,0]],["Fractal Bass",[0.92,0.67,0.45,0.55,0.43,0.38,0.95,1,0,1,1,3,2,1,1,0]],["Industrial Heartbeat",[0.94,0.33,0.32,0.58,0.36,0.24,0.95,0.95,1,1,1,6,3,1,1,0]],["Hyperspace Motion",[0.75,0.5,0.54,0.32,0.65,0.7,0.65,0.85,0,1,0,2,1,2,1,0]],["Transcendence",[0.82,0.18,0.67,0.36,0.55,0.85,0.68,0.85,3,0,0,1,3,0,0,1]]]);
  const factory=specs.map(([name,a],i)=>({id:'f'+i,name,params:fromArray(a),user:false}));
  const cleanName=v=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().replace(/\s+/g,' ').slice(0,36);
- const cleanParams=raw=>{if(!raw||!keys.every(k=>(k==='shapeType'&&raw[k]==null)||(typeof raw[k]==='number'&&Number.isFinite(raw[k]))))return null;const out={};for(const k of keys){const [lo,hi]=definitions.get(id).params[k];const step=['mode','sync','link','shapeType'].includes(k)?1:.01;const v=clamp(raw[k]??0,lo,hi);out[k]=Number((Math.round(v/step)*step).toFixed(2));}return out;};
+ const cleanParams=raw=>{if(!raw||!keys.every(k=>(['shapeType','destination','repeat','phaseLock','noteTrigger'].includes(k)&&raw[k]==null)||(typeof raw[k]==='number'&&Number.isFinite(raw[k]))))return null;const out={};for(const k of keys){const [lo,hi]=definitions.get(id).params[k];const step=['mode','sync','link','shapeType','destination','repeat','phaseLock','noteTrigger'].includes(k)?1:.01;const v=clamp(raw[k]??0,lo,hi);out[k]=Number((Math.round(v/step)*step).toFixed(2));}return out;};
  const equal=(a,b)=>keys.every(k=>Math.abs(a[k]-b[k])<1e-6), live=()=>Object.fromEntries(keys.map(k=>[k,state[id][k]]));
  let users=[], active={id:null,name:'Manual Pump',params:live()}, previous=null, nextId=0, mode='', pendingDelete=null, bank='all';
  let available=true;try{const raw=localStorage.getItem(storageKey);if(raw){const data=JSON.parse(raw);if(!Array.isArray(data))throw Error('invalid library');const seen=new Set();for(const u of data.slice(0,128)){const name=cleanName(u?.name),params=cleanParams(u?.params);if(name&&params&&typeof u.id==='string'&&/^u[\w-]+$/.test(u.id)&&!seen.has(u.id)){seen.add(u.id);users.push({id:u.id,name,params,user:true});}}}}catch(e){available=false;}
  const library=()=>[...factory,...users], get=x=>library().find(p=>p.id===x), clone=p=>({id:p.id,name:p.name,params:{...p.params}});
  function message(s=''){q('message').textContent=s;q('dialogMessage').textContent=s;}
  function persist(next){try{localStorage.setItem(storageKey,JSON.stringify(next));users=next;available=true;return true;}catch(e){available=false;message('Storage unavailable. No library changes were saved.');return false;}}
- function paintMemory(){const list=library(), i=list.findIndex(p=>p.id===active.id), changed=!equal(live(),active.params);q('name').textContent=active.name;q('bank').textContent=i<0?'LIVE SETTINGS':list[i].user?'USER BANK':'FACTORY BANK';q('number').textContent=i<0?'--':list[i].user?`${String(i-factory.length+1).padStart(2,'0')} / ${users.length}`:`${String(i+1).padStart(2,'0')} / ${factory.length}`;q('family').textContent=(families[Math.round(state[id].mode)]||'Cycle')+' · '+pumpWaveNames[Math.round(state[id].shapeType)];q('edited').textContent=changed?'● EDITED':'READY';el.dataset.edited=String(changed);q('previous').disabled=!previous;q('current').disabled=!changed;q('update').disabled=!get(active.id)?.user;}
+ function paintMemory(){const list=library(), i=list.findIndex(p=>p.id===active.id), changed=!equal(live(),active.params);q('name').textContent=active.name;q('bank').textContent=i<0?'LIVE SETTINGS':list[i].user?'USER BANK':'FACTORY BANK';q('number').textContent=i<0?'--':list[i].user?`${String(i-factory.length+1).padStart(2,'0')} / ${users.length}`:`${String(i+1).padStart(2,'0')} / ${factory.length}`;q('family').textContent=(families[Math.round(state[id].mode)]||'Cycle')+' · '+pumpWaveNames[Math.round(state[id].shapeType)]+' · '+pumpDestNames[Math.round(state[id].destination)];q('edited').textContent=changed?'● EDITED':'READY';el.dataset.edited=String(changed);q('previous').disabled=!previous;q('current').disabled=!changed;q('update').disabled=!get(active.id)?.user;}
  function apply(params){state[id]=normalize(definitions.get(id),{...params,enabled:state[id].enabled});sync(id);paint(id);}
  function entry(){return {base:clone(active),values:live()};}
  function selectPreset(p){if(!p)return;if(active.id!==p.id||!equal(live(),p.params))previous=entry();active=clone(p);apply(active.params);message();}
  function step(n){const list=library(),i=list.findIndex(p=>p.id===active.id);selectPreset(list[i<0?(n>0?0:list.length-1):(i+n+list.length)%list.length]);}
  function renderResults(){
   const term=q('search').value.trim().toLowerCase(), filter=q('filter').value;
-  const list=library().filter(p=>(bank==='all'||(bank==='user')===p.user)&&(filter==='all'||String(p.params.mode)===filter)&&(!term||(p.name+' '+families[p.params.mode]+' '+pumpWaveNames[p.params.shapeType]).toLowerCase().includes(term)));
+  const list=library().filter(p=>(bank==='all'||(bank==='user')===p.user)&&(filter==='all'||String(p.params.mode)===filter)&&(!term||(p.name+' '+families[p.params.mode]+' '+pumpWaveNames[p.params.shapeType]+' '+pumpDestNames[p.params.destination]).toLowerCase().includes(term)));
   const select=q('browse'), before=select.value;select.replaceChildren();
   for(const p of list){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;select.append(opt);}
   select.value=list.some(p=>p.id===before)?before:list.some(p=>p.id===active.id)?active.id:'';
   const target=q('results');target.replaceChildren();
   for(const p of list){const btn=document.createElement('button');btn.type='button';btn.className='pump-nav-row';btn.dataset.presetId=p.id;btn.setAttribute('aria-pressed',String(p.id===select.value));
    const title=document.createElement('span');title.className='pump-nav-row-name';title.textContent=p.name;
-   const meta=document.createElement('span');meta.className='pump-nav-row-meta';meta.textContent=families[p.params.mode]+' · '+pumpWaveNames[p.params.shapeType]+' · '+(p.user?'USER':'FACTORY')+(p.id===active.id?' · CURRENT':'');btn.append(title,meta);
+   const meta=document.createElement('span');meta.className='pump-nav-row-meta';meta.textContent=families[p.params.mode]+' · '+pumpWaveNames[p.params.shapeType]+' · '+pumpDestNames[p.params.destination]+' · '+(p.user?'USER':'FACTORY')+(p.id===active.id?' · CURRENT':'');btn.append(title,meta);
    btn.addEventListener('click',()=>{select.value=p.id;manage();});target.append(btn);}
   if(!list.length){const empty=document.createElement('p');empty.className='pump-nav-empty';empty.textContent=bank==='user'&&!users.length?'No custom Pumps yet. Use Save Pump to create your first.':'No matching Pumps. Try another search or filter.';target.append(empty);}
   q('count').textContent=`${list.length} ${list.length===1?'PUMP':'PUMPS'} · ${users.length}/128 USER SLOTS`;
@@ -412,7 +455,7 @@ function mountPumpMemory(){
  function browse(){renderResults();}
  function manage(){const p=get(q('browse').value),user=!!p?.user;q('recall').disabled=!p;q('rename').disabled=q('delete').disabled=!user;q('renamePanel').hidden=q('deletePanel').hidden=true;pendingDelete=null;
   for(const btn of q('results').querySelectorAll('[data-preset-id]'))btn.setAttribute('aria-pressed',String(btn.dataset.presetId===p?.id));
-  q('selected').textContent=p?`${p.name} · ${families[p.params.mode]} | Depth ${Math.round(p.params.depth*100)}% · Speed ${p.params.sync?pumpDivision(p.params)[0]:pumpRate(p.params).toFixed(2)+' Hz'} · Pulse ${Math.round(p.params.pulse*100)}% · Shape ${pumpWaveNames[p.params.shapeType]} · Curve ${Math.round(p.params.wave*100)}% · Resonance ${Math.round(p.params.resonance*100)}% · Release ${Math.round(p.params.release*100)}% · Intensity ${Math.round(p.params.intensity*100)}% · Mix ${Math.round(p.params.mix*100)}% · Sync ${p.params.sync?'ON':'OFF'} · Link ${p.params.link?'ON':'OFF'}`:'Select a Pump to preview its settings.';
+  q('selected').textContent=p?`${p.name} · ${families[p.params.mode]} | Depth ${Math.round(p.params.depth*100)}% · Speed ${p.params.sync?pumpDivision(p.params)[0]:pumpRate(p.params).toFixed(2)+' Hz'} · Pulse ${Math.round(p.params.pulse*100)}% · Shape ${pumpWaveNames[p.params.shapeType]} · Curve ${Math.round(p.params.wave*100)}% · Resonance ${Math.round(p.params.resonance*100)}% · Release ${Math.round(p.params.release*100)}% · Intensity ${Math.round(p.params.intensity*100)}% · Mix ${Math.round(p.params.mix*100)}% · Sync ${p.params.sync?'ON':'OFF'} · Link ${p.params.link?'ON':'OFF'} · Destination ${pumpDestNames[p.params.destination]} · Repeat ${p.params.repeat?`${p.params.repeat+1}×`:'OFF'} · Phase Lock ${p.params.phaseLock?'ON':'OFF'} · Note Trigger ${p.params.noteTrigger?'ON':'OFF'}`:'Select a Pump to preview its settings.';
  }
  function resetDialog(){mode='';q('save').setAttribute('aria-expanded','false');q('load').setAttribute('aria-expanded','false');}
  function close(){resetDialog();if(dialog.open)dialog.close();}
