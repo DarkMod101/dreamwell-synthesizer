@@ -857,3 +857,30 @@
 #dbAdvancedFxRack [data-afx="realmCode"] .afx-top > .afx-power > .realm-power-label {
   grid-area:1 / 2!important; margin:0!important; padding:0!important; align-self:center!important;
 }
+
+/* 15.8.8c — RealmCode living smoked glass: uninterrupted PCB underlay. */
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-control-field {
+  position:relative!important; isolation:isolate; overflow:hidden;
+  background:#091218!important; background-image:none!important;
+}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-control-field > .realm-living-glass {
+  position:absolute!important; inset:0!important; z-index:0!important; pointer-events:none!important;
+  background:var(--realm-glass-landscape) center/100% 100% no-repeat!important;
+  overflow:hidden; margin:0!important; padding:0!important;
+}
+@container(max-width:520px){#dbAdvancedFxRack [data-afx="realmCode"] .realm-control-field > .realm-living-glass{background-image:var(--realm-glass-portrait)!important;}}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-control-field::after {
+  content:'';position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,#636976 0,#222d35 1%,#5cebc1 1.35%,#403550 1.8%,transparent 3.5%,transparent 96.5%,#403550 98.2%,#a785ff 98.65%,#222d35 99%,#636976 100%);
+}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-control-field > :not(.realm-living-glass) {position:relative;z-index:2;}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-living-glass > svg.realm-circuit-lasers {
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;display:block!important;pointer-events:none!important;overflow:hidden!important;
+}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-circuit-lasers path {fill:none!important;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-laser-halo {stroke:#a1f9eb!important;stroke-width:5px!important;opacity:.19;}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-laser-core {stroke:#f5ffff!important;stroke-width:1.45px!important;opacity:.94;}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-laser-node-halo {fill:#c8fff2!important;stroke:none!important;opacity:.20;}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-laser-node {fill:#f5ffff!important;stroke:none!important;}
+#dbAdvancedFxRack [data-afx="realmCode"] .realm-bank-label,#dbAdvancedFxRack [data-afx="realmCode"] .afx-knob-name,#dbAdvancedFxRack [data-afx="realmCode"] .realm-power-label {text-shadow:0 1px 3px #000,0 0 5px #02070b!important;}
+@media(prefers-reduced-motion:reduce){#dbAdvancedFxRack [data-afx="realmCode"] .realm-circuit-lasers{display:none!important;}}
