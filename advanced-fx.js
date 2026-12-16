@@ -1,6 +1,6 @@
 /* Dream Binder 15.8.0/1 — shared stereo insert, Vintage Verb. */
 (()=>{'use strict';
-const definitions=new Map(), state={}; let rack=null, stompMemory=null, pumpMemory=null;
+const definitions=new Map(), state={}; let rack=null, stompMemory=null, pumpMemory=null, realmMemory=null, realmVisual=null;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function smooth(p,v,c){const t=c.currentTime;p.cancelScheduledValues(t);p.setTargetAtTime(v,t,.022);}
 function normalize(d,p){const s={enabled:p?.enabled===true};for(const [k,a] of Object.entries(d.params)){const n=p?.[k]==null?NaN:Number(p[k]);s[k]=clamp(Number.isFinite(n)?n:a[2],a[0],a[1]);}return s;}
@@ -11,9 +11,9 @@ function sync(id){const stage=rack?.stages.get(id),d=definitions.get(id),s=state
  if(active){if(stage.timer!==null){clearTimeout(stage.timer);stage.timer=null;}if(!stage.fx){let fx;try{fx=d.build(c);stage.input.connect(fx.in);fx.out.connect(stage.wet);stage.fx=fx;}catch(e){if(fx){try{stage.input.disconnect(fx.in);fx.dispose();}catch(_){}}stage.error=true;s.enabled=false;smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);console.warn('Advanced FX bypassed',e);return;}}stage.error=false;stage.fx.update(s);smooth(stage.dry.gain,1-s.mix,c);smooth(stage.wet.gain,s.mix,c);
  }else{smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);if(stage.fx&&stage.timer===null)stage.timer=setTimeout(()=>{stage.timer=null;if(!state[id].enabled||state[id].mix===0)retire(stage);},180);}}
 function connect(ctx,out){if(rack){if(rack.ctx===ctx)return rack.input;for(const stage of rack.stages.values())retire(stage);}const input=ctx.createGain(),stages=new Map();let previous=input;for(const id of definitions.keys()){const i=ctx.createGain(),o=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();dry.gain.value=1;wet.gain.value=0;previous.connect(i);i.connect(dry);dry.connect(o);wet.connect(o);stages.set(id,{input:i,out:o,dry,wet,fx:null,timer:null,error:false});previous=o;}previous.connect(out);rack={ctx,input,stages};for(const id of definitions.keys()){sync(id);paint(id);}return input;}
-function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();pumpUI?.externalLoad();pumpMemory?.externalLoad();}
+function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();pumpUI?.externalLoad();pumpMemory?.externalLoad();realmMemory?.externalLoad();}
 function set(id,key,value){const d=definitions.get(id);if(!d||!(key==='enabled'||Object.hasOwn(d.params,key)))return;state[id]=normalize(d,{...state[id],[key]:value});sync(id);paint(id);}
-function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='ultraMetalStomp')stompMemory?.paint();if(id==='transcendentalPump'){pumpUI?.paint();pumpMemory?.paint();}}
+function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='realmCode'){realmVisual?.paint();realmMemory?.paint();}if(id==='ultraMetalStomp')stompMemory?.paint();if(id==='transcendentalPump'){pumpUI?.paint();pumpMemory?.paint();}}
 function init(){for(const [id] of definitions){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)continue;el.querySelector('[data-afx-enable]')?.addEventListener('change',e=>set(id,'enabled',e.target.checked));for(const input of el.querySelectorAll('[data-param]'))input.addEventListener('input',()=>set(id,input.dataset.param,Number(input.value)));el.querySelector('[data-afx-reset]')?.addEventListener('click',()=>{state[id]=normalize(definitions.get(id));sync(id);paint(id);});paint(id);}}
 window.dbAdvancedFx={register,connect,snapshot,load,set};
 register('vintageVerb',{
@@ -336,6 +336,35 @@ function dreadMount(){
  el.addEventListener('toggle',()=>{if(el.open)wake();else sleep();});document.addEventListener('visibilitychange',()=>document.hidden?sleep():wake());window.addEventListener('resize',wake,{passive:true});reduce.addEventListener?.('change',()=>{sleep();wake();});
  if('IntersectionObserver'in window){new IntersectionObserver(e=>{visible=e[0].isIntersecting;visible?wake():sleep();}).observe(cv);}else{visible=true;wake();}
 }
+// 15.8.8 — RealmCode: independently bounded, phase-modulated parallel paths.
+const realmId='realmCode',realmModes=['Symmetry','Asymmetry','Recursion','Dimensional','Reality Shift'];
+const realmKeys=['symmetry','asymmetry','phase','temporal','dimension','recursion','coherence','illusion','evolution','mix'];
+register(realmId,{
+ params:{symmetry:[0,1,.78],asymmetry:[0,1,.22],phase:[0,1,.42],temporal:[0,1,.30],dimension:[2,6,4],recursion:[0,1,.24],coherence:[0,1,.74],illusion:[0,1,.55],evolution:[0,1,.32],mix:[0,1,.35],mode:[0,4,0]},
+ format:(k,v)=>k==='dimension'?String(Math.round(v))+' paths':k==='mode'?realmModes[Math.round(v)]:Math.round(v*100)+'%',
+ build(c){
+  const nodes=[],sources=[],make=(kind,...args)=>{const n=c[kind](...args);nodes.push(n);return n;},gain=v=>{const n=make('createGain');n.gain.value=v;return n;},filt=(type,f,q=.55)=>{const n=make('createBiquadFilter');n.type=type;n.frequency.value=f;n.Q.value=q;return n;},osc=f=>{const n=make('createOscillator');n.type='sine';n.frequency.value=f;sources.push(n);return n;};
+  const input=gain(1),hp=filt('highpass',38),out=gain(.83),direct=gain(.12),shared=osc(.18);input.connect(hp);hp.connect(direct);direct.connect(out);
+  const lines=Array.from({length:6},(_,i)=>{const inject=gain(0),d=make('createDelay',.5),ap=filt('allpass',600),lp=filt('lowpass',5400,.12),fb=gain(0),tap=gain(0),pan=make('createStereoPanner'),local=osc(.17+i*.035),gShared=gain(0),gLocal=gain(0),phaseMod=gain(0);d.delayTime.value=.025+i*.012;
+   hp.connect(inject);inject.connect(d);d.connect(ap);ap.connect(lp);lp.connect(fb);fb.connect(d);ap.connect(tap);tap.connect(pan);pan.connect(out);shared.connect(gShared);gShared.connect(d.delayTime);local.connect(gLocal);gLocal.connect(d.delayTime);local.connect(phaseMod);phaseMod.connect(ap.frequency);return {i,inject,d,ap,lp,fb,tap,pan,local,gShared,gLocal,phaseMod};});
+  for(const o of sources)o.start();
+  return {in:input,out,update(s){const mode=Math.round(s.mode),count=Math.round(s.dimension),sym=s.symmetry,asym=s.asymmetry,ph=s.phase,shift=s.temporal,coh=s.coherence,ill=s.illusion,evo=s.evolution,rec=s.recursion;
+   const modeTilt=[0,.42,.14,.22,.38][mode], disorder=clamp(asym*.64+modeTilt+(1-sym)*.25,0,1), mirror=clamp(sym*(1-modeTilt*.65),0,1), coherence=clamp(coh*(1-modeTilt*.55),0,1), recursionWeight=[.42,.50,1,.65,.88][mode], movement=.065+evo*.83;
+   smooth(shared.frequency,movement,c);smooth(direct.gain,.14*(1-ill),c);
+   for(const x of lines){const i=x.i,j=Math.floor(i/2),sign=i%2?1:-1,on=i<count,pair=(j+1)/3,skew=[.19,.78,.37,.91,.55,.08][i]-.5;
+    const base=.009+shift*(.024+pair*.115)+pair*.009+disorder*skew*.025+((mode===3||mode===4)?pair*.018:0);
+    const mod=Math.min(base*.46,(.0008+.011*shift)*ill*(.45+.55*evo));
+    const phaseFreq=240+ph*2700+pair*370+disorder*skew*500;
+    smooth(x.d.delayTime,Math.max(.009,base),c);smooth(x.ap.frequency,phaseFreq,c);smooth(x.ap.Q,.35+ph*2.1,c);smooth(x.phaseMod.gain,Math.min(phaseFreq*.32,ph*ill*(120+evo*350)),c);
+    smooth(x.local.frequency,movement*(1+(1-coherence)*(.23+i*.17+disorder*skew)),c);
+    smooth(x.gShared.gain,mod*coherence*(mirror*sign+(1-mirror)*.5),c);smooth(x.gLocal.gain,mod*(1-coherence)*(.65+disorder*.35),c);
+    smooth(x.lp.frequency,2700+5500*(1-ill*.55)+pair*300,c);smooth(x.fb.gain,on?Math.min(.73,rec*recursionWeight*.73*(.70+ill*.30)):0,c);
+    smooth(x.inject.gain,on?.65:0,c);smooth(x.tap.gain,on?(1.02/count)*(.74+.26*ill):0,c);smooth(x.pan.pan,clamp(sign*(.28+.58*ill)*( .6+.4*pair)+disorder*skew*.35,-.95,.95),c);
+   }
+  },dispose(){for(const o of sources)try{o.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
+ }
+});
+
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',dreadMount,{once:true});else dreadMount();
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 
@@ -490,4 +519,93 @@ function mountPumpMemory(){
 }
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountPumpMemory,{once:true});else mountPumpMemory();
+function mountRealmMemory(){
+ const id='realmCode', el=document.querySelector('[data-afx="'+id+'"] .realm-memory');if(!el||realmMemory)return;
+ const dialog=document.getElementById('dbRealmNavigator');if(!dialog)return;
+ const q=k=>el.querySelector('[data-realm="'+k+'"]')||dialog.querySelector('[data-realm="'+k+'"]'), keys=[...realmKeys,'mode'], families=realmModes, storageKey='db.realmMemory.v1';
+ const fromArray=a=>Object.fromEntries(keys.map((k,i)=>[k,a[i]]));
+ const specs=[["Source Code", [0.94, 0.06, 0.32, 0.15, 4, 0.12, 0.96, 0.42, 0.18, 0.35, 0]], ["Dream Algorithm", [0.85, 0.18, 0.65, 0.37, 6, 0.23, 0.83, 0.7, 0.36, 0.46, 0]], ["Reality Fragment", [0.28, 0.9, 0.73, 0.52, 4, 0.2, 0.3, 0.85, 0.65, 0.48, 1]], ["Symmetry Collapse", [0.12, 1, 0.9, 0.74, 6, 0.42, 0.17, 0.94, 0.72, 0.56, 1]], ["Recursive Universe", [0.7, 0.31, 0.48, 0.66, 6, 0.88, 0.69, 0.72, 0.3, 0.48, 2]], ["Infinite Architecture", [0.9, 0.16, 0.6, 0.85, 4, 0.96, 0.89, 0.64, 0.18, 0.5, 2]], ["The Unwritten Dimension", [0.65, 0.45, 0.7, 0.78, 6, 0.38, 0.4, 0.79, 0.48, 0.48, 3]], ["Quantum Mirage", [0.55, 0.62, 0.95, 0.39, 5, 0.28, 0.49, 0.92, 0.72, 0.52, 3]], ["Beyond the Simulation", [0.42, 0.78, 0.82, 0.72, 6, 0.67, 0.26, 0.91, 0.81, 0.52, 4]], ["The Code of Creation", [0.88, 0.35, 0.75, 0.59, 6, 0.58, 0.74, 0.86, 0.46, 0.54, 4]]];
+ const factory=specs.map(([name,a],i)=>({id:'f'+i,name,params:fromArray(a),user:false}));
+ const cleanName=v=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().replace(/\s+/g,' ').slice(0,36);
+ const cleanParams=raw=>{if(!raw||!keys.every(k=>typeof raw[k]==='number'&&Number.isFinite(raw[k])))return null;const out={};for(const k of keys){const [lo,hi]=definitions.get(id).params[k];const step=['mode','dimension'].includes(k)?1:.01;const v=clamp(raw[k],lo,hi);out[k]=Number((Math.round(v/step)*step).toFixed(2));}return out;};
+ const equal=(a,b)=>keys.every(k=>Math.abs(a[k]-b[k])<1e-6), live=()=>Object.fromEntries(keys.map(k=>[k,state[id][k]]));
+ let users=[], active={id:null,name:'Manual Realm',params:live()}, previous=null, nextId=0, mode='', pendingDelete=null, bank='all';
+ let available=true;try{const raw=localStorage.getItem(storageKey);if(raw){const data=JSON.parse(raw);if(!Array.isArray(data))throw Error('invalid library');const seen=new Set();for(const u of data.slice(0,128)){const name=cleanName(u?.name),params=cleanParams(u?.params);if(name&&params&&typeof u.id==='string'&&/^u[\w-]+$/.test(u.id)&&!seen.has(u.id)){seen.add(u.id);users.push({id:u.id,name,params,user:true});}}}}catch(e){available=false;}
+ const library=()=>[...factory,...users], get=x=>library().find(p=>p.id===x), clone=p=>({id:p.id,name:p.name,params:{...p.params}});
+ function message(s=''){q('message').textContent=s;q('dialogMessage').textContent=s;}
+ function persist(next){try{localStorage.setItem(storageKey,JSON.stringify(next));users=next;available=true;return true;}catch(e){available=false;message('Storage unavailable. No library changes were saved.');return false;}}
+ function paintMemory(){const list=library(), i=list.findIndex(p=>p.id===active.id), changed=!equal(live(),active.params);q('name').textContent=active.name;q('bank').textContent=i<0?'LIVE SETTINGS':list[i].user?'USER BANK':'FACTORY BANK';q('number').textContent=i<0?'--':list[i].user?`${String(i-factory.length+1).padStart(2,'0')} / ${users.length}`:`${String(i+1).padStart(2,'0')} / ${factory.length}`;q('family').textContent=families[Math.round(state[id].mode)]||'Symmetry';q('edited').textContent=changed?'● EDITED':'READY';el.dataset.edited=String(changed);q('previous').disabled=!previous;q('current').disabled=!changed;q('update').disabled=!get(active.id)?.user;}
+ function apply(params){state[id]=normalize(definitions.get(id),{...params,enabled:state[id].enabled});sync(id);paint(id);}
+ function entry(){return {base:clone(active),values:live()};}
+ function selectPreset(p){if(!p)return;if(active.id!==p.id||!equal(live(),p.params))previous=entry();active=clone(p);apply(active.params);message();}
+ function step(n){const list=library(),i=list.findIndex(p=>p.id===active.id);selectPreset(list[i<0?(n>0?0:list.length-1):(i+n+list.length)%list.length]);}
+ function renderResults(){
+  const term=q('search').value.trim().toLowerCase(), filter=q('filter').value;
+  const list=library().filter(p=>(bank==='all'||(bank==='user')===p.user)&&(filter==='all'||String(p.params.mode)===filter)&&(!term||(p.name+' '+families[p.params.mode]).toLowerCase().includes(term)));
+  const select=q('browse'), before=select.value;select.replaceChildren();
+  for(const p of list){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;select.append(opt);}
+  select.value=list.some(p=>p.id===before)?before:list.some(p=>p.id===active.id)?active.id:'';
+  const target=q('results');target.replaceChildren();
+  for(const p of list){const btn=document.createElement('button');btn.type='button';btn.className='realm-nav-row';btn.dataset.presetId=p.id;btn.setAttribute('aria-pressed',String(p.id===select.value));
+   const title=document.createElement('span');title.className='realm-nav-row-name';title.textContent=p.name;
+   const meta=document.createElement('span');meta.className='realm-nav-row-meta';meta.textContent=families[p.params.mode]+' · '+(p.user?'USER':'FACTORY')+(p.id===active.id?' · CURRENT':'');btn.append(title,meta);
+   btn.addEventListener('click',()=>{select.value=p.id;manage();});target.append(btn);}
+  if(!list.length){const empty=document.createElement('p');empty.className='realm-nav-empty';empty.textContent=bank==='user'&&!users.length?'No custom Realms yet. Use Save Realm to create your first.':'No matching Realms. Try another search or filter.';target.append(empty);}
+  q('count').textContent=`${list.length} ${list.length===1?'REALM':'REALMS'} · ${users.length}/128 USER SLOTS`;
+  for(const btn of dialog.querySelectorAll('[data-bank]'))btn.setAttribute('aria-pressed',String(btn.dataset.bank===bank));manage();
+ }
+ function browse(){renderResults();}
+ function manage(){const p=get(q('browse').value),user=!!p?.user;q('recall').disabled=!p;q('rename').disabled=q('delete').disabled=!user;q('renamePanel').hidden=q('deletePanel').hidden=true;pendingDelete=null;
+  for(const btn of q('results').querySelectorAll('[data-preset-id]'))btn.setAttribute('aria-pressed',String(btn.dataset.presetId===p?.id));
+  q('selected').textContent=p?`${p.name} · ${families[p.params.mode]} | `+realmKeys.map(k=>k[0].toUpperCase()+k.slice(1)+' '+definitions.get(id).format(k,p.params[k])).join(' · '):'Select a Realm to preview its settings.';
+ }
+ function resetDialog(){mode='';q('save').setAttribute('aria-expanded','false');q('load').setAttribute('aria-expanded','false');}
+ function close(){resetDialog();if(dialog.open)dialog.close();}
+ function show(which){mode=which;q('savePanel').hidden=which!=='save';q('loadPanel').hidden=which!=='load';q('editorTitle').textContent=which==='save'?'SAVE USER REALM · INDEPENDENT FX MEMORY':'FACTORY / USER LIBRARY · SOUND PRESERVED';q('save').setAttribute('aria-expanded',String(which==='save'));q('load').setAttribute('aria-expanded',String(which==='load'));message();
+  if(which==='save')q('saveName').value=get(active.id)?.user?active.name:'';else{bank=users.length?'user':'factory';q('search').value='';q('filter').value='all';q('browse').replaceChildren();browse();}
+  paintMemory();if(!dialog.open)dialog.showModal();(which==='save'?q('saveName'):q('close')).focus({preventScroll:true});
+ }
+ dialog.addEventListener('close',resetDialog);
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+ dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}});
+ // Prevent typing/navigation inside the modal from reaching instrument keyboard shortcuts.
+ for(const type of ['keydown','keyup'])dialog.addEventListener(type,e=>e.stopPropagation());
+ q('search').addEventListener('input',renderResults);q('filter').addEventListener('change',renderResults);
+ for(const btn of dialog.querySelectorAll('[data-bank]'))btn.addEventListener('click',()=>{bank=btn.dataset.bank;renderResults();});
+ function validName(input,except){const name=cleanName(input);if(!name){message('Enter a Realm name.');return null;}if(library().some(p=>p.id!==except&&p.name.toLowerCase()===name.toLowerCase())){message('That name already exists. Choose another.');return null;}return name;}
+ const click=(k,f)=>q(k).addEventListener('click',f);
+ click('left',()=>step(-1));click('right',()=>step(1));click('previous',()=>{if(!previous)return;const p=previous;previous=entry();active=clone(p.base);apply(p.values);message('Previous sound recalled.');});click('current',()=>{apply(active.params);message('Current Realm restored.');});
+ click('save',()=>show('save'));click('load',()=>show('load'));click('close',close);q('browse').addEventListener('change',manage);
+ click('saveConfirm',()=>{const name=validName(q('saveName').value);if(!name)return;if(users.length>=128){message('User bank is full (128 Realms).');return;}let uid;do{uid='u'+Date.now().toString(36)+'-'+(++nextId).toString(36);}while(get(uid));const p={id:uid,name,params:cleanParams(live()),user:true};if(!persist([...users,p]))return;previous=entry();active=clone(p);paintMemory();close();message('User Realm saved.');});
+ click('update',()=>{const p=get(active.id);if(!p?.user)return;const updated={...p,params:cleanParams(live())};if(!persist(users.map(x=>x.id===p.id?updated:x)))return;previous=entry();active=clone(updated);paintMemory();close();message('User Realm updated.');});
+ click('recall',()=>{const p=get(q('browse').value);if(p){selectPreset(p);close();message('Realm loaded.');}});
+ click('rename',()=>{const p=get(q('browse').value);if(!p?.user)return;q('deletePanel').hidden=true;q('renamePanel').hidden=false;q('renameName').value=p.name;});
+ click('renameConfirm',()=>{const p=get(q('browse').value);if(!p?.user)return;const name=validName(q('renameName').value,p.id);if(!name)return;if(!persist(users.map(x=>x.id===p.id?{...x,name}:x)))return;if(active.id===p.id)active.name=name;if(previous?.base.id===p.id)previous.base.name=name;browse();paintMemory();message('User Realm renamed.');});
+ click('delete',()=>{const p=get(q('browse').value);if(!p?.user)return;pendingDelete=p.id;q('renamePanel').hidden=true;q('deleteQuestion').textContent='Delete '+p.name+'?';q('deletePanel').hidden=false;});click('deleteCancel',manage);
+ click('deleteConfirm',()=>{const p=get(pendingDelete);if(!p?.user)return;if(!persist(users.filter(x=>x.id!==p.id)))return;if(active.id===p.id)active={id:null,name:'Manual Realm',params:live()};if(previous?.base.id===p.id)previous.base={...previous.base,id:null,name:'Manual Realm'};browse();paintMemory();message('User Realm deleted. Sound unchanged.');});
+ function externalLoad(){const match=library().find(p=>equal(p.params,live()));active=match?clone(match):{id:null,name:'Instrument Settings',params:live()};previous=null;paintMemory();}
+ realmMemory={paint:paintMemory,externalLoad};externalLoad();if(!available)message('User storage could not be read. Factory bank is available.');
+}
+
+// The graph is an artistic projection of a four-dimensional cube, driven by live RealmCode settings.
+function mountRealmVisual(){
+ const el=document.querySelector('[data-afx="realmCode"]');if(!el)return;const canvas=el.querySelector('.realm-display'),ctx=canvas?.getContext('2d');if(!ctx)return;
+ let frame=0,last=0,visible=false;const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ function quality(){const q=document.querySelector('#dbInstrumentShell')?.dataset.livingQuality||document.querySelector('#dbInstrumentShell')?.dataset.visualQuality;return q==='eco'?'eco':q==='cinematic'?'cinematic':'balanced';}
+ function draw(t){const rect=canvas.getBoundingClientRect(),density=Math.min(2,devicePixelRatio||1),ww=Math.max(1,Math.round(rect.width*density)),hh=Math.max(1,Math.round(rect.height*density));if(canvas.width!==ww||canvas.height!==hh){canvas.width=ww;canvas.height=hh;}const s=state[realmId],w=canvas.width,h=canvas.height,m=Math.round(s.mode),n=Math.round(s.dimension),a=(reduced.matches?0:t/1000)*(.12+.65*s.evolution),active=s.enabled&&s.mix>0;ctx.clearRect(0,0,w,h);
+ const bg=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,w*.55);bg.addColorStop(0,active?'#15372c':'#151e29');bg.addColorStop(1,'#03070b');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);ctx.strokeStyle='#376155';ctx.globalAlpha=.22;ctx.lineWidth=.6*density;for(let x=w/2;x<w;x+=w/12){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();ctx.beginPath();ctx.moveTo(w-x,0);ctx.lineTo(w-x,h);ctx.stroke();}for(let y=h/6;y<h;y+=h/6){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}ctx.globalAlpha=1;
+ const points=[];for(let i=0;i<16;i++){let x=(i&1)?1:-1,y=(i&2)?1:-1,z=(i&4)?1:-1,v=(i&8)?1:-1;const turn=a*(.6+s.coherence*.4)+s.phase*1.5,skew=(1-s.symmetry)*s.asymmetry;const xx=x*Math.cos(turn)-z*Math.sin(turn),zz=x*Math.sin(turn)+z*Math.cos(turn),yy=y*Math.cos(turn*.7)-v*Math.sin(turn*.7),vv=y*Math.sin(turn*.7)+v*Math.cos(turn*.7);const jitter=Math.sin(a*(1+i*.06)+i*2.1)*skew*(m===1||m===4?.7:.28);const scale=Math.min(w*.19,h*.28)*(1+.16*zz+.10*vv);points.push([w/2+(xx+.27*vv+jitter)*scale*1.3,h/2+(yy+.20*zz+jitter*.5)*scale,zz]);}
+ const colors=['#80f4d0','#b897ff','#77bfff','#f7e8ad'];const eco=quality()==='eco';ctx.lineWidth=eco?0.9*density:1.25*density;
+ for(let i=0;i<16;i++)for(let bit=0;bit<4;bit++){const j=i^(1<<bit);if(j<i)continue;const p=points[i],q=points[j];ctx.globalAlpha=active?.58+.32*s.illusion:.35;ctx.strokeStyle=colors[bit];ctx.setLineDash(m===1&&((i+bit)%4===0)?[5,4]:[]);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);if(active&&!reduced.matches&&!eco&&((i+bit)%6<n)){const v=(a*(.8+bit*.18)+i*.137)%1;ctx.globalAlpha=.9;ctx.fillStyle=colors[bit];ctx.beginPath();ctx.arc(p[0]+(q[0]-p[0])*v,p[1]+(q[1]-p[1])*v,1.65*density,0,Math.PI*2);ctx.fill();}}
+ ctx.globalAlpha=1;for(let i=0;i<points.length;i++){const p=points[i];ctx.fillStyle=(i.toString(2).replace(/0/g,'').length%2)?'#b79cff':'#d7fff3';ctx.beginPath();ctx.arc(p[0],p[1],eco?1.4*density:2*density,0,Math.PI*2);ctx.fill();}
+ if(active&&(m===2||m===4)){ctx.strokeStyle='#a586ed';for(let k=0;k<3;k++){ctx.globalAlpha=.15+s.recursion*.15;ctx.beginPath();ctx.ellipse(w/2,h/2,(.24+k*.06)*w,(.18+k*.09)*h,0,0,Math.PI*2);ctx.stroke();}ctx.globalAlpha=1;}
+ }
+ function loop(t){frame=0;if(!el.open||!visible||document.hidden)return;if(t-last>(quality()==='eco'?125:quality()==='cinematic'?28:50)){draw(t);last=t;}if(!reduced.matches)frame=requestAnimationFrame(loop);}
+ function start(){if(frame)cancelAnimationFrame(frame);frame=0;if(el.open&&visible&&!document.hidden){if(reduced.matches)draw(0);else frame=requestAnimationFrame(loop);}}
+ const ob=new IntersectionObserver(entries=>{visible=entries.some(e=>e.isIntersecting);start();});ob.observe(canvas);el.addEventListener('toggle',start);document.addEventListener('visibilitychange',start);reduced.addEventListener?.('change',start);
+ for(const b of el.querySelectorAll('[data-realm-mode]'))b.addEventListener('click',()=>set(realmId,'mode',Number(b.dataset.realmMode)));
+ realmVisual={paint(){const s=state[realmId];for(const b of el.querySelectorAll('[data-realm-mode]'))b.setAttribute('aria-pressed',String(Number(b.dataset.realmMode)===Math.round(s.mode)));el.querySelector('.realm-graph-label').textContent=realmModes[Math.round(s.mode)].toUpperCase()+' · '+Math.round(s.dimension)+' PATHS';if(reduced.matches&&el.open&&visible)draw(0);}};realmVisual.paint();draw(0);
+}
+
+if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',mountRealmVisual,{once:true});document.addEventListener('DOMContentLoaded',mountRealmMemory,{once:true});}else{mountRealmVisual();mountRealmMemory();}
 })();
