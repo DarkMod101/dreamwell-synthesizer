@@ -1445,3 +1445,45 @@
 #dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-memory{background:linear-gradient(120deg,#0b1b2ded,#07121ddd),var(--shimmer-panel) center/100% 100% no-repeat!important;border:1px solid #557e9a!important;box-shadow:inset 0 0 0 2px #080b13,0 0 10px #1b68a12b!important;}
 #dbShimmerNavigator .shimmer-nav-inner{background:radial-gradient(ellipse at top,#19334d,#0b111d 65%,#080c13)!important;}
 #dbShimmerNavigator .shimmer-nav-row[aria-pressed="true"],#dbShimmerNavigator button[aria-pressed="true"]{border-color:#63c4ff!important;box-shadow:inset 0 0 12px #1389d32e,0 0 6px #1a9fe333;}
+
+/* 15.8.10e — Basalt Resonance. The clean WebP scenery is independent of all live controls. */
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field{
+ --cave-art:var(--basalt-landscape);--cave-a:var(--basalt-landscape0);--cave-b:var(--basalt-landscape1);
+ position:relative!important;isolation:isolate;overflow:hidden;background:#050e17!important;padding:10px 5% 20px!important;
+}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-cavern{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-cavern :is(.shimmer-cavern-base,.shimmer-cavern-glow){position:absolute;inset:0;background-position:center;background-size:cover;background-repeat:no-repeat;pointer-events:none;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-cavern-base{background-image:linear-gradient(180deg,#02070d48,#02070d25 46%,#02070d38),var(--cave-art);}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-cavern-glow{mix-blend-mode:screen;opacity:.20;animation:shimmerBasaltBreath 5.8s ease-in-out infinite alternate;animation-play-state:paused;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-glow-a{background-image:var(--cave-a);}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-glow-b{background-image:var(--cave-b);animation-duration:8.7s;animation-delay:-3.1s;}
+@keyframes shimmerBasaltBreath{0%{opacity:.12}48%{opacity:.56}100%{opacity:.24}}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field[data-cavern-active=true] .shimmer-cavern-glow{animation-play-state:running;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field[data-cavern-quality=eco] .shimmer-glow-b{animation:none;opacity:.14;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field[data-cavern-quality=eco] .shimmer-glow-a{animation-duration:10s;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field[data-cavern-quality=cinematic] .shimmer-cavern-glow{animation-name:shimmerBasaltRadiance;}
+@keyframes shimmerBasaltRadiance{0%{opacity:.16}45%{opacity:.79}100%{opacity:.31}}
+@media(prefers-reduced-motion:reduce){#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-cavern-glow{animation:none!important;opacity:.17!important;}}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field::before,#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field::after{z-index:0;opacity:.86;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field>.afx-top,#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field>.afx-knobs{position:relative!important;z-index:1;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)!important;gap:6px!important;margin:0 0 5px!important;padding:5px 0 9px!important;}
+/* Use precisely the same grid-cell and absolute SVG centering strategy as the approved RealmCode fix. */
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top>.afx-power{display:grid!important;grid-template-columns:34px max-content!important;grid-template-rows:34px!important;gap:0 6px!important;align-items:center!important;justify-content:start!important;justify-items:start!important;margin:0!important;padding:0!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top>.afx-power>input[data-afx-enable],#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top>.afx-power>.afx-power-icon{grid-area:1/1!important;place-self:center!important;position:relative!important;inset:auto!important;transform:none!important;box-sizing:border-box!important;width:34px!important;height:34px!important;min-width:34px!important;max-width:34px!important;min-height:34px!important;max-height:34px!important;margin:0!important;padding:0!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top>.afx-power>.afx-power-icon{display:grid!important;place-items:center!important;border:0!important;background:none!important;pointer-events:none!important;z-index:1!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top>.afx-power>.afx-power-icon>svg{position:absolute!important;left:50%!important;top:50%!important;right:auto!important;bottom:auto!important;transform:translate(-50%,-50%)!important;display:block!important;width:22px!important;height:22px!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;overflow:visible!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top>.afx-power>.shimmer-power-label{grid-area:1/2!important;margin:0!important;padding:0!important;align-self:center!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top>.afx-power>input::before,#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-top>.afx-power>input::after{content:none!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field>.shimmer-memory{z-index:1;position:relative!important;margin:0 0 14px!important;padding:10px!important;gap:8px;background:linear-gradient(135deg,#07121bf5,#081c2cec 50%,#040b13f7)!important;border:1px solid #92b6cc!important;border-radius:9px;box-shadow:inset 0 0 0 2px #04080e,inset 0 0 0 3px #31536a,0 0 10px #1c8fd344!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-led-screen{min-height:66px;gap:4px;border-color:#6298b7;background:linear-gradient(#03101b,#071d30 55%,#04101b);}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-memory button{border-color:#557c99!important;background:linear-gradient(#203b50,#0b1624 55%,#06111b)!important;color:#d6efff!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-memory button[data-shimmer=load]{border-color:#7ed4ff!important;box-shadow:inset 0 0 8px #12688e55!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knobs{grid-template-columns:repeat(4,minmax(0,1fr))!important;margin:12px 0 5px!important;gap:14px 10px!important;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob-name{color:#f0f8ff!important;text-shadow:0 1px 3px #000,0 0 5px #000;}
+#dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knob output{background:#050f1aee!important;}
+@container(max-width:600px){
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field{--cave-art:var(--basalt-portrait);--cave-a:var(--basalt-portrait0);--cave-b:var(--basalt-portrait1);}
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-knobs{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:18px 12px!important;}
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-dial{width:min(87%,122px)!important;}
+ #dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field>.shimmer-memory{padding:8px!important;gap:6px;}
+}
