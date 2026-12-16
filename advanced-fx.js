@@ -1,6 +1,6 @@
 /* Dream Binder 15.8.0/1 — shared stereo insert, Vintage Verb. */
 (()=>{'use strict';
-const definitions=new Map(), state={}; let rack=null, stompMemory=null, pumpMemory=null, realmMemory=null, realmVisual=null, vintageMemory=null, gateMemory=null, gateVisual=null, dreadMemory=null;
+const definitions=new Map(), state={}; let rack=null, stompMemory=null, pumpMemory=null, realmMemory=null, realmVisual=null, vintageMemory=null, gateMemory=null, gateVisual=null, dreadMemory=null, shimmerMemory=null;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function smooth(p,v,c){const t=c.currentTime;p.cancelScheduledValues(t);p.setTargetAtTime(v,t,.022);}
 function normalize(d,p){const s={enabled:p?.enabled===true};for(const [k,a] of Object.entries(d.params)){const n=p?.[k]==null?NaN:Number(p[k]);s[k]=clamp(Number.isFinite(n)?n:a[2],a[0],a[1]);}return s;}
@@ -11,9 +11,9 @@ function sync(id){const stage=rack?.stages.get(id),d=definitions.get(id),s=state
  if(active){if(stage.timer!==null){clearTimeout(stage.timer);stage.timer=null;}if(!stage.fx){let fx;try{fx=d.build(c);stage.input.connect(fx.in);fx.out.connect(stage.wet);stage.fx=fx;}catch(e){if(fx){try{stage.input.disconnect(fx.in);fx.dispose();}catch(_){}}stage.error=true;s.enabled=false;smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);console.warn('Advanced FX bypassed',e);return;}}stage.error=false;stage.fx.update(s);smooth(stage.dry.gain,1-s.mix,c);smooth(stage.wet.gain,s.mix,c);
  }else{smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);if(stage.fx&&stage.timer===null)stage.timer=setTimeout(()=>{stage.timer=null;if(!state[id].enabled||state[id].mix===0)retire(stage);},180);}}
 function connect(ctx,out){if(rack){if(rack.ctx===ctx)return rack.input;for(const stage of rack.stages.values())retire(stage);}const input=ctx.createGain(),stages=new Map();let previous=input;for(const id of definitions.keys()){const i=ctx.createGain(),o=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();dry.gain.value=1;wet.gain.value=0;previous.connect(i);i.connect(dry);dry.connect(o);wet.connect(o);stages.set(id,{input:i,out:o,dry,wet,fx:null,timer:null,error:false});previous=o;}previous.connect(out);rack={ctx,input,stages};for(const id of definitions.keys()){sync(id);paint(id);}return input;}
-function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();pumpUI?.externalLoad();pumpMemory?.externalLoad();realmMemory?.externalLoad();vintageMemory?.externalLoad();gateMemory?.externalLoad();dreadMemory?.externalLoad();}
+function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();pumpUI?.externalLoad();pumpMemory?.externalLoad();realmMemory?.externalLoad();vintageMemory?.externalLoad();gateMemory?.externalLoad();dreadMemory?.externalLoad();shimmerMemory?.externalLoad();}
 function set(id,key,value){const d=definitions.get(id);if(!d||!(key==='enabled'||Object.hasOwn(d.params,key)))return;state[id]=normalize(d,{...state[id],[key]:value});sync(id);paint(id);}
-function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='dreadSpace')dreadMemory?.paint();if(id==='gatekeeper'){paintGate();gateMemory?.paint();}if(id==='vintageBox'){paintVintageBox();vintageMemory?.paint();}if(id==='realmCode'){realmVisual?.paint();realmMemory?.paint();}if(id==='ultraMetalStomp')stompMemory?.paint();if(id==='transcendentalPump'){pumpUI?.paint();pumpMemory?.paint();}}
+function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='darkNShimmer')shimmerMemory?.paint();if(id==='dreadSpace')dreadMemory?.paint();if(id==='gatekeeper'){paintGate();gateMemory?.paint();}if(id==='vintageBox'){paintVintageBox();vintageMemory?.paint();}if(id==='realmCode'){realmVisual?.paint();realmMemory?.paint();}if(id==='ultraMetalStomp')stompMemory?.paint();if(id==='transcendentalPump'){pumpUI?.paint();pumpMemory?.paint();}}
 function init(){for(const [id] of definitions){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)continue;el.querySelector('[data-afx-enable]')?.addEventListener('change',e=>set(id,'enabled',e.target.checked));for(const input of el.querySelectorAll('[data-param]'))input.addEventListener('input',()=>set(id,input.dataset.param,Number(input.value)));el.querySelector('[data-afx-reset]')?.addEventListener('click',()=>{state[id]=normalize(definitions.get(id));sync(id);paint(id);});paint(id);}}
 window.dbAdvancedFx={register,connect,snapshot,load,set};
 // 15.8.10c — Vintage Verb: finite stereo plate-inspired reverberation, no feedback.
@@ -58,42 +58,24 @@ register('warmReverb',{
   return {in:input,out,update(s){const scale=.55+1.3*s.room; smooth(shelf.gain,-1+5*s.warmth,c);smooth(color.frequency,11500-6500*s.warmth,c);for(const x of taps)smooth(x.d.delayTime,x.t*scale,c);for(const x of lines){const t=x.t*scale;smooth(x.d.delayTime,t,c);smooth(x.f.frequency,1100+8500*Math.pow(1-s.damping,1.4),c);smooth(x.feedback.gain,Math.min(.94,Math.pow(10,-3*t/s.decay)),c);}smooth(early.gain,.60-.38*s.bloom,c);smooth(late.gain,.32+.55*s.bloom,c);},dispose(){for(const n of nodes)try{n.disconnect();}catch(_){}}};
  }
 });
-// 15.8.3 — DarkNShimmer: dark resonance plus dual-head pitch-shifted harmonic atmosphere.
+// 15.8.10d — finite-memory dark and pitch-shifted reverb, without audio recirculation.
 register('darkNShimmer',{
  params:{darkness:[0,1,.65],shimmer:[0,1,.48],ascension:[0,3,1],abyss:[.5,8,3.8],motion:[0,1,.28],bloom:[0,1,.45],feedback:[0,1,.32],mix:[0,1,.35]},
  format:(k,v)=>k==='abyss'?v.toFixed(1)+' s':k==='ascension'?('+'+[7,12,19,24][Math.round(v)]+' st'):Math.round(v*100)+'%',
  build(c){
  const nodes=[],sources=[],make=(type,...args)=>{const n=c[type](...args);nodes.push(n);return n;},gain=v=>{const n=make('createGain');n.gain.value=v;return n;},delay=(max,t)=>{const n=make('createDelay',max);n.delayTime.value=t;return n;},filter=(type,f)=>{const n=make('createBiquadFilter');n.type=type;n.frequency.value=f;n.Q.value=-3;return n;};
- const input=gain(1),hp=filter('highpass',100),dark=filter('lowpass',2500),darkOut=gain(.72),shimmerOut=gain(.4),out=gain(.48);input.connect(hp);hp.connect(dark);darkOut.connect(out);shimmerOut.connect(out);
- // Independent damped late reflection loops, no matrix feedback summation.
- const lines=[.0473,.0617,.0739,.0893].map((t,i)=>{const d=delay(.15,t),f=filter('lowpass',2300),fb=gain(.65),send=gain(.23),tap=gain(.27),pan=make('createStereoPanner');pan.pan.value=[-.86,.81,-.34,.45][i];dark.connect(send);send.connect(d);d.connect(f);f.connect(fb);fb.connect(d);d.connect(tap);tap.connect(pan);pan.connect(darkOut);return {t,f,fb};});
- // A dual moving-delay pitch shifter, with complementary Hann crossfades at the delay resets.
- // Both channels stay stereo; no recording, worklet or granular voice allocation.
- const pitchInput=filter('lowpass',6500),pitched=gain(.85),heads=[],window=.085,N=4096;
- hp.connect(pitchInput);
- for(let i=0;i<2;i++){
-  const d=delay(.12,.008),a=gain(0),ramp=c.createBuffer(1,N,c.sampleRate),env=c.createBuffer(1,N,c.sampleRate);
-  const rv=ramp.getChannelData(0),ev=env.getChannelData(0);
-  for(let j=0;j<N;j++){const phase=(j/N+i*.5)%1;rv[j]=window*(1-phase);ev[j]=.5-.5*Math.cos(2*Math.PI*phase);}
-  const rs=make('createBufferSource'),es=make('createBufferSource');rs.buffer=ramp;es.buffer=env;rs.loop=es.loop=true;
-  const rate=(Math.pow(2,12/12)-1)*N/(window*c.sampleRate);rs.playbackRate.value=es.playbackRate.value=rate;
-  rs.connect(d.delayTime);es.connect(a.gain);pitchInput.connect(d);d.connect(a);a.connect(pitched);heads.push({rs,es});sources.push(rs,es);
- }
- const now=c.currentTime;for(const src of sources)src.start(now);
- const bright=filter('lowpass',6500),shHP=filter('highpass',180),bloomDirect=gain(.5),bloomLate=gain(.5);pitched.connect(shHP);shHP.connect(bright);
- // Recirculation is after pitch shift: repeats pitched material without runaway octave stacking.
- const shLines=[.083,.117,.149].map((t,i)=>{const d=delay(.32,t),f=filter('lowpass',5200),fb=gain(.45),send=gain(.26),pan=make('createStereoPanner');pan.pan.value=[-.72,.74,.05][i];bright.connect(send);send.connect(d);d.connect(f);f.connect(fb);fb.connect(d);d.connect(pan);pan.connect(bloomLate);return {d,f,fb,t};});
- const onset=delay(.25,.035);bright.connect(onset);onset.connect(bloomDirect);bloomDirect.connect(shimmerOut);bloomLate.connect(shimmerOut);
- const lfo=make('createOscillator');lfo.frequency.value=.18;const mods=shLines.map((x,i)=>{const g=gain(0);lfo.connect(g);g.connect(x.d.delayTime);return {g,sign:i%2?-1:1};});lfo.start(now);sources.push(lfo);
- let lastInterval=12;
- return {in:input,out,update(s){
-  smooth(dark.frequency,950+5500*Math.pow(1-s.darkness,1.7),c);smooth(darkOut.gain,.80-.22*s.shimmer,c);
-  for(const x of lines){smooth(x.f.frequency,850+5200*Math.pow(1-s.darkness,1.6),c);smooth(x.fb.gain,Math.min(.94,Math.pow(10,-3*x.t/s.abyss)),c);}
-  const interval=[7,12,19,24][Math.round(s.ascension)];if(interval!==lastInterval){lastInterval=interval;const rate=(Math.pow(2,interval/12)-1)*N/(window*c.sampleRate);for(const x of heads){smooth(x.rs.playbackRate,rate,c);smooth(x.es.playbackRate,rate,c);}}
-  smooth(shimmerOut.gain,s.shimmer*.85,c);smooth(bright.frequency,2500+6500*s.bloom,c);smooth(onset.delayTime,.012+.13*s.bloom,c);smooth(bloomDirect.gain,.68-.48*s.bloom,c);smooth(bloomLate.gain,.25+.60*s.bloom,c);
-  for(const x of shLines){smooth(x.fb.gain,Math.min(.84,(.20+.64*s.feedback)*Math.pow(10,-1.2*x.t/s.abyss)),c);smooth(x.f.frequency,3000+4300*s.bloom,c);}
-  smooth(lfo.frequency,.12+.48*s.motion,c);for(const x of mods)smooth(x.g.gain,x.sign*.0018*s.motion,c);
- },dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
+ const input=gain(1),hp=filter('highpass',90),dark=filter('lowpass',2500),pitchInput=filter('lowpass',4300),pitched=gain(1),bright=filter('lowpass',4800),darkSend=gain(.7),shineSend=gain(.3),send=gain(1),sum=gain(1),guard=make('createWaveShaper'),out=gain(1);
+ const curve=new Float32Array(4097);for(let i=0;i<curve.length;i++){const x=i/2048-1,a=Math.abs(x);curve[i]=Math.sign(x)*(a<=.18?a:.18+.22*Math.tanh((a-.18)/.22));}guard.curve=curve;guard.oversample='none';sum.connect(guard);guard.connect(out);
+ input.connect(hp);hp.connect(dark);hp.connect(pitchInput);dark.connect(darkSend);darkSend.connect(send);
+ const heads=[],window=.085,N=4096;
+ for(let i=0;i<2;i++){const d=delay(.12,.008),a=gain(0),ramp=c.createBuffer(1,N,c.sampleRate),env=c.createBuffer(1,N,c.sampleRate);const rv=ramp.getChannelData(0),ev=env.getChannelData(0);for(let j=0;j<N;j++){const phase=(j/N+i*.5)%1;rv[j]=window*(1-phase);ev[j]=.5-.5*Math.cos(2*Math.PI*phase);}const rs=make('createBufferSource'),es=make('createBufferSource');rs.buffer=ramp;es.buffer=env;rs.loop=es.loop=true;rs.playbackRate.value=es.playbackRate.value=N/(window*c.sampleRate);rs.connect(d.delayTime);es.connect(a.gain);pitchInput.connect(d);d.connect(a);a.connect(pitched);heads.push({rs,es});sources.push(rs,es);}
+ pitched.connect(bright);bright.connect(shineSend);shineSend.connect(send);
+ // Two channels of finite, decaying diffuse impulse responses; interpolate between length anchors.
+ const anchors=[.5,2.5,8],bank=[];for(const rt of anchors){const cv=make('createConvolver'),a=gain(0),len=Math.ceil(c.sampleRate*rt),ir=c.createBuffer(2,len,c.sampleRate);cv.normalize=false;for(let ch=0;ch<2;ch++){const v=ir.getChannelData(ch);let seed=(0x8cab7421+ch*0x17a925)>>>0,slow=0,energy=0;const coeff=1-Math.exp(-2*Math.PI*3200/c.sampleRate);for(let j=0;j<len;j++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const white=seed/4294967296*2-1;slow+=coeff*(white-slow);const t=j/c.sampleRate;v[j]=(.42*white+.58*slow)*Math.min(1,t/.045)*Math.min(1,(len-1-j)/(c.sampleRate*.02))*Math.exp(-6.9078*t/rt);energy+=v[j]*v[j];}const norm=.42/Math.sqrt(Math.max(energy,1e-12));for(let j=0;j<len;j++)v[j]*=norm;}cv.buffer=ir;send.connect(cv);cv.connect(a);a.connect(sum);bank.push(a);}
+ // Independent feed-forward reflections; Ember Regen (legacy feedback key) changes their persistence.
+ const taps=[],lfo=make('createOscillator');lfo.frequency.value=.2;sources.push(lfo);for(let i=0;i<6;i++){const d=delay(2.1,.04+i*.13),a=gain(0),pan=make('createStereoPanner'),m=gain(0);pan.pan.value=[-.85,.8,-.5,.53,-.92,.9][i];(i%2?bright:dark).connect(d);d.connect(a);a.connect(pan);pan.connect(sum);lfo.connect(m);m.connect(d.delayTime);taps.push({d,a,m});}
+ const onset=delay(.3,.04),halo=gain(.18);bright.connect(onset);onset.connect(halo);halo.connect(sum);for(const src of sources)src.start(c.currentTime);
+ let first=true;return{in:input,out,update(s){const p=(a,v)=>{if(first)a.value=v;else smooth(a,v,c);};p(dark.frequency,650+6400*Math.pow(1-s.darkness,1.5));p(pitchInput.frequency,Math.min(5000,Math.max(850,(c.sampleRate*.43)/Math.pow(2,[7,12,19,24][Math.round(s.ascension)]/12))));p(bright.frequency,2100+4800*s.bloom);p(darkSend.gain,.95-.48*s.shimmer);p(shineSend.gain,.85*s.shimmer);p(halo.gain,.30*s.shimmer*(1-.65*s.bloom));p(onset.delayTime,.02+.18*s.bloom);const interval=[7,12,19,24][Math.round(s.ascension)],rate=(Math.pow(2,interval/12)-1)*N/(window*c.sampleRate);for(const x of heads){p(x.rs.playbackRate,rate);p(x.es.playbackRate,rate);}const i=s.abyss<=anchors[1]?0:1,w=clamp(Math.log(s.abyss/anchors[i])/Math.log(anchors[i+1]/anchors[i]),0,1);for(let j=0;j<3;j++)p(bank[j].gain,(j===i?1-w:j===i+1?w:0)*(.48+.60*s.bloom));p(lfo.frequency,.08+.85*s.motion);for(const [k,x] of taps.entries()){const t=[.031,.057,.14,.28,.52,.85][k]*(.55+1.3*s.abyss/8);p(x.d.delayTime,t);p(x.m.gain,(k%2?-1:1)*.0035*s.motion);p(x.a.gain,(k%2?s.shimmer:1-.4*s.shimmer)*(.10+.14*s.feedback)*Math.exp(-t*(1.4-.95*s.feedback)));}first=false;},dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
  }
 });
 // 15.8.4 — Space Echo: stereo magnetic tape-inspired delay, bounded feedback.
@@ -932,4 +914,85 @@ function mountDreadMemory(){
 }
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountDreadMemory,{once:true});else mountDreadMemory();
+function mountShimmerMemory(){
+ const id='darkNShimmer', el=document.querySelector('[data-afx="'+id+'"] .shimmer-memory');if(!el||shimmerMemory)return;
+ const dialog=document.getElementById('dbShimmerNavigator');if(!dialog)return;
+ const shimmerKeys=["darkness", "shimmer", "ascension", "abyss", "motion", "bloom", "feedback", "mix"];
+ const q=k=>el.querySelector('[data-shimmer="'+k+'"]')||dialog.querySelector('[data-shimmer="'+k+'"]'), keys=shimmerKeys, storageKey='db.darkNShimmerMemory.v1';
+ const fromArray=a=>Object.fromEntries(keys.map((k,i)=>[k,a[i]]));
+ const specs=[["DarkNShimmer Eternal", "Abyssal", [0.82, 0.42, 1, 7.8, 0.24, 0.81, 0.68, 0.66]], ["Shimmering Depths", "Abyssal", [0.91, 0.27, 0, 6.5, 0.12, 0.58, 0.48, 0.7]], ["Void Bloom", "Abyssal", [0.98, 0.18, 0, 8, 0.36, 0.94, 0.73, 0.8]], ["Obsidian Halo", "Abyssal", [0.7, 0.55, 1, 4.8, 0.16, 0.46, 0.38, 0.55]], ["Abyssal Cathedral", "Cathedral", [0.58, 0.45, 1, 7.6, 0.12, 0.92, 0.55, 0.7]], ["Midnight Sanctum", "Cathedral", [0.76, 0.3, 0, 5.8, 0.08, 0.8, 0.42, 0.65]], ["Ancient Blue Altar", "Cathedral", [0.46, 0.61, 2, 6.7, 0.26, 0.83, 0.48, 0.66]], ["The Sunken Temple", "Cathedral", [0.9, 0.14, 0, 7.2, 0.2, 0.69, 0.58, 0.72]], ["Dragon Breath", "Dragonfire", [0.78, 0.48, 0, 3.5, 0.92, 0.38, 0.68, 0.63]], ["Black Flame", "Dragonfire", [0.97, 0.33, 0, 4.2, 0.85, 0.5, 0.8, 0.72]], ["Azure Inferno", "Dragonfire", [0.4, 0.77, 2, 4.8, 0.82, 0.77, 0.65, 0.7]], ["Wings of the Abyss", "Dragonfire", [0.65, 0.63, 1, 6.2, 0.96, 0.7, 0.78, 0.73]], ["Celestial Dragon", "Celestial", [0.38, 0.7, 1, 6.8, 0.35, 0.9, 0.6, 0.65]], ["Moonlit Ascension", "Celestial", [0.29, 0.74, 2, 5.4, 0.24, 0.76, 0.46, 0.56]], ["Astral Embers", "Celestial", [0.55, 0.65, 3, 3.8, 0.58, 0.68, 0.52, 0.5]], ["Dream Beyond the Fire", "Celestial", [0.52, 0.57, 1, 8, 0.43, 1, 0.84, 0.72]]];
+ const factory=specs.map(([name,family,a],i)=>({id:'f'+i,name,family,params:fromArray(a),user:false}));
+ const familyOf=p=>p?.family||(p?.user?'Custom':'Live');
+ const cleanName=v=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().replace(/\s+/g,' ').slice(0,36);
+ const cleanParams=raw=>{if(!raw||!keys.every(k=>typeof raw[k]==='number'&&Number.isFinite(raw[k])))return null;const out={};for(const k of keys){const [lo,hi]=definitions.get(id).params[k];const step=k==='ascension'?1:k==='abyss'?.1:.01;const v=clamp(raw[k],lo,hi);out[k]=Number((Math.round(v/step)*step).toFixed(2));}return out;};
+ const equal=(a,b)=>keys.every(k=>Math.abs(a[k]-b[k])<1e-6), live=()=>Object.fromEntries(keys.map(k=>[k,state[id][k]]));
+ let users=[], active={id:null,name:'Manual Settings',params:live()}, previous=null, nextId=0, mode='', pendingDelete=null, bank='all';
+ let available=true;try{const raw=localStorage.getItem(storageKey);if(raw){const data=JSON.parse(raw);if(!Array.isArray(data))throw Error('invalid library');const seen=new Set();for(const u of data.slice(0,128)){const name=cleanName(u?.name),params=cleanParams(u?.params);if(name&&params&&typeof u.id==='string'&&/^u[\w-]+$/.test(u.id)&&!seen.has(u.id)){seen.add(u.id);users.push({id:u.id,name,params,user:true,family:'Custom'});}}}}catch(e){available=false;}
+ const library=()=>[...factory,...users], get=x=>library().find(p=>p.id===x), clone=p=>({id:p.id,name:p.name,family:familyOf(p),params:{...p.params}});
+ function message(s=''){q('message').textContent=s;q('dialogMessage').textContent=s;}
+ function persist(next){try{localStorage.setItem(storageKey,JSON.stringify(next));users=next;available=true;return true;}catch(e){available=false;message('Storage unavailable. No library changes were saved.');return false;}}
+ function paintMemory(){const list=library(), i=list.findIndex(p=>p.id===active.id), changed=!equal(live(),active.params);q('name').textContent=active.name;q('bank').textContent=i<0?'LIVE SETTINGS':list[i].user?'USER BANK':'FACTORY BANK';q('number').textContent=i<0?'--':list[i].user?`${String(i-factory.length+1).padStart(2,'0')} / ${users.length}`:`${String(i+1).padStart(2,'0')} / ${factory.length}`;q('family').textContent=familyOf(active);q('edited').textContent=changed?'● EDITED':'READY';el.dataset.edited=String(changed);q('previous').disabled=!previous;q('current').disabled=!changed;q('update').disabled=!get(active.id)?.user;}
+ function apply(params){state[id]=normalize(definitions.get(id),{...params,enabled:state[id].enabled});sync(id);paint(id);}
+ function entry(){return {base:clone(active),values:live()};}
+ function selectPreset(p){if(!p)return;if(active.id!==p.id||!equal(live(),p.params))previous=entry();active=clone(p);apply(active.params);message();}
+ function step(n){const list=library(),i=list.findIndex(p=>p.id===active.id);selectPreset(list[i<0?(n>0?0:list.length-1):(i+n+list.length)%list.length]);}
+ function renderResults(){
+  const term=q('search').value.trim().toLowerCase(), filter=q('filter').value;
+  const list=library().filter(p=>(bank==='all'||(bank==='user')===p.user)&&(filter==='all'||familyOf(p)===filter)&&(!term||(p.name+' '+familyOf(p)).toLowerCase().includes(term)));
+  const select=q('browse'), before=select.value;select.replaceChildren();
+  for(const p of list){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;select.append(opt);}
+  select.value=list.some(p=>p.id===before)?before:list.some(p=>p.id===active.id)?active.id:'';
+  const target=q('results');target.replaceChildren();
+  for(const p of list){const btn=document.createElement('button');btn.type='button';btn.className='shimmer-nav-row';btn.dataset.presetId=p.id;btn.setAttribute('aria-pressed',String(p.id===select.value));
+   const title=document.createElement('span');title.className='shimmer-nav-row-name';title.textContent=p.name;
+   const meta=document.createElement('span');meta.className='shimmer-nav-row-meta';meta.textContent=familyOf(p)+' · '+(p.user?'USER':'FACTORY')+(p.id===active.id?' · CURRENT':'');btn.append(title,meta);
+   btn.addEventListener('click',()=>{select.value=p.id;manage();});target.append(btn);}
+  if(!list.length){const empty=document.createElement('p');empty.className='shimmer-nav-empty';empty.textContent=bank==='user'&&!users.length?'No custom Memories yet. Use Save Memory to create your first.':'No matching Memories. Try another search or filter.';target.append(empty);}
+  q('count').textContent=`${list.length} ${list.length===1?'MEMORY':'MEMORIES'} · ${users.length}/128 USER SLOTS`;
+  for(const btn of dialog.querySelectorAll('[data-bank]'))btn.setAttribute('aria-pressed',String(btn.dataset.bank===bank));manage();
+ }
+ function browse(){renderResults();}
+ function manage(){const p=get(q('browse').value),user=!!p?.user;q('recall').disabled=!p;q('rename').disabled=q('delete').disabled=!user;q('renamePanel').hidden=q('deletePanel').hidden=true;pendingDelete=null;
+  for(const btn of q('results').querySelectorAll('[data-preset-id]'))btn.setAttribute('aria-pressed',String(btn.dataset.presetId===p?.id));
+  q('selected').textContent=p?`${p.name} · ${familyOf(p)} | `+shimmerKeys.map(k=>(k==='feedback'?'Ember Regen':k[0].toUpperCase()+k.slice(1))+' '+definitions.get(id).format(k,p.params[k])).join(' · '):'Select a Memory to preview its settings.';
+ }
+ function resetDialog(){mode='';q('save').setAttribute('aria-expanded','false');q('load').setAttribute('aria-expanded','false');}
+ function close(){resetDialog();if(dialog.open)dialog.close();}
+ function show(which){mode=which;q('savePanel').hidden=which!=='save';q('loadPanel').hidden=which!=='load';q('editorTitle').textContent=which==='save'?'SAVE USER MEMORY · INDEPENDENT FX MEMORY':'FACTORY / USER LIBRARY · SOUND PRESERVED';q('save').setAttribute('aria-expanded',String(which==='save'));q('load').setAttribute('aria-expanded',String(which==='load'));message();
+  if(which==='save')q('saveName').value=get(active.id)?.user?active.name:'';else{bank=users.length?'user':'factory';q('search').value='';q('filter').value='all';q('browse').replaceChildren();browse();}
+  paintMemory();if(!dialog.open)dialog.showModal();(which==='save'?q('saveName'):q('close')).focus({preventScroll:true});
+ }
+ dialog.addEventListener('close',resetDialog);
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+ dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}});
+ // Prevent typing/navigation inside the modal from reaching instrument keyboard shortcuts.
+ for(const type of ['keydown','keyup'])dialog.addEventListener(type,e=>e.stopPropagation());
+ q('search').addEventListener('input',renderResults);q('filter').addEventListener('change',renderResults);
+ for(const btn of dialog.querySelectorAll('[data-bank]'))btn.addEventListener('click',()=>{bank=btn.dataset.bank;renderResults();});
+ function validName(input,except){const name=cleanName(input);if(!name){message('Enter a Memory name.');return null;}if(library().some(p=>p.id!==except&&p.name.toLowerCase()===name.toLowerCase())){message('That name already exists. Choose another.');return null;}return name;}
+ const click=(k,f)=>q(k).addEventListener('click',f);
+ click('left',()=>step(-1));click('right',()=>step(1));click('previous',()=>{if(!previous)return;const p=previous;previous=entry();active=clone(p.base);apply(p.values);message('Previous sound recalled.');});click('current',()=>{apply(active.params);message('Current Memory restored.');});
+ click('save',()=>show('save'));click('load',()=>show('load'));click('close',close);q('browse').addEventListener('change',manage);
+ click('saveConfirm',()=>{const name=validName(q('saveName').value);if(!name)return;if(users.length>=128){message('User bank is full (128 Memories).');return;}let uid;do{uid='u'+Date.now().toString(36)+'-'+(++nextId).toString(36);}while(get(uid));const p={id:uid,name,params:cleanParams(live()),user:true,family:'Custom'};if(!persist([...users,p]))return;previous=entry();active=clone(p);paintMemory();close();message('User Memory saved.');});
+ click('update',()=>{const p=get(active.id);if(!p?.user)return;const updated={...p,params:cleanParams(live())};if(!persist(users.map(x=>x.id===p.id?updated:x)))return;previous=entry();active=clone(updated);paintMemory();close();message('User Memory updated.');});
+ click('recall',()=>{const p=get(q('browse').value);if(p){selectPreset(p);close();message('Memory loaded.');}});
+ click('rename',()=>{const p=get(q('browse').value);if(!p?.user)return;q('deletePanel').hidden=true;q('renamePanel').hidden=false;q('renameName').value=p.name;});
+ click('renameConfirm',()=>{const p=get(q('browse').value);if(!p?.user)return;const name=validName(q('renameName').value,p.id);if(!name)return;if(!persist(users.map(x=>x.id===p.id?{...x,name}:x)))return;if(active.id===p.id)active.name=name;if(previous?.base.id===p.id)previous.base.name=name;browse();paintMemory();message('User Memory renamed.');});
+ click('delete',()=>{const p=get(q('browse').value);if(!p?.user)return;pendingDelete=p.id;q('renamePanel').hidden=true;q('deleteQuestion').textContent='Delete '+p.name+'?';q('deletePanel').hidden=false;});click('deleteCancel',manage);
+ click('deleteConfirm',()=>{const p=get(pendingDelete);if(!p?.user)return;if(!persist(users.filter(x=>x.id!==p.id)))return;if(active.id===p.id)active={id:null,name:'Manual Settings',params:live()};if(previous?.base.id===p.id)previous.base={...previous.base,id:null,name:'Manual Settings'};browse();paintMemory();message('User Memory deleted. Sound unchanged.');});
+ function externalLoad(){const match=library().find(p=>equal(p.params,live()));active=match?clone(match):{id:null,name:'Instrument Settings',params:live()};previous=null;paintMemory();}
+ shimmerMemory={paint:paintMemory,externalLoad};document.querySelector('[data-afx="darkNShimmer"] [data-afx-reset]')?.addEventListener('click',externalLoad);externalLoad();if(!available)message('User storage could not be read. Factory bank is available.');
+}
+
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountShimmerMemory,{once:true});else mountShimmerMemory();
+function mountShimmerFlames(){
+ const el=document.querySelector('[data-afx="darkNShimmer"]'),canvas=el?.querySelector('.shimmer-flames');if(!canvas)return;const ctx=canvas.getContext('2d');if(!ctx)return;let frame=0,visible=false,last=0;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');function draw(t){frame=0;if(!visible||!el.open||document.hidden||reduced.matches)return;const quality=document.querySelector('#dbInstrumentShell')?.dataset.livingQuality||'balanced',interval=quality==='eco'?85:quality==='cinematic'?33:50;if(t-last>=interval){last=t;const r=canvas.getBoundingClientRect(),w=Math.max(1,Math.min(640,Math.round(r.width))),h=Math.max(1,Math.min(640,Math.round(r.height)));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}ctx.clearRect(0,0,w,h);const s=state.darkNShimmer,time=t*.001,activity=s.enabled&&s.mix>0?.48+.42*s.shimmer:.18,count=quality==='eco'?12:quality==='cinematic'?40:25;
+ for(let i=0;i<count;i++){const phase=(time*(.07+.11*s.motion)+(i*.6180339))%1,x=w*(.5+.33*Math.sin(i*2.399+phase*2.2+time*.16)),y=h*(.97-.77*phase),radius=w*(.018+.065*phase),a=Math.sin(Math.PI*phase)*activity;const g=ctx.createRadialGradient(x,y,0,x,y,radius);g.addColorStop(0,`rgba(79,194,255,${a*.35})`);g.addColorStop(.35,`rgba(18,85,210,${a*.27})`);g.addColorStop(1,'rgba(3,9,25,0)');ctx.fillStyle=g;ctx.fillRect(x-radius,y-radius,radius*2,radius*2);}
+ for(let i=0;i<(quality==='eco'?4:8);i++){const x=w*(.13+.105*i),phase=time*(.8+.9*s.motion)+i*1.7,height=h*(.12+.11*(.5+.5*Math.sin(phase))),bend=w*.055*Math.sin(phase*.78),base=h*.96;const g=ctx.createLinearGradient(x,base,x,base-height);g.addColorStop(0,`rgba(34,150,255,${activity*.9})`);g.addColorStop(.35,`rgba(5,70,202,${activity*.65})`);g.addColorStop(1,'rgba(3,7,26,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x-w*.033,base);ctx.bezierCurveTo(x-w*.06,base-height*.44,x+bend+w*.035,base-height*.65,x+bend,base-height);ctx.bezierCurveTo(x+bend+w*.065,base-height*.48,x+w*.055,base-height*.24,x+w*.03,base);ctx.closePath();ctx.fill();ctx.strokeStyle=`rgba(101,215,255,${activity*.42})`;ctx.lineWidth=Math.max(1,w*.006);ctx.beginPath();ctx.moveTo(x,base);ctx.quadraticCurveTo(x+bend*.2,base-height*.36,x+bend,base-height*.72);ctx.stroke();}
+ for(let i=0;i<3;i++){const x=w*(.25+i*.25)+Math.sin(time*.37+i)*w*.09,y=h*(.65-i*.15),r=w*.28,g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(2,5,15,${.21+.08*Math.sin(time*.43+i)})`);g.addColorStop(1,'rgba(2,5,15,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);}
+ }frame=requestAnimationFrame(draw);}
+ function refresh(){if(frame)cancelAnimationFrame(frame);frame=0;if(visible&&el.open&&!document.hidden&&!reduced.matches)frame=requestAnimationFrame(draw);else ctx.clearRect(0,0,canvas.width,canvas.height);}
+ const observer=new IntersectionObserver(entries=>{visible=entries.some(x=>x.isIntersecting);refresh();});observer.observe(canvas);el.addEventListener('toggle',refresh);document.addEventListener('visibilitychange',refresh);reduced.addEventListener?.('change',refresh);
+}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountShimmerFlames,{once:true});else mountShimmerFlames();
 })();
