@@ -793,8 +793,8 @@
 #dbAdvancedFxRack [data-afx="realmCode"] .afx-top{display:grid!important;grid-template-columns:1fr 1fr 1fr;gap:5px;padding:9px 5px;border:0;background:transparent!important;align-items:center;}
 #dbAdvancedFxRack [data-afx="realmCode"] .afx-power{position:relative;display:flex;gap:6px;align-items:center;white-space:nowrap;color:#d6f6ec;font-size:clamp(10px,1.6cqw,13px);}
 #dbAdvancedFxRack [data-afx="realmCode"] .afx-power input{appearance:none!important;flex:none;width:34px!important;height:34px!important;margin:0!important;border:1px solid #7b9694!important;border-radius:50%!important;background:#161f27!important;box-shadow:inset 0 0 0 2px #282f39;cursor:pointer;}
-#dbAdvancedFxRack [data-afx="realmCode"] .afx-power-icon{position:absolute;left:0;top:50%;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;color:#b5c6c6;pointer-events:none;}
-#dbAdvancedFxRack [data-afx="realmCode"] .afx-power-icon svg{width:22px;height:22px;display:block;}
+#dbAdvancedFxRack [data-afx="realmCode"] .afx-power-icon{position:absolute;left:0;top:50%;transform:translate(1px,-50%);width:34px;height:34px;display:grid;place-items:center;color:#b5c6c6;pointer-events:none;}
+#dbAdvancedFxRack [data-afx="realmCode"] .afx-power-icon svg{width:20px;height:20px;display:block;}
 #dbAdvancedFxRack [data-afx="realmCode"] .afx-power input:checked{background:#14574c!important;border-color:#92ffe0!important;box-shadow:0 0 8px #45dfb9;}
 #dbAdvancedFxRack [data-afx="realmCode"] .afx-power input:checked+.afx-power-icon{color:#d4fff3;}
 #dbAdvancedFxRack [data-afx="realmCode"] [data-afx-status]{text-align:center;color:#a8c7c0!important;font:650 clamp(8px,1.4cqw,12px)/1.25 system-ui,sans-serif;overflow-wrap:anywhere;}
