@@ -884,3 +884,53 @@
 #dbAdvancedFxRack [data-afx="realmCode"] .realm-laser-node {fill:#f5ffff!important;stroke:none!important;}
 #dbAdvancedFxRack [data-afx="realmCode"] .realm-bank-label,#dbAdvancedFxRack [data-afx="realmCode"] .afx-knob-name,#dbAdvancedFxRack [data-afx="realmCode"] .realm-power-label {text-shadow:0 1px 3px #000,0 0 5px #02070b!important;}
 @media(prefers-reduced-motion:reduce){#dbAdvancedFxRack [data-afx="realmCode"] .realm-circuit-lasers{display:none!important;}}
+
+/* 15.8.9 — Vintage Box: independent retro hardware. */
+#dbAdvancedFxRack [data-afx="vintageBox"]{container-type:inline-size;--afx-accent:#8aebff;background:#101319!important;border-color:#81727d!important;min-width:0;}
+#dbAdvancedFxRack [data-afx="vintageBox"]>summary{position:relative!important;display:flex!important;align-items:center!important;justify-content:space-between!important;min-height:48px;height:clamp(48px,9.25cqw,95px);padding:0 9px!important;overflow:hidden;background:#13131a!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-header{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-led,#dbAdvancedFxRack [data-afx="vintageBox"]>summary::after{position:relative;z-index:1;color:#b6f6ff;}
+#dbAdvancedFxRack [data-afx="vintageBox"][data-wet=true] .afx-led{background:#94fbff;box-shadow:0 0 8px #32deff;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-hardware{border:2px solid #706872;border-radius:7px;overflow:hidden;background:#101116;}
+#dbAdvancedFxRack [data-afx="vintageBox"] :is(.vbox-chamber img,.vbox-footer){display:block!important;width:100%!important;height:auto!important;margin:0!important;max-width:none!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber{position:relative;line-height:0;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-screen{position:absolute;inset:12% 9%;display:flex;align-items:center;justify-content:space-between;gap:10px;font:600 clamp(9px,1.8cqw,15px)/1.15 ui-monospace,monospace;color:#aaf8ff;text-shadow:0 0 5px #1db2cf;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-screen-copy{min-width:0;display:grid;gap:3px;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-screen-copy strong{font-size:clamp(13px,3.3cqw,28px);font-weight:700;letter-spacing:.08em;white-space:nowrap;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-screen small{font-size:clamp(7px,1.25cqw,11px);letter-spacing:.06em;color:#80abb3;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-meter{width:34%;flex:none;display:grid;gap:5px;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-meter-track{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px;height:clamp(9px,2.5cqw,22px);}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-meter-track i{display:block;background:#123035;border-radius:1px;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-meter-track i.lit{background:#76f6fc;box-shadow:0 0 4px #27d9e7;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-meter-track i.lit:nth-child(n+12){background:#ffba63;box-shadow:0 0 4px #ff9b42;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-field{padding:10px 4% 18px;background:linear-gradient(90deg,#81536d 0,#39323d 1%,#e848ab 1.5%,transparent 2.5%,transparent 97.5%,#36cee0 98.5%,#39323d 99%,#81536d 100%),linear-gradient(#14111b55,#10101699),var(--vbox-panel) center/cover no-repeat,#242126;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-top{display:grid!important;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:5px;background:transparent!important;border:0;padding:8px 0;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power{display:grid!important;grid-template-columns:34px max-content;grid-template-rows:34px;align-items:center;gap:6px;color:#daf3f7!important;font:650 11px/1.15 system-ui,sans-serif!important;white-space:nowrap;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power>input{appearance:none!important;-webkit-appearance:none!important;grid-area:1/1;box-sizing:border-box!important;width:34px!important;height:34px!important;min-width:0!important;margin:0!important;padding:0!important;border-radius:50%!important;border:1px solid #8496a4!important;background:#18242c!important;cursor:pointer;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power>.afx-power-icon{grid-area:1/1;display:grid!important;place-items:center!important;position:static!important;transform:none!important;width:34px;height:34px;pointer-events:none;color:#b3c4ce;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power-icon svg{width:21px!important;height:21px!important;display:block!important;margin:0!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power input:checked{border-color:#89f6ff!important;background:#175263!important;box-shadow:0 0 8px #38e8ff;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power input:checked+.afx-power-icon{color:#d4ffff;}
+#dbAdvancedFxRack [data-afx="vintageBox"] [data-afx-status]{text-align:center;color:#c4ccd6!important;font-size:clamp(8px,1.3cqw,11px);overflow-wrap:anywhere;}
+#dbAdvancedFxRack [data-afx="vintageBox"] [data-afx-reset]{justify-self:end;}
+#dbAdvancedFxRack [data-afx="vintageBox"] :is([data-afx-reset],[data-vbox-mode]){min-height:36px;border:1px solid #7a7e8d!important;border-radius:5px;background:linear-gradient(#3b3947,#191b26)!important;color:#e3e8f1!important;font:650 11px/1.2 system-ui,sans-serif!important;padding:6px!important;cursor:pointer;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-mode-label{text-align:center;color:#e4c2db;font:700 11px/1.3 system-ui,sans-serif;letter-spacing:.13em;padding:10px 0 7px;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+#dbAdvancedFxRack [data-afx="vintageBox"] [data-vbox-mode][aria-pressed=true]{color:#e1fdff!important;border-color:#82eaff!important;background:linear-gradient(#295665,#152936)!important;box-shadow:0 0 6px #54eaff88,inset 0 0 8px #54eaff44;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:22px 12px!important;margin:20px 0 0!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-knob{display:flex!important;flex-direction:column;align-items:center;gap:8px;min-width:0;margin:0!important;padding:0!important;border:0!important;background:transparent!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-knob-name{font:700 clamp(10px,1.65cqw,14px)/1.2 system-ui,sans-serif!important;white-space:normal!important;color:#ece8ef!important;text-align:center;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-dial{position:relative!important;display:block!important;isolation:isolate;width:min(82%,120px)!important;height:auto!important;aspect-ratio:1!important;border-radius:50%;background:#10131d!important;box-shadow:0 0 0 1px #666b79,0 3px 8px #000a;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-dial::before{content:'';position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,transparent 0 44%,#b4ffff 55%,#38e1ff 66%,#3379bc 83%,transparent 99%);opacity:.24;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-knob:nth-child(even) .afx-dial::before{background:radial-gradient(circle,transparent 0 44%,#fff0ff 55%,#f858d9 66%,#a753d7 83%,transparent 99%);}
+#dbAdvancedFxRack [data-afx="vintageBox"][data-wet=true] .afx-dial::before{opacity:1;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-rotor{position:absolute!important;inset:0!important;transform:rotate(var(--angle,0deg));pointer-events:none;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-rotor img{width:100%!important;height:100%!important;display:block!important;object-fit:contain!important;pointer-events:none!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-rotor::after{content:'';position:absolute;left:calc(50% - 1px);top:10%;width:2px;height:30%;background:#e4fdff;border-radius:2px;box-shadow:0 0 4px #8fe9ff;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-knob output{background:linear-gradient(#23242e,#0c1018);border:1px solid #626878;border-radius:4px;padding:5px 9px!important;min-width:65%;text-align:center;color:#d6faff!important;font:650 12px/1.15 ui-monospace,monospace!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-note{margin:0!important;padding:7px;color:#c0c4d1;background:#15151b;}
+#dbAdvancedFxRack [data-afx="vintageBox"] :is(button,input):focus-visible{outline:2px solid #8af1ff!important;outline-offset:2px;}
+@container(max-width:520px){#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-modes{grid-template-columns:repeat(2,minmax(0,1fr));}#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber{min-height:74px;}#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber img{height:74px!important;object-fit:fill;}#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-screen{inset:10% 9%;}#dbAdvancedFxRack [data-afx="vintageBox"] [data-vbox-mode]{min-height:40px;}}
+
+@container(max-width:520px){#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-field{background:linear-gradient(90deg,#81536d 0,#39323d 1%,#e848ab 1.5%,transparent 2.5%,transparent 97.5%,#36cee0 98.5%,#39323d 99%,#81536d 100%),var(--vbox-panel-portrait) center/100% 100% no-repeat,#242126;}}
