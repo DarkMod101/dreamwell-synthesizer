@@ -934,3 +934,72 @@
 @container(max-width:520px){#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-modes{grid-template-columns:repeat(2,minmax(0,1fr));}#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber{min-height:74px;}#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber img{height:74px!important;object-fit:fill;}#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-screen{inset:10% 9%;}#dbAdvancedFxRack [data-afx="vintageBox"] [data-vbox-mode]{min-height:40px;}}
 
 @container(max-width:520px){#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-field{background:linear-gradient(90deg,#81536d 0,#39323d 1%,#e848ab 1.5%,transparent 2.5%,transparent 97.5%,#36cee0 98.5%,#39323d 99%,#81536d 100%),var(--vbox-panel-portrait) center/100% 100% no-repeat,#242126;}}
+
+/* 15.8.9b — rendered vintage hi-fi surfaces, live LEDs, centered power glyph. */
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-top > .afx-power {
+  display:grid!important; grid-template-columns:34px max-content!important;
+  grid-template-rows:auto!important; gap:0 6px!important;
+  align-items:center!important; justify-content:start!important;
+}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-top > .afx-power > input[data-afx-enable],
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-top > .afx-power > .afx-power-icon {
+  grid-area:1 / 1!important; place-self:center!important;
+  position:relative!important; inset:auto!important; transform:none!important;
+  box-sizing:border-box!important; width:34px!important; height:34px!important;
+  min-width:34px!important; max-width:34px!important; min-height:34px!important; max-height:34px!important;
+  padding:0!important; margin:0!important;
+}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-top > .afx-power > .afx-power-icon {
+  display:grid!important; place-items:center!important; border:0!important;
+  background:none!important; pointer-events:none!important; z-index:1!important;
+}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-top > .afx-power > .afx-power-icon > svg {
+  position:absolute!important; left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  transform:translate(-50%,-50%)!important; display:block!important;
+  width:22px!important; height:22px!important; max-width:none!important; max-height:none!important;
+  margin:0!important; padding:0!important; overflow:visible!important;
+}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-top > .afx-power > .vbox-power-label {
+  grid-area:1 / 2!important; margin:0!important; padding:0!important; align-self:center!important;
+}
+
+
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber .vbox-narrow{display:none!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber img{height:auto!important;object-fit:contain!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-electronics{background:linear-gradient(180deg,#0b161b,#10181b 65%,#241b14);padding:9px 5% 8px;border-block:1px solid #9b7b51;box-shadow:inset 0 0 12px #000;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-screen{position:static!important;display:flex;inset:auto!important;min-width:0;gap:10px;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-screen-copy strong{white-space:normal;line-height:1.15;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-status-lights{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px solid #9a795335;font:600 clamp(7px,1.2cqw,10px)/1.2 ui-monospace,monospace;color:#a69d83;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-status-lights span{display:flex;align-items:center;gap:4px;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-status-lights i{width:7px;height:7px;border-radius:2px;background:#34312b;border:1px solid #6a5a42;box-shadow:inset 0 1px 2px #000;}
+#dbAdvancedFxRack [data-afx="vintageBox"][data-enabled=true] .vbox-status-power i{background:#ffc66e;box-shadow:0 0 7px #ffa442;}
+#dbAdvancedFxRack [data-afx="vintageBox"]:has([data-vbox-mode="0"][aria-pressed=true]) [data-mode-light="0"] i{background:#ffc66e;box-shadow:0 0 7px #ffa442;}
+#dbAdvancedFxRack [data-afx="vintageBox"]:has([data-vbox-mode="1"][aria-pressed=true]) [data-mode-light="1"] i{background:#75efff;box-shadow:0 0 7px #36cfff;}
+#dbAdvancedFxRack [data-afx="vintageBox"]:has([data-vbox-mode="2"][aria-pressed=true]) [data-mode-light="2"] i{background:#ff78d7;box-shadow:0 0 7px #ff36b7;}
+#dbAdvancedFxRack [data-afx="vintageBox"]:has([data-vbox-mode="3"][aria-pressed=true]) [data-mode-light="3"] i{background:#a5ff83;box-shadow:0 0 7px #65ff42;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .vbox-field{padding:12px 7% 20px;background:linear-gradient(#100d0a28,#100d0a42),var(--vbox-panel) center/100% 100% no-repeat,#43342c;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power{color:#fff1d1!important;text-shadow:0 1px 3px #000;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power input{border-color:#d1ad75!important;background:#251e18!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power input:checked{border-color:#ffdb9d!important;background:#654618!important;box-shadow:0 0 8px #ffba62;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power-icon{color:#e4d3b6!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-power input:checked+.afx-power-icon{color:#fff4d1!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] :is([data-afx-status],.vbox-mode-label,.afx-knob-name){color:#fff3db!important;text-shadow:0 1px 3px #000,0 0 5px #1a1009;}
+#dbAdvancedFxRack [data-afx="vintageBox"] :is([data-afx-reset],[data-vbox-mode]){border-color:#b79969!important;background:linear-gradient(#4b4032,#201a16)!important;color:#f5e5c7!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] [data-vbox-mode][aria-pressed=true]{border-color:#83edff!important;background:linear-gradient(#32494a,#183034)!important;color:#dbfbff!important;box-shadow:0 0 8px #54eaff77;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-dial{background:#1d1714!important;box-shadow:0 2px 6px #0009,0 0 0 1px #b49b70;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-dial::before{inset:2%;background:radial-gradient(circle,transparent 0 65%,#a1f5ff 76%,#3aadd7 88%,transparent 96%);opacity:.2;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-knob:nth-child(even) .afx-dial::before{background:radial-gradient(circle,transparent 0 65%,#ffb1e4 76%,#c744a7 88%,transparent 96%);}
+#dbAdvancedFxRack [data-afx="vintageBox"][data-wet=true] .afx-dial::before{opacity:1;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-rotor::after{content:none!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-rotor{transform-origin:50% 50%!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-dial input{z-index:3!important;}
+#dbAdvancedFxRack [data-afx="vintageBox"] .afx-knob output{border-color:#9b805b;color:#fff0cf!important;background:linear-gradient(#302820,#100e0c);}
+@container(max-width:520px){
+ #dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber{min-height:0!important;}
+ #dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber .vbox-wide{display:none!important;}
+ #dbAdvancedFxRack [data-afx="vintageBox"] .vbox-chamber .vbox-narrow{display:block!important;}
+ #dbAdvancedFxRack [data-afx="vintageBox"] .vbox-field{background:linear-gradient(#100d0a43,#100d0a50),var(--vbox-panel-portrait) center/100% 100% no-repeat,#65503e;}
+ #dbAdvancedFxRack [data-afx="vintageBox"] .afx-top > .afx-power{gap:0 4px!important;}
+ #dbAdvancedFxRack [data-afx="vintageBox"] .afx-knob-name{font-size:11px!important;}
+}
