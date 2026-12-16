@@ -689,3 +689,10 @@
 @container(max-width:520px){#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons{grid-template-columns:repeat(8,minmax(0,1fr));}#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button{min-height:49px!important;}}
 
 @container(max-width:520px){#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button{grid-column:span 2;}#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-wave-buttons button:nth-child(5){grid-column:2 / span 2;}}
+
+/* 15.8.7c Transcendental Fusion — independent illuminated selectors */
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-fusion .pump-wave-buttons{grid-template-columns:repeat(4,minmax(0,1fr));}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-fusion .pump-wave-buttons button{grid-column:auto!important;min-height:35px;}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-fusion .pump-trigger-buttons{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px;}
+#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-fusion-label{font-size:10px;letter-spacing:.12em;text-align:center;color:#363347;font-weight:700;margin:9px 0 5px;}
+@container(max-width:380px){#dbAdvancedFxRack [data-afx="transcendentalPump"] .pump-fusion .pump-dest-buttons{grid-template-columns:repeat(2,minmax(0,1fr));}}
