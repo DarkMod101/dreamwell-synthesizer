@@ -985,14 +985,18 @@ function mountShimmerMemory(){
 }
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountShimmerMemory,{once:true});else mountShimmerMemory();
-function mountShimmerFlames(){
- const el=document.querySelector('[data-afx="darkNShimmer"]'),canvas=el?.querySelector('.shimmer-flames');if(!canvas)return;const ctx=canvas.getContext('2d');if(!ctx)return;let frame=0,visible=false,last=0;
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');function draw(t){frame=0;if(!visible||!el.open||document.hidden||reduced.matches)return;const quality=document.querySelector('#dbInstrumentShell')?.dataset.livingQuality||'balanced',interval=quality==='eco'?85:quality==='cinematic'?33:50;if(t-last>=interval){last=t;const r=canvas.getBoundingClientRect(),w=Math.max(1,Math.min(640,Math.round(r.width))),h=Math.max(1,Math.min(640,Math.round(r.height)));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}ctx.clearRect(0,0,w,h);const s=state.darkNShimmer,time=t*.001,activity=s.enabled&&s.mix>0?.48+.42*s.shimmer:.18,count=quality==='eco'?12:quality==='cinematic'?40:25;
- for(let i=0;i<count;i++){const phase=(time*(.07+.11*s.motion)+(i*.6180339))%1,x=w*(.5+.33*Math.sin(i*2.399+phase*2.2+time*.16)),y=h*(.97-.77*phase),radius=w*(.018+.065*phase),a=Math.sin(Math.PI*phase)*activity;const g=ctx.createRadialGradient(x,y,0,x,y,radius);g.addColorStop(0,`rgba(79,194,255,${a*.35})`);g.addColorStop(.35,`rgba(18,85,210,${a*.27})`);g.addColorStop(1,'rgba(3,9,25,0)');ctx.fillStyle=g;ctx.fillRect(x-radius,y-radius,radius*2,radius*2);}
- for(let i=0;i<(quality==='eco'?4:8);i++){const x=w*(.13+.105*i),phase=time*(.8+.9*s.motion)+i*1.7,height=h*(.12+.11*(.5+.5*Math.sin(phase))),bend=w*.055*Math.sin(phase*.78),base=h*.96;const g=ctx.createLinearGradient(x,base,x,base-height);g.addColorStop(0,`rgba(34,150,255,${activity*.9})`);g.addColorStop(.35,`rgba(5,70,202,${activity*.65})`);g.addColorStop(1,'rgba(3,7,26,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x-w*.033,base);ctx.bezierCurveTo(x-w*.06,base-height*.44,x+bend+w*.035,base-height*.65,x+bend,base-height);ctx.bezierCurveTo(x+bend+w*.065,base-height*.48,x+w*.055,base-height*.24,x+w*.03,base);ctx.closePath();ctx.fill();ctx.strokeStyle=`rgba(101,215,255,${activity*.42})`;ctx.lineWidth=Math.max(1,w*.006);ctx.beginPath();ctx.moveTo(x,base);ctx.quadraticCurveTo(x+bend*.2,base-height*.36,x+bend,base-height*.72);ctx.stroke();}
- for(let i=0;i<3;i++){const x=w*(.25+i*.25)+Math.sin(time*.37+i)*w*.09,y=h*(.65-i*.15),r=w*.28,g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(2,5,15,${.21+.08*Math.sin(time*.43+i)})`);g.addColorStop(1,'rgba(2,5,15,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);}
- }frame=requestAnimationFrame(draw);}
- function refresh(){if(frame)cancelAnimationFrame(frame);frame=0;if(visible&&el.open&&!document.hidden&&!reduced.matches)frame=requestAnimationFrame(draw);else ctx.clearRect(0,0,canvas.width,canvas.height);}
- const observer=new IntersectionObserver(entries=>{visible=entries.some(x=>x.isIntersecting);refresh();});observer.observe(canvas);el.addEventListener('toggle',refresh);document.addEventListener('visibilitychange',refresh);reduced.addEventListener?.('change',refresh);
-}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountShimmerFlames,{once:true});else mountShimmerFlames();
+/* 15.8.10e: living basalt emissive highlights. No audio processing here. */
+function mountShimmerCavern(){
+ const el=document.querySelector('[data-afx="darkNShimmer"]'),field=el?.querySelector('.shimmer-field');if(!field)return;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)'),shell=document.querySelector('#dbInstrumentShell');let visible=false;
+ function refresh(){
+  const active=visible&&el.open&&!document.hidden&&!reduced.matches;
+  field.dataset.cavernActive=String(active);
+  field.dataset.cavernQuality=shell?.dataset.livingQuality||'balanced';
+ }
+ const observer=new IntersectionObserver(entries=>{visible=entries.some(x=>x.isIntersecting);refresh();});observer.observe(field);
+ el.addEventListener('toggle',refresh);document.addEventListener('visibilitychange',refresh);reduced.addEventListener?.('change',refresh);
+ if(shell)new MutationObserver(refresh).observe(shell,{attributes:true,attributeFilter:['data-living-quality']});
+ refresh();
+}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountShimmerCavern,{once:true});else mountShimmerCavern();
 })();
