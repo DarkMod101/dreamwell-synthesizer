@@ -1,6 +1,6 @@
 /* Dream Binder 15.8.0/1 — shared stereo insert, Vintage Verb. */
 (()=>{'use strict';
-const definitions=new Map(), state={}; let rack=null, stompMemory=null, pumpMemory=null, realmMemory=null, realmVisual=null, vintageMemory=null, gateMemory=null, gateVisual=null;
+const definitions=new Map(), state={}; let rack=null, stompMemory=null, pumpMemory=null, realmMemory=null, realmVisual=null, vintageMemory=null, gateMemory=null, gateVisual=null, dreadMemory=null;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function smooth(p,v,c){const t=c.currentTime;p.cancelScheduledValues(t);p.setTargetAtTime(v,t,.022);}
 function normalize(d,p){const s={enabled:p?.enabled===true};for(const [k,a] of Object.entries(d.params)){const n=p?.[k]==null?NaN:Number(p[k]);s[k]=clamp(Number.isFinite(n)?n:a[2],a[0],a[1]);}return s;}
@@ -11,9 +11,9 @@ function sync(id){const stage=rack?.stages.get(id),d=definitions.get(id),s=state
  if(active){if(stage.timer!==null){clearTimeout(stage.timer);stage.timer=null;}if(!stage.fx){let fx;try{fx=d.build(c);stage.input.connect(fx.in);fx.out.connect(stage.wet);stage.fx=fx;}catch(e){if(fx){try{stage.input.disconnect(fx.in);fx.dispose();}catch(_){}}stage.error=true;s.enabled=false;smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);console.warn('Advanced FX bypassed',e);return;}}stage.error=false;stage.fx.update(s);smooth(stage.dry.gain,1-s.mix,c);smooth(stage.wet.gain,s.mix,c);
  }else{smooth(stage.dry.gain,1,c);smooth(stage.wet.gain,0,c);if(stage.fx&&stage.timer===null)stage.timer=setTimeout(()=>{stage.timer=null;if(!state[id].enabled||state[id].mix===0)retire(stage);},180);}}
 function connect(ctx,out){if(rack){if(rack.ctx===ctx)return rack.input;for(const stage of rack.stages.values())retire(stage);}const input=ctx.createGain(),stages=new Map();let previous=input;for(const id of definitions.keys()){const i=ctx.createGain(),o=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();dry.gain.value=1;wet.gain.value=0;previous.connect(i);i.connect(dry);dry.connect(o);wet.connect(o);stages.set(id,{input:i,out:o,dry,wet,fx:null,timer:null,error:false});previous=o;}previous.connect(out);rack={ctx,input,stages};for(const id of definitions.keys()){sync(id);paint(id);}return input;}
-function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();pumpUI?.externalLoad();pumpMemory?.externalLoad();realmMemory?.externalLoad();vintageMemory?.externalLoad();gateMemory?.externalLoad();}
+function load(raw){for(const [id,d] of definitions){state[id]=normalize(d,raw?.[id]);sync(id);paint(id);}stompMemory?.externalLoad();pumpUI?.externalLoad();pumpMemory?.externalLoad();realmMemory?.externalLoad();vintageMemory?.externalLoad();gateMemory?.externalLoad();dreadMemory?.externalLoad();}
 function set(id,key,value){const d=definitions.get(id);if(!d||!(key==='enabled'||Object.hasOwn(d.params,key)))return;state[id]=normalize(d,{...state[id],[key]:value});sync(id);paint(id);}
-function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='gatekeeper'){paintGate();gateMemory?.paint();}if(id==='vintageBox'){paintVintageBox();vintageMemory?.paint();}if(id==='realmCode'){realmVisual?.paint();realmMemory?.paint();}if(id==='ultraMetalStomp')stompMemory?.paint();if(id==='transcendentalPump'){pumpUI?.paint();pumpMemory?.paint();}}
+function paint(id){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)return;const s=state[id],d=definitions.get(id);el.dataset.enabled=String(s.enabled);el.dataset.wet=String(s.enabled&&s.mix>0);const toggle=el.querySelector('[data-afx-enable]');if(toggle){toggle.checked=s.enabled;}const status=el.querySelector('[data-afx-status]');if(status)status.textContent=rack?.stages.get(id)?.error?'UNAVAILABLE · BYPASSED':!s.enabled?'BYPASSED':s.mix===0?'ARMED · DRY':rack?'PROCESSOR ENABLED':'ARMED · PLAY TO INITIALIZE';for(const [k,a] of Object.entries(d.params)){const input=el.querySelector('[data-param="'+k+'"]');if(!input)continue;if(Number(input.value)!==s[k])input.value=s[k];const parent=input.closest('.afx-knob');parent.style.setProperty('--angle',(-135+270*(s[k]-a[0])/(a[1]-a[0]))+'deg');parent.querySelector('output').textContent=d.format(k,s[k]);}if(id==='dreadSpace')dreadMemory?.paint();if(id==='gatekeeper'){paintGate();gateMemory?.paint();}if(id==='vintageBox'){paintVintageBox();vintageMemory?.paint();}if(id==='realmCode'){realmVisual?.paint();realmMemory?.paint();}if(id==='ultraMetalStomp')stompMemory?.paint();if(id==='transcendentalPump'){pumpUI?.paint();pumpMemory?.paint();}}
 function init(){for(const [id] of definitions){const el=document.querySelector('[data-afx="'+id+'"]');if(!el)continue;el.querySelector('[data-afx-enable]')?.addEventListener('change',e=>set(id,'enabled',e.target.checked));for(const input of el.querySelectorAll('[data-param]'))input.addEventListener('input',()=>set(id,input.dataset.param,Number(input.value)));el.querySelector('[data-afx-reset]')?.addEventListener('click',()=>{state[id]=normalize(definitions.get(id));sync(id);paint(id);});paint(id);}}
 window.dbAdvancedFx={register,connect,snapshot,load,set};
 register('vintageVerb',{
@@ -104,20 +104,29 @@ register('spaceEcho',{
   },dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
  }
 });
-// 15.8.5a — DreadSpace: shadow detuning, slow pressure and independent damped reflections.
+// 15.8.10b — DreadSpace: finite-memory haunted atmosphere. No audio feedback edges.
 register('dreadSpace',{
  params:{presence:[0,1,.64],dread:[0,1,.70],drift:[0,1,.35],spread:[0,1,.8],smear:[0,1,.6],pulse:[0,1,.28],abyss:[0,1,.65],decay:[.5,10,5.5],instability:[0,1,.4],mix:[0,1,.36]},
  format:(k,v)=>k==='decay'?v.toFixed(1)+' s':Math.round(v*100)+'%',
  build(c){
- const nodes=[],sources=[],make=(type,...args)=>{const n=c[type](...args);nodes.push(n);return n;},gain=v=>{const n=make('createGain');n.gain.value=v;return n;},delay=(max,t)=>{const n=make('createDelay',max);n.delayTime.value=t;return n;},filter=(type,f,q=.4)=>{const n=make('createBiquadFilter');n.type=type;n.frequency.value=f;n.Q.value=q;return n;};
- const input=gain(1),hp=filter('highpass',55),dark=filter('lowpass',2800),shadow=gain(.5),wash=gain(.5),sum=gain(1),out=gain(.82),pressure=gain(.8),guard=make('createWaveShaper');
- const curve=new Float32Array(4097);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1;curve[i]=.83*Math.tanh(x*1.25);};guard.curve=curve;input.connect(hp);hp.connect(dark);shadow.connect(sum);wash.connect(sum);sum.connect(pressure);pressure.connect(guard);guard.connect(out);
- // The material is the instrument itself, not a noise generator or rhythmic eruption.
- const wander=Array.from({length:4},(_,i)=>{const t=[.024,.039,.056,.078][i],d=delay(.16,t),amp=gain(.23),pan=make('createStereoPanner'),lfo=make('createOscillator'),mod=gain(0),lfo2=make('createOscillator'),mod2=gain(0),f=filter('lowpass',3300);lfo.type='sine';lfo.frequency.value=[.071,.113,.163,.239][i];lfo2.type='sine';lfo2.frequency.value=[.39,.57,.83,1.07][i];dark.connect(d);d.connect(f);f.connect(amp);amp.connect(pan);pan.connect(shadow);lfo.connect(mod);mod.connect(d.delayTime);lfo2.connect(mod2);mod2.connect(d.delayTime);lfo.start();lfo2.start();sources.push(lfo,lfo2);return{d,t,amp,pan,mod,mod2,lfo,lfo2,f,side:[-.94,.88,-.36,.42][i]};});
- // Independent bounded loops prevent matrix feedback summation.
- const lines=[.071,.097,.137,.183].map((t,i)=>{const d=delay(.40,t),send=gain(.18),f=filter('lowpass',1900),fb=gain(.5),tap=gain(.24),pan=make('createStereoPanner');dark.connect(send);shadow.connect(send);send.connect(d);d.connect(f);f.connect(fb);fb.connect(d);d.connect(tap);tap.connect(pan);pan.connect(wash);return{d,t,send,f,fb,tap,pan,side:[-.85,.79,-.43,.48][i]};});
- const breath=make('createOscillator'),breathDepth=gain(0);breath.type='sine';breath.frequency.value=.115;breath.connect(breathDepth);breathDepth.connect(pressure.gain);breath.start();sources.push(breath);
- return{in:input,out,update(s){smooth(hp.frequency,45+35*s.dread,c);smooth(dark.frequency,650+7400*Math.pow(1-s.dread,1.5),c);smooth(shadow.gain,.12+.68*s.presence,c);smooth(wash.gain,.15+.66*s.smear,c);smooth(pressure.gain,.83-.20*s.pulse,c);smooth(breathDepth.gain,.14*s.pulse,c);smooth(breath.frequency,.07+.20*s.pulse,c);for(const [i,x] of wander.entries()){smooth(x.d.delayTime,x.t*(.8+.45*s.abyss),c);smooth(x.mod.gain,(.0004+.012*s.drift)*(1+i*.10),c);smooth(x.mod2.gain,.0035*s.instability,c);smooth(x.lfo.frequency,[.071,.113,.163,.239][i]*(.75+.75*s.instability),c);smooth(x.lfo2.frequency,[.39,.57,.83,1.07][i]*(.65+.9*s.instability),c);smooth(x.pan.pan,x.side*s.spread,c);smooth(x.f.frequency,950+5500*(1-s.dread),c);}for(const x of lines){const t=x.t*(.68+.95*s.abyss);smooth(x.d.delayTime,t,c);smooth(x.fb.gain,Math.min(.88,Math.pow(10,-3*t/s.decay)),c);smooth(x.f.frequency,650+4600*(1-s.dread),c);smooth(x.send.gain,.09+.13*s.smear,c);smooth(x.pan.pan,x.side*s.spread,c);}},dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
+ const nodes=[],sources=[],make=(type,...args)=>{const n=c[type](...args);nodes.push(n);return n;},gain=v=>{const n=make('createGain');n.gain.value=v;return n;},delay=(max,t)=>{const n=make('createDelay',max);n.delayTime.value=t;return n;},filter=(type,f)=>{const n=make('createBiquadFilter');n.type=type;n.frequency.value=f;n.Q.value=-4;return n;};
+ const input=gain(1),hp=filter('highpass',55),dark=filter('lowpass',2800),shadow=gain(.5),wash=gain(.5),sum=gain(1),pressure=gain(.8),ceiling=filter('lowpass',4700),guard=make('createWaveShaper'),out=gain(1);
+ const curve=new Float32Array(4097);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1;curve[i]=.40*Math.tanh(x*1.8);}
+ guard.curve=curve;input.connect(hp);hp.connect(dark);shadow.connect(sum);wash.connect(sum);sum.connect(pressure);pressure.connect(ceiling);ceiling.connect(guard);guard.connect(out);
+ const wander=Array.from({length:4},(_,i)=>{const t=[.024,.039,.056,.078][i],d=delay(.18,t),amp=gain(.23),pan=make('createStereoPanner'),lfo=make('createOscillator'),mod=gain(0),lfo2=make('createOscillator'),mod2=gain(0),f=filter('lowpass',3300);lfo.frequency.value=[.071,.113,.163,.239][i];lfo2.frequency.value=[.39,.57,.83,1.07][i];dark.connect(d);d.connect(f);f.connect(amp);amp.connect(pan);pan.connect(shadow);lfo.connect(mod);mod.connect(d.delayTime);lfo2.connect(mod2);mod2.connect(d.delayTime);lfo.start();lfo2.start();sources.push(lfo,lfo2);return{d,t,amp,pan,mod,mod2,lfo,lfo2,f,side:[-.94,.88,-.36,.42][i]};});
+ // Fixed finite impulse response, with no recursive paths. Deterministic stereo dark diffusion.
+ const send=gain(.6),tailFilter=filter('lowpass',1700),conv=make('createConvolver'),diffuse=gain(.45);dark.connect(send);shadow.connect(send);send.connect(tailFilter);tailFilter.connect(conv);conv.connect(diffuse);diffuse.connect(wash);
+ const len=Math.ceil(c.sampleRate*1.65),ir=c.createBuffer(2,len,c.sampleRate);let seed=859313;
+ for(let ch=0;ch<2;ch++){const a=ir.getChannelData(ch);let prev=0;for(let j=0;j<len;j++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;prev=.82*prev+.18*(seed/4294967296*2-1);const t=j/c.sampleRate;a[j]=prev*Math.min(1,t/.025)*Math.exp(-4.7*t);}}
+ conv.normalize=true;conv.buffer=ir;
+ // One strictly feed-forward chain of staggered, damped echoes. Each segment has a finite delay.
+ let last=tailFilter;const lines=[.11,.19,.31,.47,.68,.94].map((t,i)=>{const d=delay(1.5,t),f=filter('lowpass',1800),tap=gain(.16),pan=make('createStereoPanner');last.connect(d);d.connect(f);f.connect(tap);tap.connect(pan);pan.connect(wash);last=d;return{d,t,f,tap,pan,side:[-.85,.79,-.43,.48,-.68,.72][i]};});
+ const breath=make('createOscillator'),breathDepth=gain(0);breath.frequency.value=.115;breath.connect(breathDepth);breathDepth.connect(pressure.gain);breath.start();sources.push(breath);
+ let first=true;return{in:input,out,update(s){const p=(a,v)=>{if(first)a.value=v;else smooth(a,v,c);};p(hp.frequency,45+35*s.dread);p(dark.frequency,600+6500*Math.pow(1-s.dread,1.5));p(shadow.gain,.12+.80*s.presence);p(wash.gain,.10+.80*s.smear);p(pressure.gain,.87-.30*s.pulse);p(breathDepth.gain,.27*s.pulse);p(breath.frequency,.045+.45*s.pulse);p(ceiling.frequency,2600+2500*(1-s.dread));
+ for(const [i,x] of wander.entries()){p(x.d.delayTime,x.t*(.85+.48*s.abyss));p(x.mod.gain,(.0003+.011*s.drift)*(1+i*.10));p(x.mod2.gain,.003*s.instability);p(x.lfo.frequency,[.071,.113,.163,.239][i]*(.75+.75*s.instability));p(x.lfo2.frequency,[.39,.57,.83,1.07][i]*(.65+.9*s.instability));p(x.pan.pan,x.side*s.spread);p(x.f.frequency,850+4700*(1-s.dread));}
+ p(send.gain,.25+.55*s.smear);p(tailFilter.frequency,380+3100*(1-s.abyss));p(diffuse.gain,.17+.55*s.smear);let elapsed=0;
+ for(const [i,x] of lines.entries()){const t=x.t*(.45+.85*s.decay/10+.20*s.abyss);elapsed+=t;p(x.d.delayTime,t);p(x.tap.gain,(.17+.07*s.abyss)*Math.exp(-3*elapsed/Math.max(.5,s.decay)));p(x.f.frequency,Math.max(280,(850+3400*(1-s.dread))/(1+i*.23)));p(x.pan.pan,x.side*s.spread);}
+ first=false;},dispose(){for(const src of sources)try{src.stop();}catch(_){}for(const n of nodes)try{n.disconnect();}catch(_){}}};
  }
 });
 // 15.8.6 — Ultra Metal Stomp. Independent pre-EQ, dual nonlinear paths, post-EQ and cabinet filtering.
@@ -836,4 +845,75 @@ function mountGateMemory(){
 
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{mountGate();mountGateMemory();},{once:true});else{mountGate();mountGateMemory();}
+function mountDreadMemory(){
+ const id='dreadSpace', el=document.querySelector('[data-afx="'+id+'"] .dread-memory');if(!el||dreadMemory)return;
+ const dialog=document.getElementById('dbDreadNavigator');if(!dialog)return;
+ const dreadKeys=["presence", "dread", "drift", "spread", "smear", "pulse", "abyss", "decay", "instability", "mix"];
+ const q=k=>el.querySelector('[data-dread="'+k+'"]')||dialog.querySelector('[data-dread="'+k+'"]'), keys=dreadKeys, storageKey='db.dreadSpaceMemory.v1';
+ const fromArray=a=>Object.fromEntries(keys.map((k,i)=>[k,a[i]]));
+ const specs=[["Something Is Watching", "Haunting", [0.82, 0.66, 0.42, 0.85, 0.65, 0.19, 0.66, 5.5, 0.48, 0.64]], ["The Empty House", "Haunting", [0.58, 0.74, 0.25, 0.67, 0.78, 0.12, 0.76, 7.4, 0.25, 0.78]], ["Behind the Walls", "Haunting", [0.74, 0.49, 0.62, 0.91, 0.56, 0.31, 0.54, 4.3, 0.72, 0.72]], ["The Breath Behind You", "Haunting", [0.92, 0.68, 0.75, 0.78, 0.46, 0.62, 0.52, 3.1, 0.62, 0.73]], ["Bottomless Well", "Abyss", [0.48, 0.89, 0.23, 0.84, 0.92, 0.08, 0.99, 10, 0.25, 0.88]], ["The Lightless Sea", "Abyss", [0.56, 0.77, 0.55, 1, 0.96, 0.12, 0.9, 8.8, 0.42, 0.9]], ["Buried Cathedral", "Abyss", [0.46, 0.66, 0.18, 0.78, 0.95, 0.05, 0.84, 9.6, 0.16, 0.84]], ["No Way Back", "Abyss", [0.71, 0.92, 0.38, 0.94, 0.83, 0.52, 0.96, 7.8, 0.66, 0.82]], ["Eyes in the Fog", "Unrest", [0.84, 0.54, 0.89, 1, 0.72, 0.32, 0.62, 5.9, 0.89, 0.81]], ["The Unseen Pursuer", "Unrest", [0.95, 0.41, 0.97, 0.98, 0.4, 0.78, 0.48, 3.7, 0.98, 0.83]], ["Night Terror", "Unrest", [0.88, 0.7, 0.92, 0.96, 0.67, 0.94, 0.77, 5.2, 1, 0.86]], ["The Cursed Machine", "Unrest", [0.93, 0.36, 0.78, 0.65, 0.32, 0.91, 0.39, 2.4, 0.83, 0.8]], ["Forgotten Voices", "Apparitions", [0.8, 0.56, 0.41, 0.92, 0.88, 0.11, 0.72, 8.2, 0.32, 0.78]], ["The Pale Figure", "Apparitions", [0.91, 0.61, 0.59, 0.79, 0.57, 0.08, 0.54, 4.8, 0.2, 0.72]], ["A Whisper in the Void", "Apparitions", [0.55, 0.82, 0.3, 1, 0.94, 0.23, 0.94, 9.2, 0.51, 0.88]], ["The Last Witness", "Apparitions", [0.77, 0.47, 0.66, 0.89, 0.81, 0.38, 0.76, 7.1, 0.68, 0.84]]];
+ const factory=specs.map(([name,family,a],i)=>({id:'f'+i,name,family,params:fromArray(a),user:false}));
+ const familyOf=p=>p?.family||(p?.user?'Custom':'Live');
+ const cleanName=v=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().replace(/\s+/g,' ').slice(0,36);
+ const cleanParams=raw=>{if(!raw||!keys.every(k=>typeof raw[k]==='number'&&Number.isFinite(raw[k])))return null;const out={};for(const k of keys){const [lo,hi]=definitions.get(id).params[k];const step=k==='decay'?.1:.01;const v=clamp(raw[k],lo,hi);out[k]=Number((Math.round(v/step)*step).toFixed(2));}return out;};
+ const equal=(a,b)=>keys.every(k=>Math.abs(a[k]-b[k])<1e-6), live=()=>Object.fromEntries(keys.map(k=>[k,state[id][k]]));
+ let users=[], active={id:null,name:'Manual Settings',params:live()}, previous=null, nextId=0, mode='', pendingDelete=null, bank='all';
+ let available=true;try{const raw=localStorage.getItem(storageKey);if(raw){const data=JSON.parse(raw);if(!Array.isArray(data))throw Error('invalid library');const seen=new Set();for(const u of data.slice(0,128)){const name=cleanName(u?.name),params=cleanParams(u?.params);if(name&&params&&typeof u.id==='string'&&/^u[\w-]+$/.test(u.id)&&!seen.has(u.id)){seen.add(u.id);users.push({id:u.id,name,params,user:true,family:'Custom'});}}}}catch(e){available=false;}
+ const library=()=>[...factory,...users], get=x=>library().find(p=>p.id===x), clone=p=>({id:p.id,name:p.name,family:familyOf(p),params:{...p.params}});
+ function message(s=''){q('message').textContent=s;q('dialogMessage').textContent=s;}
+ function persist(next){try{localStorage.setItem(storageKey,JSON.stringify(next));users=next;available=true;return true;}catch(e){available=false;message('Storage unavailable. No library changes were saved.');return false;}}
+ function paintMemory(){const list=library(), i=list.findIndex(p=>p.id===active.id), changed=!equal(live(),active.params);q('name').textContent=active.name;q('bank').textContent=i<0?'LIVE SETTINGS':list[i].user?'USER BANK':'FACTORY BANK';q('number').textContent=i<0?'--':list[i].user?`${String(i-factory.length+1).padStart(2,'0')} / ${users.length}`:`${String(i+1).padStart(2,'0')} / ${factory.length}`;q('family').textContent=familyOf(active);q('edited').textContent=changed?'● EDITED':'READY';el.dataset.edited=String(changed);q('previous').disabled=!previous;q('current').disabled=!changed;q('update').disabled=!get(active.id)?.user;}
+ function apply(params){state[id]=normalize(definitions.get(id),{...params,enabled:state[id].enabled});sync(id);paint(id);}
+ function entry(){return {base:clone(active),values:live()};}
+ function selectPreset(p){if(!p)return;if(active.id!==p.id||!equal(live(),p.params))previous=entry();active=clone(p);apply(active.params);message();}
+ function step(n){const list=library(),i=list.findIndex(p=>p.id===active.id);selectPreset(list[i<0?(n>0?0:list.length-1):(i+n+list.length)%list.length]);}
+ function renderResults(){
+  const term=q('search').value.trim().toLowerCase(), filter=q('filter').value;
+  const list=library().filter(p=>(bank==='all'||(bank==='user')===p.user)&&(filter==='all'||familyOf(p)===filter)&&(!term||(p.name+' '+familyOf(p)).toLowerCase().includes(term)));
+  const select=q('browse'), before=select.value;select.replaceChildren();
+  for(const p of list){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.name;select.append(opt);}
+  select.value=list.some(p=>p.id===before)?before:list.some(p=>p.id===active.id)?active.id:'';
+  const target=q('results');target.replaceChildren();
+  for(const p of list){const btn=document.createElement('button');btn.type='button';btn.className='dread-nav-row';btn.dataset.presetId=p.id;btn.setAttribute('aria-pressed',String(p.id===select.value));
+   const title=document.createElement('span');title.className='dread-nav-row-name';title.textContent=p.name;
+   const meta=document.createElement('span');meta.className='dread-nav-row-meta';meta.textContent=familyOf(p)+' · '+(p.user?'USER':'FACTORY')+(p.id===active.id?' · CURRENT':'');btn.append(title,meta);
+   btn.addEventListener('click',()=>{select.value=p.id;manage();});target.append(btn);}
+  if(!list.length){const empty=document.createElement('p');empty.className='dread-nav-empty';empty.textContent=bank==='user'&&!users.length?'No custom Memories yet. Use Save Memory to create your first.':'No matching Memories. Try another search or filter.';target.append(empty);}
+  q('count').textContent=`${list.length} ${list.length===1?'MEMORY':'MEMORIES'} · ${users.length}/128 USER SLOTS`;
+  for(const btn of dialog.querySelectorAll('[data-bank]'))btn.setAttribute('aria-pressed',String(btn.dataset.bank===bank));manage();
+ }
+ function browse(){renderResults();}
+ function manage(){const p=get(q('browse').value),user=!!p?.user;q('recall').disabled=!p;q('rename').disabled=q('delete').disabled=!user;q('renamePanel').hidden=q('deletePanel').hidden=true;pendingDelete=null;
+  for(const btn of q('results').querySelectorAll('[data-preset-id]'))btn.setAttribute('aria-pressed',String(btn.dataset.presetId===p?.id));
+  q('selected').textContent=p?`${p.name} · ${familyOf(p)} | `+dreadKeys.map(k=>k[0].toUpperCase()+k.slice(1)+' '+definitions.get(id).format(k,p.params[k])).join(' · '):'Select a Memory to preview its settings.';
+ }
+ function resetDialog(){mode='';q('save').setAttribute('aria-expanded','false');q('load').setAttribute('aria-expanded','false');}
+ function close(){resetDialog();if(dialog.open)dialog.close();}
+ function show(which){mode=which;q('savePanel').hidden=which!=='save';q('loadPanel').hidden=which!=='load';q('editorTitle').textContent=which==='save'?'SAVE USER MEMORY · INDEPENDENT FX MEMORY':'FACTORY / USER LIBRARY · SOUND PRESERVED';q('save').setAttribute('aria-expanded',String(which==='save'));q('load').setAttribute('aria-expanded',String(which==='load'));message();
+  if(which==='save')q('saveName').value=get(active.id)?.user?active.name:'';else{bank=users.length?'user':'factory';q('search').value='';q('filter').value='all';q('browse').replaceChildren();browse();}
+  paintMemory();if(!dialog.open)dialog.showModal();(which==='save'?q('saveName'):q('close')).focus({preventScroll:true});
+ }
+ dialog.addEventListener('close',resetDialog);
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+ dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();}});
+ // Prevent typing/navigation inside the modal from reaching instrument keyboard shortcuts.
+ for(const type of ['keydown','keyup'])dialog.addEventListener(type,e=>e.stopPropagation());
+ q('search').addEventListener('input',renderResults);q('filter').addEventListener('change',renderResults);
+ for(const btn of dialog.querySelectorAll('[data-bank]'))btn.addEventListener('click',()=>{bank=btn.dataset.bank;renderResults();});
+ function validName(input,except){const name=cleanName(input);if(!name){message('Enter a Memory name.');return null;}if(library().some(p=>p.id!==except&&p.name.toLowerCase()===name.toLowerCase())){message('That name already exists. Choose another.');return null;}return name;}
+ const click=(k,f)=>q(k).addEventListener('click',f);
+ click('left',()=>step(-1));click('right',()=>step(1));click('previous',()=>{if(!previous)return;const p=previous;previous=entry();active=clone(p.base);apply(p.values);message('Previous sound recalled.');});click('current',()=>{apply(active.params);message('Current Memory restored.');});
+ click('save',()=>show('save'));click('load',()=>show('load'));click('close',close);q('browse').addEventListener('change',manage);
+ click('saveConfirm',()=>{const name=validName(q('saveName').value);if(!name)return;if(users.length>=128){message('User bank is full (128 Memories).');return;}let uid;do{uid='u'+Date.now().toString(36)+'-'+(++nextId).toString(36);}while(get(uid));const p={id:uid,name,params:cleanParams(live()),user:true,family:'Custom'};if(!persist([...users,p]))return;previous=entry();active=clone(p);paintMemory();close();message('User Memory saved.');});
+ click('update',()=>{const p=get(active.id);if(!p?.user)return;const updated={...p,params:cleanParams(live())};if(!persist(users.map(x=>x.id===p.id?updated:x)))return;previous=entry();active=clone(updated);paintMemory();close();message('User Memory updated.');});
+ click('recall',()=>{const p=get(q('browse').value);if(p){selectPreset(p);close();message('Memory loaded.');}});
+ click('rename',()=>{const p=get(q('browse').value);if(!p?.user)return;q('deletePanel').hidden=true;q('renamePanel').hidden=false;q('renameName').value=p.name;});
+ click('renameConfirm',()=>{const p=get(q('browse').value);if(!p?.user)return;const name=validName(q('renameName').value,p.id);if(!name)return;if(!persist(users.map(x=>x.id===p.id?{...x,name}:x)))return;if(active.id===p.id)active.name=name;if(previous?.base.id===p.id)previous.base.name=name;browse();paintMemory();message('User Memory renamed.');});
+ click('delete',()=>{const p=get(q('browse').value);if(!p?.user)return;pendingDelete=p.id;q('renamePanel').hidden=true;q('deleteQuestion').textContent='Delete '+p.name+'?';q('deletePanel').hidden=false;});click('deleteCancel',manage);
+ click('deleteConfirm',()=>{const p=get(pendingDelete);if(!p?.user)return;if(!persist(users.filter(x=>x.id!==p.id)))return;if(active.id===p.id)active={id:null,name:'Manual Settings',params:live()};if(previous?.base.id===p.id)previous.base={...previous.base,id:null,name:'Manual Settings'};browse();paintMemory();message('User Memory deleted. Sound unchanged.');});
+ function externalLoad(){const match=library().find(p=>equal(p.params,live()));active=match?clone(match):{id:null,name:'Instrument Settings',params:live()};previous=null;paintMemory();}
+ dreadMemory={paint:paintMemory,externalLoad};document.querySelector('[data-afx="dreadSpace"] [data-afx-reset]')?.addEventListener('click',externalLoad);externalLoad();if(!available)message('User storage could not be read. Factory bank is available.');
+}
+
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountDreadMemory,{once:true});else mountDreadMemory();
 })();
