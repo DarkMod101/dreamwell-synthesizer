@@ -1,0 +1,258 @@
+[
+  {
+    "name": "Something Is Watching",
+    "family": "Haunting",
+    "params": {
+      "presence": 0.82,
+      "dread": 0.66,
+      "drift": 0.42,
+      "spread": 0.85,
+      "smear": 0.65,
+      "pulse": 0.19,
+      "abyss": 0.66,
+      "decay": 5.5,
+      "instability": 0.48,
+      "mix": 0.64
+    }
+  },
+  {
+    "name": "The Empty House",
+    "family": "Haunting",
+    "params": {
+      "presence": 0.58,
+      "dread": 0.74,
+      "drift": 0.25,
+      "spread": 0.67,
+      "smear": 0.78,
+      "pulse": 0.12,
+      "abyss": 0.76,
+      "decay": 7.4,
+      "instability": 0.25,
+      "mix": 0.78
+    }
+  },
+  {
+    "name": "Behind the Walls",
+    "family": "Haunting",
+    "params": {
+      "presence": 0.74,
+      "dread": 0.49,
+      "drift": 0.62,
+      "spread": 0.91,
+      "smear": 0.56,
+      "pulse": 0.31,
+      "abyss": 0.54,
+      "decay": 4.3,
+      "instability": 0.72,
+      "mix": 0.72
+    }
+  },
+  {
+    "name": "The Breath Behind You",
+    "family": "Haunting",
+    "params": {
+      "presence": 0.92,
+      "dread": 0.68,
+      "drift": 0.75,
+      "spread": 0.78,
+      "smear": 0.46,
+      "pulse": 0.62,
+      "abyss": 0.52,
+      "decay": 3.1,
+      "instability": 0.62,
+      "mix": 0.73
+    }
+  },
+  {
+    "name": "Bottomless Well",
+    "family": "Abyss",
+    "params": {
+      "presence": 0.48,
+      "dread": 0.89,
+      "drift": 0.23,
+      "spread": 0.84,
+      "smear": 0.92,
+      "pulse": 0.08,
+      "abyss": 0.99,
+      "decay": 10,
+      "instability": 0.25,
+      "mix": 0.88
+    }
+  },
+  {
+    "name": "The Lightless Sea",
+    "family": "Abyss",
+    "params": {
+      "presence": 0.56,
+      "dread": 0.77,
+      "drift": 0.55,
+      "spread": 1,
+      "smear": 0.96,
+      "pulse": 0.12,
+      "abyss": 0.9,
+      "decay": 8.8,
+      "instability": 0.42,
+      "mix": 0.9
+    }
+  },
+  {
+    "name": "Buried Cathedral",
+    "family": "Abyss",
+    "params": {
+      "presence": 0.46,
+      "dread": 0.66,
+      "drift": 0.18,
+      "spread": 0.78,
+      "smear": 0.95,
+      "pulse": 0.05,
+      "abyss": 0.84,
+      "decay": 9.6,
+      "instability": 0.16,
+      "mix": 0.84
+    }
+  },
+  {
+    "name": "No Way Back",
+    "family": "Abyss",
+    "params": {
+      "presence": 0.71,
+      "dread": 0.92,
+      "drift": 0.38,
+      "spread": 0.94,
+      "smear": 0.83,
+      "pulse": 0.52,
+      "abyss": 0.96,
+      "decay": 7.8,
+      "instability": 0.66,
+      "mix": 0.82
+    }
+  },
+  {
+    "name": "Eyes in the Fog",
+    "family": "Unrest",
+    "params": {
+      "presence": 0.84,
+      "dread": 0.54,
+      "drift": 0.89,
+      "spread": 1,
+      "smear": 0.72,
+      "pulse": 0.32,
+      "abyss": 0.62,
+      "decay": 5.9,
+      "instability": 0.89,
+      "mix": 0.81
+    }
+  },
+  {
+    "name": "The Unseen Pursuer",
+    "family": "Unrest",
+    "params": {
+      "presence": 0.95,
+      "dread": 0.41,
+      "drift": 0.97,
+      "spread": 0.98,
+      "smear": 0.4,
+      "pulse": 0.78,
+      "abyss": 0.48,
+      "decay": 3.7,
+      "instability": 0.98,
+      "mix": 0.83
+    }
+  },
+  {
+    "name": "Night Terror",
+    "family": "Unrest",
+    "params": {
+      "presence": 0.88,
+      "dread": 0.7,
+      "drift": 0.92,
+      "spread": 0.96,
+      "smear": 0.67,
+      "pulse": 0.94,
+      "abyss": 0.77,
+      "decay": 5.2,
+      "instability": 1,
+      "mix": 0.86
+    }
+  },
+  {
+    "name": "The Cursed Machine",
+    "family": "Unrest",
+    "params": {
+      "presence": 0.93,
+      "dread": 0.36,
+      "drift": 0.78,
+      "spread": 0.65,
+      "smear": 0.32,
+      "pulse": 0.91,
+      "abyss": 0.39,
+      "decay": 2.4,
+      "instability": 0.83,
+      "mix": 0.8
+    }
+  },
+  {
+    "name": "Forgotten Voices",
+    "family": "Apparitions",
+    "params": {
+      "presence": 0.8,
+      "dread": 0.56,
+      "drift": 0.41,
+      "spread": 0.92,
+      "smear": 0.88,
+      "pulse": 0.11,
+      "abyss": 0.72,
+      "decay": 8.2,
+      "instability": 0.32,
+      "mix": 0.78
+    }
+  },
+  {
+    "name": "The Pale Figure",
+    "family": "Apparitions",
+    "params": {
+      "presence": 0.91,
+      "dread": 0.61,
+      "drift": 0.59,
+      "spread": 0.79,
+      "smear": 0.57,
+      "pulse": 0.08,
+      "abyss": 0.54,
+      "decay": 4.8,
+      "instability": 0.2,
+      "mix": 0.72
+    }
+  },
+  {
+    "name": "A Whisper in the Void",
+    "family": "Apparitions",
+    "params": {
+      "presence": 0.55,
+      "dread": 0.82,
+      "drift": 0.3,
+      "spread": 1,
+      "smear": 0.94,
+      "pulse": 0.23,
+      "abyss": 0.94,
+      "decay": 9.2,
+      "instability": 0.51,
+      "mix": 0.88
+    }
+  },
+  {
+    "name": "The Last Witness",
+    "family": "Apparitions",
+    "params": {
+      "presence": 0.77,
+      "dread": 0.47,
+      "drift": 0.66,
+      "spread": 0.89,
+      "smear": 0.81,
+      "pulse": 0.38,
+      "abyss": 0.76,
+      "decay": 7.1,
+      "instability": 0.68,
+      "mix": 0.84
+    }
+  }
+]
