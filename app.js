@@ -4689,6 +4689,7 @@ function playArpStep(deadline=getAudioContext().currentTime) {
  const root=pattern?Math.min(...notes):note;
  art.velocity=Math.max(.01,Math.min(1.2,art.velocity*(midiRootVelocity.get(String(root))??1)));
  if(pattern)note=root*Math.pow(2,art.pitch/12);
+ globalThis.dbAdvancedFx?.pumpNote?.(ctx,deadline);
  if(dwBindingClock){
   const entry=dbBindingSequencePress(note,deadline,art.velocity);if(!entry)return;dwBindingActiveEntry=entry;arpActiveVoice=null;
  }else{playNote(note,native?deadline:null,art.velocity);arpActiveVoice=activeNotes.get(String(note))||null;}
@@ -4738,9 +4739,11 @@ function startDreamArp(){
  if(arpTimer||!dreamArpEnabled||!arpHeldNotes.size)return;
  const ctx=getAudioContext();dwBindingClock=dwBindingInput();arpStepIndex=0;arpDirection=1;arpSkipUntil=-1;arpClockSwing=arpMode==='pattern'?dbWalkerPattern.physics.swing/100:0;
  const generation=++arpClockGeneration;arpNextDeadline=ctx.currentTime+DB_WALKER_LEAD+.012;
+ globalThis.dbAdvancedFx?.pumpClockStart?.(ctx,arpNextDeadline);
  dbArpSchedule(generation);dwPhysicsPaint();
 }
 function stopDreamArp(){
+ globalThis.dbAdvancedFx?.pumpClockStop?.();
  ++arpClockGeneration;
  if(arpTimer){clearTimeout(arpTimer);arpTimer=null;}
  if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}
@@ -4787,6 +4790,7 @@ function clearKeyHighlights() {
 }
 
 function beginInputNote(frequency, performanceVelocity=1) {
+    if (!dreamArpEnabled) globalThis.dbAdvancedFx?.pumpNote?.(audioContext);
     if (!dwBindingInput() && dbBindingPress(frequency,performanceVelocity)) return;
     const noteId = String(frequency);
 
