@@ -1000,3 +1000,16 @@ function mountShimmerCavern(){
  refresh();
 }if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountShimmerCavern,{once:true});else mountShimmerCavern();
 })();
+
+/* 15.8.10f — Space Echo visual lifecycle only. Existing DSP is unchanged. */
+(function(){
+ function mountSpaceEchoStars(){
+  const el=document.querySelector('[data-afx="spaceEcho"]'),field=el?.querySelector('.space-echo-stars');if(!field)return;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),shell=document.querySelector('#dbInstrumentShell');let visible=false;
+  function refresh(){field.dataset.starsActive=String(visible&&el.open&&!document.hidden&&!reduced.matches);field.dataset.starsQuality=shell?.dataset.livingQuality||'balanced';}
+  if(typeof IntersectionObserver==='function'){const observer=new IntersectionObserver(entries=>{visible=entries.some(x=>x.isIntersecting);refresh();});observer.observe(field);}
+  el.addEventListener('toggle',refresh);document.addEventListener('visibilitychange',refresh);reduced.addEventListener?.('change',refresh);
+  if(shell)new MutationObserver(refresh).observe(shell,{attributes:true,attributeFilter:['data-living-quality']});refresh();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountSpaceEchoStars,{once:true});else mountSpaceEchoStars();
+})();
