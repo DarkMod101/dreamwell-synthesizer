@@ -1487,3 +1487,12 @@
  #dbAdvancedFxRack [data-afx="darkNShimmer"] .afx-dial{width:min(87%,122px)!important;}
  #dbAdvancedFxRack [data-afx="darkNShimmer"] .shimmer-field>.shimmer-memory{padding:8px!important;gap:6px;}
 }
+
+/* 15.8.10f — Space Echo Cosmic Resonance. Independent, low-motion star lights. */
+#dbAdvancedFxRack [data-afx="spaceEcho"] .space-echo-stars{position:absolute;inset:28.3% 5.2% 12%;z-index:1;overflow:hidden;pointer-events:none;contain:strict;}
+#dbAdvancedFxRack [data-afx="spaceEcho"] .space-echo-stars i{position:absolute;left:var(--sx);top:var(--sy);width:var(--ss);height:var(--ss);border-radius:50%;background:#eaffed;box-shadow:0 0 5px 1px #7af9b280;opacity:.15;animation:spaceEchoTwinkle var(--sd) ease-in-out var(--so) infinite;animation-play-state:paused;pointer-events:none;}
+#dbAdvancedFxRack [data-afx="spaceEcho"] .space-echo-stars[data-stars-active=true] i{animation-play-state:running;}
+#dbAdvancedFxRack [data-afx="spaceEcho"] .space-echo-stars[data-stars-quality=eco] i:nth-child(n+7),#dbAdvancedFxRack [data-afx="spaceEcho"] .space-echo-stars[data-stars-quality=balanced] i:nth-child(n+15){display:none;}
+@keyframes spaceEchoTwinkle{0%,100%{opacity:.12}30%{opacity:.32}55%{opacity:.88}78%{opacity:.22}}
+@container(max-width:680px){#dbAdvancedFxRack [data-afx="spaceEcho"] .space-echo-stars{inset:10.5% 5.2% 5%;}}
+@media(prefers-reduced-motion:reduce){#dbAdvancedFxRack [data-afx="spaceEcho"] .space-echo-stars i{animation:none!important;opacity:.22;}}
