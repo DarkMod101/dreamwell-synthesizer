@@ -647,6 +647,52 @@
 <link rel="stylesheet" href="chassis-renaissance.css?v=15-6-2"/>
 <link rel="stylesheet" href="living-interface.css?v=15-7-3">
 <link rel="stylesheet" href="advanced-fx.css?v=15.8.10i">
+<style id="sfBipolarRails15810j">
+/* Sonic Foundations: real native bipolar ranges, with live metallic rail faces. */
+#sfPanel .sf-envelope{padding:clamp(8px,2.5vw,14px)!important;gap:8px!important;border-radius:11px!important;}
+#sfPanel .sf-envelope .sf-rail-control{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:3px!important;align-items:stretch!important;justify-items:stretch!important;box-sizing:border-box!important;min-width:0!important;min-height:0!important;max-height:none!important;width:100%!important;margin:0!important;padding:7px clamp(5px,1.5vw,10px) 8px!important;border:1px solid #30303a!important;border-radius:8px!important;background:linear-gradient(150deg,#171820,#0e0f15)!important;box-shadow:inset 0 1px 1px #ffffff09!important;overflow:visible!important;}
+#sfPanel .sf-envelope .sf-rail-caption{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;color:#dddbe4!important;font:500 12px/1.3 system-ui,sans-serif!important;text-align:center!important;}
+#sfPanel .sf-envelope .sf-rail-caption strong{display:block!important;color:#aee6f4!important;font:700 13px/1.3 system-ui,sans-serif!important;font-variant-numeric:tabular-nums!important;letter-spacing:.025em!important;}
+#sfPanel .sf-envelope .sf-rail-zero{height:13px;text-align:center;color:#e0cdf9;font:600 10px/13px system-ui,sans-serif;pointer-events:none;text-shadow:0 0 6px #ba8aff88;}
+#sfPanel .sf-envelope .sf-rail-shell{--rail-thumb:26px;display:grid;grid-template-columns:20px minmax(0,1fr) 20px;align-items:center;gap:2px;box-sizing:border-box;width:100%;min-width:0;height:45px;padding:3px 5px;border:1px solid #55545f;border-radius:26px;background:repeating-linear-gradient(0deg,#ffffff03 0 1px,#00000004 1px 3px),linear-gradient(180deg,#0a0b10 0%,#53525b 5%,#26262e 13%,#121319 46%,#25262e 83%,#474650 94%,#08090e 100%);box-shadow:inset 0 0 0 2px #0a0b11,inset 0 3px 5px #0009,0 2px 4px #000b;}
+#sfPanel .sf-envelope .sf-rail-sign{font:600 17px/1 system-ui,sans-serif;text-align:center;color:#e8d6f9;text-shadow:0 0 5px #c58cf85c;pointer-events:none;}
+#sfPanel .sf-envelope .sf-rail-lane{position:relative;height:35px;min-width:0;border-radius:20px;background:linear-gradient(180deg,#67616e 0%,#292933 8%,#030408 22%,#080b12 72%,#383741 91%,#77707f 98%);box-shadow:inset 0 1px 3px #000,inset 0 -2px 4px #000,0 1px 0 #a5a0af44;}
+#sfPanel .sf-envelope .sf-rail-scale{position:absolute;inset:0 calc(var(--rail-thumb)/2);pointer-events:none;}
+#sfPanel .sf-envelope .sf-rail-ticks{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;}
+#sfPanel .sf-envelope .sf-rail-ticks i{display:block;width:1px;height:4px;background:#c9a8f0;opacity:.55;}
+#sfPanel .sf-envelope .sf-rail-ticks i:nth-child(n+12){background:#99e4ee;}
+#sfPanel .sf-envelope .sf-rail-ticks i:nth-child(5n+1){height:9px;opacity:.9;}
+#sfPanel .sf-envelope .sf-rail-ticks i:nth-child(11){opacity:0;}
+#sfPanel .sf-envelope .sf-rail-fill{position:absolute;top:8px;bottom:5px;left:var(--rail-start,50%);width:var(--rail-depth,0%);background:linear-gradient(0deg,var(--rail-color,#b78af4) 0%,transparent 95%);opacity:.8;box-shadow:0 3px 7px -2px var(--rail-color,#b78af4);border-radius:2px;}
+#sfPanel .sf-envelope .sf-rail-scale:before{content:"";position:absolute;bottom:4px;left:0;right:0;height:1px;background:linear-gradient(90deg,#694c9a,#af81e5 48%,#63c3d4 52%,#325d6a);opacity:.65;}
+#sfPanel .sf-envelope .sf-rail-center{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;transform:translateX(-50%);background:#e7ccff;box-shadow:0 0 4px 1px #bc81ff,0 0 10px 2px #a05ce777;}
+#sfPanel .sf-envelope .sf-rail-lane input[type=range]{position:absolute!important;inset:0!important;display:block!important;box-sizing:border-box!important;width:100%!important;max-width:none!important;min-width:0!important;height:35px!important;min-height:0!important;max-height:none!important;padding:0!important;margin:0!important;border:0!important;border-radius:20px!important;background:transparent!important;box-shadow:none!important;appearance:none!important;-webkit-appearance:none!important;opacity:1!important;cursor:ew-resize!important;touch-action:pan-y!important;transform:none!important;z-index:2;}
+#sfPanel .sf-envelope .sf-rail-lane input::-webkit-slider-runnable-track{height:35px!important;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;}
+#sfPanel .sf-envelope .sf-rail-lane input::-webkit-slider-thumb{appearance:none!important;-webkit-appearance:none!important;box-sizing:border-box!important;width:var(--rail-thumb)!important;height:var(--rail-thumb)!important;margin-top:4.5px!important;border-radius:50%!important;border:1px solid #e0d7ed!important;background:radial-gradient(circle at 40% 30%,#e6d5ff 0%,#9b71d9 16%,#483563 35%,#ae91d5 37%,#ded9e3 43%,#4a4555 49%,#b9b4c3 58%,#312f39 69%,#b8b3c5 83%,#15151d 100%)!important;box-shadow:0 2px 4px #000,0 0 7px #b986ed99!important;}
+#sfPanel .sf-envelope .sf-rail-lane input::-moz-range-track{height:35px;background:transparent;border:0;}
+#sfPanel .sf-envelope .sf-rail-lane input::-moz-range-progress{background:transparent;}
+#sfPanel .sf-envelope .sf-rail-lane input::-moz-range-thumb{box-sizing:border-box;width:var(--rail-thumb);height:var(--rail-thumb);border-radius:50%;border:1px solid #e0d7ed;background:radial-gradient(circle at 40% 30%,#e6d5ff,#9b71d9 16%,#483563 35%,#ae91d5 37%,#ded9e3 43%,#4a4555 49%,#b9b4c3 58%,#312f39 69%,#b8b3c5 83%,#15151d);box-shadow:0 2px 4px #000,0 0 7px #b986ed99;}
+#sfPanel .sf-envelope .sf-rail-lane input:focus-visible{outline:2px solid #b6e5f1!important;outline-offset:3px!important;}
+@media(max-width:360px){#sfPanel .sf-envelope .sf-rail-shell{grid-template-columns:15px minmax(0,1fr) 15px;--rail-thumb:24px;}#sfPanel .sf-envelope .sf-rail-lane input::-webkit-slider-thumb{margin-top:5.5px!important;}}
+</style>
+<style id="sfBipolarWebP15810k">
+/* Actual WebP skins, independent of the existing native input and modulation logic. */
+#sfPanel .sf-envelope .sf-rail-shell{
+ --rail-thumb:clamp(26px,4.5vw,36px);display:flex;align-items:center;position:relative;
+ padding:0 calc(14.5% - var(--rail-thumb)/2);height:clamp(44px,6.8vw,58px);gap:0;
+ border:0;border-radius:0;background:transparent url('assets/interface/sonic-foundations-harmonic-rail.webp?v=15.8.10k') center/100% 100% no-repeat;box-shadow:none;
+}
+#sfPanel .sf-envelope .sf-rail-sign{display:none;}
+#sfPanel .sf-envelope .sf-rail-lane{width:100%;height:44px;flex:1;min-width:0;background:none;box-shadow:none;}
+#sfPanel .sf-envelope .sf-rail-ticks{display:none;}
+#sfPanel .sf-envelope .sf-rail-scale:before{display:none;}
+#sfPanel .sf-envelope .sf-rail-fill{top:14px;bottom:11px;opacity:.82;border-radius:3px;}
+#sfPanel .sf-envelope .sf-rail-center{top:2px;bottom:2px;width:2px;box-shadow:0 0 5px 1px #bc81ff,0 0 12px 2px #a05ce777;}
+#sfPanel .sf-envelope .sf-rail-lane input[type=range],#sfPanel .sf-envelope .sf-rail-lane input::-webkit-slider-runnable-track{height:44px!important;}
+#sfPanel .sf-envelope .sf-rail-lane input::-webkit-slider-thumb{width:var(--rail-thumb)!important;height:var(--rail-thumb)!important;margin-top:calc((44px - var(--rail-thumb))/2)!important;border:0!important;background:transparent url('assets/interface/sonic-foundations-harmonic-puck.webp?v=15.8.10k') center/100% 100% no-repeat!important;box-shadow:0 2px 4px #0009,0 0 7px #b986ed66!important;}
+#sfPanel .sf-envelope .sf-rail-lane input::-moz-range-track{height:44px;}
+#sfPanel .sf-envelope .sf-rail-lane input::-moz-range-thumb{width:var(--rail-thumb);height:var(--rail-thumb);border:0;background:transparent url('assets/interface/sonic-foundations-harmonic-puck.webp?v=15.8.10k') center/100% 100% no-repeat;box-shadow:0 2px 4px #0009,0 0 7px #b986ed66;}
+</style>
 </head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
@@ -742,11 +788,11 @@
 <div class="sf-envelope" aria-label="Sonic Foundations envelope modulation">
  <div class="sf-envelope-title">NOTE ENVELOPE · HARMONIC INFLUENCE</div>
  <p>Follows the Synth ADSR timing per note. Positive values move toward maximum; negative values toward minimum. Zero is neutral.</p>
- <label><span>Wave Position <strong id="sfEnvPositionValue">0%</strong></span><input id="sfEnvPosition" type="range" min="-100" max="100" step="1" value="0" aria-label="Wave Position envelope depth"/></label>
- <label><span>Brightness <strong id="sfEnvBrightnessValue">0%</strong></span><input id="sfEnvBrightness" type="range" min="-100" max="100" step="1" value="0" aria-label="Brightness envelope depth"/></label>
- <label><span>Harmonic Edge <strong id="sfEnvEdgeValue">0%</strong></span><input id="sfEnvEdge" type="range" min="-100" max="100" step="1" value="0" aria-label="Harmonic Edge envelope depth"/></label>
+ <label class="sf-rail-control" for="sfEnvPosition"><span class="sf-rail-caption">Wave Position <strong id="sfEnvPositionValue">0%</strong></span><div class="sf-rail-zero" aria-hidden="true">0</div><div class="sf-rail-shell"><div class="sf-rail-sign" aria-hidden="true">−</div><div class="sf-rail-lane"><div class="sf-rail-scale" aria-hidden="true"><div class="sf-rail-fill"></div><div class="sf-rail-ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sf-rail-center"></div></div><input id="sfEnvPosition" type="range" min="-100" max="100" step="1" value="0" aria-label="Wave Position envelope depth"/></div><div class="sf-rail-sign" aria-hidden="true">+</div></div></label>
+ <label class="sf-rail-control" for="sfEnvBrightness"><span class="sf-rail-caption">Brightness <strong id="sfEnvBrightnessValue">0%</strong></span><div class="sf-rail-zero" aria-hidden="true">0</div><div class="sf-rail-shell"><div class="sf-rail-sign" aria-hidden="true">−</div><div class="sf-rail-lane"><div class="sf-rail-scale" aria-hidden="true"><div class="sf-rail-fill"></div><div class="sf-rail-ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sf-rail-center"></div></div><input id="sfEnvBrightness" type="range" min="-100" max="100" step="1" value="0" aria-label="Brightness envelope depth"/></div><div class="sf-rail-sign" aria-hidden="true">+</div></div></label>
+ <label class="sf-rail-control" for="sfEnvEdge"><span class="sf-rail-caption">Harmonic Edge <strong id="sfEnvEdgeValue">0%</strong></span><div class="sf-rail-zero" aria-hidden="true">0</div><div class="sf-rail-shell"><div class="sf-rail-sign" aria-hidden="true">−</div><div class="sf-rail-lane"><div class="sf-rail-scale" aria-hidden="true"><div class="sf-rail-fill"></div><div class="sf-rail-ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="sf-rail-center"></div></div><input id="sfEnvEdge" type="range" min="-100" max="100" step="1" value="0" aria-label="Harmonic Edge envelope depth"/></div><div class="sf-rail-sign" aria-hidden="true">+</div></div></label>
 </div>
-<p class="db-pane-note sf-help">Drag up or down on a metal knob socket to adjust (keyboard arrows also work). Position, table, travel, brightness and blend reshape held and latched Synth notes without retriggering. The 3D waveform is rendered live and is not part of the WebP artwork. HTTPS is required for AudioWorklet.</p>
+<p class="db-pane-note sf-help">Drag up or down on a metal knob socket to adjust. Slide the crystal pucks left or right for bipolar envelope influence; center is neutral (keyboard arrows also work). Position, table, travel, brightness and blend reshape held and latched Synth notes without retriggering. The 3D waveform is rendered live and is not part of the WebP artwork. HTTPS is required for AudioWorklet.</p>
 </div></details><details class="panel db-module db-workstation-module db-renaissance db-renaissance-source" id="agPanel"><summary>ANALOG GENESIS · ORGANIC CIRCUIT</summary><div class="db-module-content"><p id="agStatus">DIGITAL BYPASS</p><label class="checkbox-row"><input type="checkbox" id="agEnabled"/> Enable Analog Genesis</label><p>Continuous drift, voice variation and circuit color. For pulse width and PWM, choose Square on Oscillator A. Analog controls apply to new notes (release and replay held keys). Synth only.</p><label><span>Living Drift <strong id="agDriftValue">20%</strong></span><input type="range" id="agDrift" min="0" max="100" step="1" value="20"/></label><label><span>Voice Variation <strong id="agVariationValue">25%</strong></span><input type="range" id="agVariation" min="0" max="100" step="1" value="25"/></label><label><span>A · Pulse Width <strong id="agPulseWidthValue">50%</strong></span><input type="range" id="agPulseWidth" min="15" max="85" step="1" value="50"/></label><label><span>A · PWM Depth <strong id="agPwmDepthValue">0%</strong></span><input type="range" id="agPwmDepth" min="0" max="100" step="1" value="0"/></label><label><span>A · PWM Rate <strong id="agPwmRateValue">0.32 Hz</strong></span><input type="range" id="agPwmRate" min="0.05" max="5" step="0.01" value="0.32"/></label><label><span>Circuit Saturation <strong id="agSaturationValue">15%</strong></span><input type="range" id="agSaturation" min="0" max="100" step="1" value="15"/></label><label>Filter Character<select id="agFilter"><option value="classic">Classic · original filter</option><option value="velvet">Velvet · warm saturation</option><option value="ladder">Ladder inspired · cascaded low-pass</option></select></label><p>Pulse width tracks note-on pitch; filter character is analog inspired, not circuit emulation. For best mobile performance keep unison and Spectral modest.</p></div></details><details class="panel db-module db-workstation-module db-genesis-tuning db-renaissance db-renaissance-source" open><summary>GENESIS · OSCILLATOR TUNING</summary><div class="db-module-content"><label class="db-genesis-knob-label"><span>A · Octave <strong id="oscAOctaveValue">+0 oct</strong></span><input id="oscAOctave" min="-2" max="2" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>A · Semitone <strong id="oscASemitoneValue">+0 st</strong></span><input id="oscASemitone" min="-12" max="12" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>A · Fine <strong id="oscAFineValue">+0 cents</strong></span><input id="oscAFine" min="-50" max="50" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>B · Octave <strong id="oscBOctaveValue">+0 oct</strong></span><input id="oscBOctave" min="-2" max="2" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>B · Semitone <strong id="oscBSemitoneValue">+0 st</strong></span><input id="oscBSemitone" min="-12" max="12" step="1" type="range" value="0"/></label><label class="db-genesis-knob-label"><span>B · Fine <strong id="oscBDetuneValue">+7 cents</strong></span><input id="oscBDetune" min="-50" max="50" step="1" type="range" value="7"/></label><p>Independent pitch for A and B, including their unison voices. B Fine retains the original Detune parameter. Sub remains tied to the played note.</p></div></details><details class="panel db-module db-workstation-module db-tone-sub db-renaissance db-renaissance-source" open=""><summary>SUB OSCILLATOR</summary><div class="db-module-content"><label>
 <span>Sub Waveform</span>
 <select id="subWaveform">
@@ -1826,5 +1872,31 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <div data-warm="deletePanel" hidden=""><span data-warm="deleteQuestion"></span><div class="warm-nav-actions warm-nav-confirm"><button data-warm="deleteConfirm" type="button">CONFIRM DELETE</button><button data-warm="deleteCancel" type="button">CANCEL</button></div></div>
 </div><div class="warm-nav-message" data-warm="dialogMessage" role="status"></div>
 </div></dialog>
+<script id="sfBipolarRailsSync15810j">
+(() => {
+  'use strict';
+  const mount = () => {
+    for (const id of ['sfEnvPosition','sfEnvBrightness','sfEnvEdge']) {
+      const input = document.getElementById(id), readout = document.getElementById(id+'Value');
+      const rail = input?.closest('.sf-rail-shell');
+      if (!input || !readout || !rail) continue;
+      const sync = () => {
+        const v = Math.max(-100, Math.min(100, Number(input.value) || 0));
+        rail.style.setProperty('--rail-start', (50 + Math.min(0,v)/2)+'%');
+        rail.style.setProperty('--rail-depth', Math.abs(v)/2+'%');
+        rail.style.setProperty('--rail-color', v < 0 ? '#b78af4' : '#6ad6e8');
+      };
+      input.addEventListener('input',sync);
+      input.addEventListener('change',sync);
+      // sfDisplay updates these same text nodes after preset, INIT or Binding recall.
+      // Observe readouts rather than polling or patching the existing audio handlers.
+      new MutationObserver(sync).observe(readout,{childList:true,characterData:true,subtree:true});
+      window.addEventListener('pageshow',sync);
+      sync();
+    }
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+})();
+</script>
 </body>
 </html>
