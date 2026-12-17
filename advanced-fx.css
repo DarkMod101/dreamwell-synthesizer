@@ -1580,3 +1580,88 @@
 #dbEchoNavigator .echo-nav-inner{background:linear-gradient(135deg,#263d2b,#101b13 40%,#08100b)!important;}
 #dbEchoNavigator button[aria-pressed="true"],#dbEchoNavigator .echo-nav-primary:not(:disabled){border-color:#9ee3aa!important;background:linear-gradient(#2e5339,#14291b)!important;color:#e3ffe5!important;}
 #dbEchoNavigator .echo-nav-head>div{min-width:0;}
+
+/* 15.8.10h — Vintage Verb Memory Navigator */
+#dbAdvancedFxRack [data-afx="vintageVerb"] .plate-memory{position:relative!important;box-sizing:border-box!important;margin:0!important;padding:clamp(10px,2.1cqw,22px)!important;min-width:0!important;border-top:2px solid #886f52;border-bottom:3px solid #3d3329;background:linear-gradient(120deg,#ad9b7b35,transparent 35%,#68543e28),repeating-linear-gradient(0deg,#2a231b 0px,#1b1712 1px,#30281f 3px);box-shadow:inset 0 1px #d6c4a266,inset 0 -2px #080706;display:grid;gap:9px;color:#e7d8bc;}
+#dbAdvancedFxRack .plate-memory *{box-sizing:border-box;min-width:0;}
+#dbAdvancedFxRack .plate-bay-heading{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:clamp(8px,1.65cqw,12px);font-weight:700;letter-spacing:.12em;color:#cab99a;text-shadow:0 1px #000000;}
+#dbAdvancedFxRack .plate-selector{display:grid;grid-template-columns:clamp(34px,8cqw,58px) minmax(0,1fr) clamp(34px,8cqw,58px);gap:7px;align-items:stretch;}
+#dbAdvancedFxRack .plate-led-screen{display:grid;gap:6px;min-height:86px;padding:9px 10px;background:repeating-linear-gradient(0deg,#100d0a 0px,#100d0a 2px,#16120d 3px,#090806 4px);border:2px solid #8d7f64;border-radius:5px;box-shadow:inset 0 0 11px #000000,0 0 0 2px #0b0a08,0 2px 4px #00000099;font-family:ui-monospace,'Courier New',monospace!important;color:#efd096;text-shadow:0 0 5px #e9c37c66;}
+#dbAdvancedFxRack .plate-led-top,#dbAdvancedFxRack .plate-led-bottom{display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:clamp(9px,1.8cqw,12px);letter-spacing:.04em;text-transform:uppercase;line-height:1.2;}
+#dbAdvancedFxRack .plate-led-name{font-family:inherit!important;text-transform:uppercase;font-size:clamp(13px,3.45cqw,25px);font-weight:800;letter-spacing:.035em;text-align:center;line-height:1.2;overflow-wrap:anywhere;min-height:1.2em;color:#ffedcc;text-shadow:0 0 7px #f6ce8380;}
+#dbAdvancedFxRack .plate-memory[data-edited="true"] [data-plate="edited"]{color:#f7e2bb;}
+#dbAdvancedFxRack .plate-memory button{font-family:inherit!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;min-height:38px!important;padding:6px!important;margin:0!important;max-width:100%!important;border-radius:5px!important;border:1px solid #8d7f64!important;background:linear-gradient(#443a2f,#2a231b 46%,#17130e 52%,#282118)!important;color:#e8d8bb!important;font-size:clamp(9px,2.2cqw,13px)!important;line-height:1.2!important;letter-spacing:.035em!important;box-shadow:inset 0 1px #c9b89855,0 2px 3px #00000088!important;touch-action:manipulation;cursor:pointer;}
+#dbAdvancedFxRack .plate-selector button{font-size:16px!important;}
+#dbAdvancedFxRack .plate-memory button:active{background:#514434!important;border-color:#ffe6b8!important;}
+#dbAdvancedFxRack .plate-memory button:disabled{opacity:.42;cursor:default;}
+#dbAdvancedFxRack .plate-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+#dbAdvancedFxRack .plate-editor{background:#12100e;border:1px solid #746555;padding:10px;border-radius:5px;display:grid;gap:9px;}
+#dbAdvancedFxRack .plate-editor-head{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:11px;letter-spacing:.06em;color:#f3deb7;}
+#dbAdvancedFxRack .plate-editor [data-plate="savePanel"],#dbAdvancedFxRack .plate-editor [data-plate="loadPanel"],#dbAdvancedFxRack .plate-editor [data-plate="renamePanel"],#dbAdvancedFxRack .plate-editor [data-plate="deletePanel"]{display:grid;gap:8px;}
+#dbAdvancedFxRack .plate-memory [hidden]{display:none!important;}
+#dbAdvancedFxRack .plate-editor label{font-size:10px!important;font-weight:600!important;color:#e7d2ad!important;margin:0!important;display:block!important;}
+#dbAdvancedFxRack .plate-editor :is(input,select){display:block!important;width:100%!important;min-height:40px!important;font-size:14px!important;color:#f7e2bb!important;background:#1b1815!important;border:1px solid #918268!important;border-radius:4px!important;padding:8px!important;margin:0!important;}
+#dbAdvancedFxRack .plate-library-actions{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;}
+#dbAdvancedFxRack .plate-message{font-size:11px;line-height:1.35;color:#d7c5a3;overflow-wrap:anywhere;}
+#dbAdvancedFxRack .plate-message:empty{display:none;}
+@container(max-width:520px){#dbAdvancedFxRack .plate-actions{grid-template-columns:repeat(2,minmax(0,1fr));}#dbAdvancedFxRack .plate-led-screen{min-height:78px;padding:8px 6px;}#dbAdvancedFxRack .plate-bay-heading{letter-spacing:.06em;}}
+
+/* 15.8.6b — Memory Navigator, native modal independent of rack geometry. */
+#dbPlateNavigator:not([open]),#dbPlateNavigator [hidden]{display:none!important;}
+#dbPlateNavigator{position:fixed!important;inset:0!important;margin:auto!important;box-sizing:border-box!important;width:min(680px,94vw)!important;max-width:94vw!important;max-height:88vh!important;max-height:88dvh!important;padding:0!important;border:2px solid #886f52!important;border-radius:12px!important;background:#191510!important;color:#e8d8bb!important;box-shadow:0 0 0 3px #221d17,0 16px 70px #000000cc!important;overflow:auto!important;overscroll-behavior:contain;scrollbar-color:#9b8b6e #1a1510;font-family:system-ui,sans-serif!important;}
+#dbPlateNavigator::backdrop{background:rgba(0,0,0,.76);}
+#dbPlateNavigator *{box-sizing:border-box;min-width:0;}
+#dbPlateNavigator .plate-nav-inner{display:grid;gap:12px;padding:clamp(12px,3vw,22px);background:linear-gradient(135deg,#362d23 0,#201a12 27%,#0f0c0a 75%);}
+#dbPlateNavigator .plate-nav-head{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #7b6d5d;padding-bottom:12px;}
+#dbPlateNavigator h2{font:800 clamp(15px,4vw,23px)/1.25 system-ui,sans-serif!important;letter-spacing:.09em!important;color:#f6e5c5!important;margin:0!important;text-shadow:0 0 9px #b4986555;}
+#dbPlateNavigator .plate-nav-sub{font-size:10px;letter-spacing:.07em;color:#c2b193;margin-top:5px;line-height:1.3;}
+#dbPlateNavigator button{appearance:none!important;display:flex!important;align-items:center!important;justify-content:center!important;min-height:42px!important;padding:9px 8px!important;margin:0!important;border:1px solid #7d6f5e!important;border-radius:5px!important;background:linear-gradient(#473d31,#221d17 55%,#17130e)!important;color:#edd8b3!important;font:650 11px/1.3 system-ui,sans-serif!important;letter-spacing:.035em!important;box-shadow:inset 0 1px #b6a58540;cursor:pointer;touch-action:manipulation;white-space:normal!important;}
+#dbPlateNavigator button:focus-visible,#dbPlateNavigator :is(input,select):focus-visible{outline:2px solid #f7e2bb!important;outline-offset:2px!important;}
+#dbPlateNavigator button:disabled{opacity:.38;cursor:default;}
+#dbPlateNavigator button[aria-pressed="true"],#dbPlateNavigator .plate-nav-primary:not(:disabled){border-color:#e6cea2!important;background:linear-gradient(#473928,#292016)!important;color:#ffedcc!important;box-shadow:inset 0 0 9px #c9a96d2e,0 0 6px #aa8f5c33;}
+#dbPlateNavigator [data-plate="close"]{flex:none;width:42px;font-size:17px!important;}
+#dbPlateNavigator [data-plate="savePanel"],#dbPlateNavigator [data-plate="loadPanel"],#dbPlateNavigator [data-plate="renamePanel"],#dbPlateNavigator [data-plate="deletePanel"]{display:grid;gap:10px;}
+#dbPlateNavigator :is(input,select){width:100%!important;min-height:42px!important;border:1px solid #7d6f5e!important;border-radius:5px!important;background:#110f0d!important;color:#f5e0b9!important;font:400 16px/1.3 system-ui,sans-serif!important;padding:9px!important;margin:0!important;}
+#dbPlateNavigator input::placeholder{color:#b8a88b;opacity:1;}
+#dbPlateNavigator label{font:650 10px/1.2 system-ui,sans-serif!important;letter-spacing:.07em;color:#d4c2a0!important;margin:0!important;}
+#dbPlateNavigator .plate-nav-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+#dbPlateNavigator .plate-nav-filter{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:9px;}
+#dbPlateNavigator .plate-nav-count{font:600 10px/1.4 ui-monospace,monospace;color:#c7b696;letter-spacing:.06em;}
+#dbPlateNavigator .plate-nav-results{display:grid;gap:5px;max-height:min(35vh,340px);max-height:min(35dvh,340px);min-height:60px;overflow:auto;overscroll-behavior:contain;padding:3px;scrollbar-color:#9b8b6e #1a1510;}
+#dbPlateNavigator .plate-nav-row{display:grid!important;justify-items:start!important;justify-content:stretch!important;gap:4px;min-height:53px!important;text-align:left!important;padding:9px 12px!important;background:linear-gradient(100deg,#302a24,#1b1815)!important;}
+#dbPlateNavigator .plate-nav-row[aria-pressed="true"]{background:linear-gradient(100deg,#473928,#292016)!important;}
+#dbPlateNavigator .plate-nav-row-name{font-size:14px;font-weight:700;overflow-wrap:anywhere;}
+#dbPlateNavigator .plate-nav-row-meta{font:600 10px/1.3 ui-monospace,monospace;color:#c5b495;letter-spacing:.04em;}
+#dbPlateNavigator .plate-nav-selected{background:#100e0c;border:1px solid #766654;border-radius:5px;padding:10px;color:#e7d8bc;font-size:11px;line-height:1.5;overflow-wrap:anywhere;}
+#dbPlateNavigator .plate-nav-actions{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:6px;}
+#dbPlateNavigator .plate-nav-confirm{grid-template-columns:1fr 1fr;}
+#dbPlateNavigator :is([data-plate="renamePanel"],[data-plate="deletePanel"]){border:1px solid #81715f;background:#29221b;padding:9px;border-radius:5px;}
+#dbPlateNavigator :is(.plate-nav-message,.plate-nav-note,.plate-nav-empty){font:400 12px/1.5 system-ui,sans-serif!important;color:#dcc9a6!important;margin:0!important;overflow-wrap:anywhere;}
+#dbPlateNavigator .plate-nav-message:empty{display:none;}
+@media(max-height:480px){#dbPlateNavigator{max-height:94vh!important;max-height:94dvh!important;}#dbPlateNavigator .plate-nav-inner{gap:8px;padding:12px;}#dbPlateNavigator .plate-nav-results{max-height:30vh;max-height:30dvh;}}
+/* Wide, short mobile landscape: list on the left, preview and actions on the right. */
+@media (orientation:landscape) and (max-height:520px) and (min-width:560px){
+ #dbPlateNavigator{width:min(850px,96vw)!important;max-width:96vw!important;}
+ #dbPlateNavigator .plate-nav-inner{padding:10px 12px;gap:7px;}
+ #dbPlateNavigator .plate-nav-head{padding-bottom:6px;}
+ #dbPlateNavigator h2{font-size:18px!important;}
+ #dbPlateNavigator .plate-nav-sub{margin-top:2px;}
+ #dbPlateNavigator [data-plate="loadPanel"]{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:6px 10px;align-items:start;}
+ #dbPlateNavigator [data-plate="search"]{grid-column:1;grid-row:1;}
+ #dbPlateNavigator .plate-nav-tabs{grid-column:2;grid-row:1;}
+ #dbPlateNavigator .plate-nav-filter{grid-column:1;grid-row:2;}
+ #dbPlateNavigator .plate-nav-count{grid-column:2;grid-row:2;align-self:center;}
+ #dbPlateNavigator .plate-nav-results{grid-column:1;grid-row:3 / span 3;max-height: min(39dvh,180px);min-height:60px;}
+ #dbPlateNavigator .plate-nav-selected{grid-column:2;grid-row:3;}
+ #dbPlateNavigator .plate-nav-actions:not(.plate-nav-confirm){grid-column:2;grid-row:4;}
+ #dbPlateNavigator :is([data-plate="renamePanel"],[data-plate="deletePanel"]){grid-column:2;grid-row:5;}
+ #dbPlateNavigator :is(button,input,select){min-height:38px!important;padding:5px 7px!important;}
+ #dbPlateNavigator .plate-nav-row{min-height:45px!important;padding:6px 8px!important;gap:2px;}
+ #dbPlateNavigator .plate-nav-selected{padding:7px;line-height:1.35;}
+}
+#dbAdvancedFxRack [data-afx="vintageVerb"] > .plate-memory{margin:0!important;border:1px solid #a58d61!important;border-radius:0!important;padding:10px 5%!important;gap:7px;background:linear-gradient(120deg,#3c3227,#17130f 45%,#30271c)!important;box-shadow:inset 0 1px #c7af8255,inset 0 -2px #0d0b08;}
+#dbAdvancedFxRack [data-afx="vintageVerb"] .plate-led-screen{background:repeating-linear-gradient(0deg,#0d0a07 0 2px,#17120d 3px,#0b0907 4px);border-color:#98886a;}
+#dbPlateNavigator .plate-nav-inner{background:linear-gradient(135deg,#3d3227,#1b1712 40%,#100d0a)!important;}
+#dbPlateNavigator button[aria-pressed="true"],#dbPlateNavigator .plate-nav-primary:not(:disabled){border-color:#e3ca9b!important;background:linear-gradient(#534331,#292016)!important;color:#ffeece!important;}
+#dbPlateNavigator .plate-nav-head>div{min-width:0;}
+
