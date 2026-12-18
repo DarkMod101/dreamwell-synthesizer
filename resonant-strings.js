@@ -1,6 +1,6 @@
-/* Dream Binder 16.0 · Resonant Strings · finite digital waveguide nylon prototype */
+/* Dream Binder 16.1 · Resonant Strings · finite digital waveguide nylon prototype */
 (function(root){'use strict';
-const defaults=Object.freeze({rsPluck:34,rsHardness:36,rsWarmth:68,rsBody:55,rsDecay:62,rsDamping:44});
+const defaults=Object.freeze({rsPluck:34,rsHardness:36,rsWarmth:68,rsBody:55,rsDecay:62,rsDamping:44,rsDetail:0,rsRelease:50});
 const ids=Object.keys(defaults),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function normalize(s={}){return Object.fromEntries(ids.map(id=>{const n=Number(s[id]??defaults[id]);return [id,Number.isFinite(n)?Math.round(clamp(n,0,100)):defaults[id]];}));}
 const presets=[
@@ -9,11 +9,17 @@ const presets=[
  ['silk','Silken Moonlight','Rounded, slowly fading tones',[39,23,80,65,86,39]],
  ['glass','Silver Fingerprints','Bright bridge articulation',[14,67,29,35,61,30]],
  ['wood','Whispers in Rosewood','Short, woody and intimate',[30,32,75,92,28,73]],
- ['astral','A Distant Summer','Open, sustained cinematic pluck',[26,43,49,63,94,19]]
-].map(([id,name,description,values])=>({id,name,description,settings:Object.fromEntries(ids.map((k,i)=>[k,values[i]]))}));
+ ['astral','A Distant Summer','Open, sustained cinematic pluck',[26,43,49,63,94,19]],
+ ['ivory','Ivory Fingers','Gentle finger detail and a rounded wooden body',[42,20,79,69,67,46,25,62]],
+ ['amber','Amber Reverie','Rich resonance and a soft lingering release',[38,26,83,83,82,35,18,79]],
+ ['spanish','Midnight Courtyard','Defined bridge pluck and crisp string attack',[12,73,38,54,54,46,39,45]],
+ ['muted','Quiet Footsteps','Short muted nylon articulation',[28,42,64,48,17,90,31,12]],
+ ['crystal','The Crystal Veil','Bright harmonics and delicate finger detail',[17,46,26,41,85,24,32,70]],
+ ['home','The Road Back Home','Warm cinematic fingerstyle with extended release',[48,17,89,77,90,23,21,85]]
+].map(([id,name,description,values])=>({id,name,description,settings:normalize(Object.fromEntries(ids.map((k,i)=>[k,values[i]??defaults[k]])))}));
 let settings={...defaults};
 function read(){return {...settings};}
-function paint(){if(typeof document==='undefined')return;for(const id of ids){const el=document.getElementById(id),out=document.getElementById(id+'Value');if(el)el.value=settings[id];if(out)out.textContent=settings[id]+'%';}const p=presets.find(p=>ids.every(k=>p.settings[k]===settings[k]));const sel=document.getElementById('rsPreset');if(sel)sel.value=p?.id||'';}
+function paint(){if(typeof document==='undefined')return;for(const id of ids){const el=document.getElementById(id),out=document.getElementById(id+'Value');if(el)el.value=settings[id];if(out)out.textContent=settings[id]+'%';const dial=el?.closest('.rs16-dial');if(dial){dial.style.setProperty('--angle',(-135+settings[id]*2.7)+'deg');dial.style.setProperty('--amount',settings[id]*2.7+'deg');}}const p=presets.find(p=>ids.every(k=>p.settings[k]===settings[k]));const sel=document.getElementById('rsPreset');if(sel)sel.value=p?.id||'';}
 function load(s){settings=normalize(s);paint();}
 function seedRng(seed){let x=(seed|0)||1;return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return ((x>>>0)/4294967296)*2-1;};}
 // Finite, bounded fractional-delay string simulation. Render the vibrating string,
@@ -37,6 +43,8 @@ function render(sampleRate,frequency,raw,variant=0,velocityBand=1){
  const modes=[[105,3.2,.47],[208,4.2,.30],[365,5.0,.23],[720,3.1,.12]].map(([f,Q,g])=>{
    const a=2*Math.PI*Math.min(f,sampleRate*.35)/sampleRate,alpha=Math.sin(a)/(2*Q),a0=1+alpha;
    return {b0:alpha/a0,b2:-alpha/a0,a1:-2*Math.cos(a)/a0,a2:(1-alpha)/a0,z1:0,z2:0,g};});
+ // Optional finite fingertip contact texture; zero preserves the approved nylon waveform exactly.
+ const detail=s.rsDetail/100,detailRng=detail?seedRng(Math.round(frequency*1777)+variant*91+velocityBand*17):null;let contactLP=0,priorNoise=0;
  let ix=0,lp=0,dc=0,prev=0,peak=0;const dcA=1-Math.exp(-2*Math.PI*19/sampleRate),attack=Math.max(1,Math.round(sampleRate*.0035)),tail=Math.round(sampleRate*.10);
  for(let i=0;i<N;i++){
    let r=ix-delay;while(r<0)r+=len;const k=Math.floor(r),frac=r-k,read=ring[k]*(1-frac)+ring[(k+1)%len]*frac;
@@ -45,6 +53,7 @@ function render(sampleRate,frequency,raw,variant=0,velocityBand=1){
    let resonant=0;for(const m of modes){const y=m.b0*direct+m.z1;m.z1=m.z2-m.a1*y;m.z2=m.b2*direct-m.a2*y;resonant+=m.g*y;}
    const attackEnv=Math.min(1,i/attack),tailEnv=Math.min(1,(N-1-i)/tail);
    let y=(direct*(.78-.28*b)+resonant*(.22+1.05*b)+transient)*attackEnv*tailEnv;
+   if(detail&&i<sampleRate*.055){const noise=detailRng();contactLP+=.22*(noise-contactLP);const brush=contactLP-priorNoise;priorNoise=contactLP;const t=i/sampleRate;const e=Math.sin(Math.PI*Math.min(1,t/.055))*Math.exp(-t*85);y+=brush*e*detail*(.11+.08*h)*(.6+.2*velocityBand)*attackEnv;}
    if(!Number.isFinite(y))y=0;out[i]=y;peak=Math.max(peak,Math.abs(y));
  }
  const scale=Math.min(2.5,.72/Math.max(.001,peak));for(let i=0;i<N;i++)out[i]*=scale;
@@ -70,7 +79,7 @@ function create(ctx,frequency,raw,velocity=1,when=null,outputs=[],weight=1){
  amp.gain.value=level;mix.gain.value=weight;src.connect(amp);amp.connect(mix);for(const output of new Set(outputs.filter(Boolean)))mix.connect(output);
  const voice={ctx,frequency,src,amp,gain:mix,start,level,releasing:false,ended:false,stopAt:start+buf.duration,release,steal:()=>release(null,.024)};
  function cleanup(){if(voice.ended)return;voice.ended=true;voices.delete(voice);for(const n of [src,amp,mix])try{n.disconnect();}catch(_){}src.onended=null;voice.onDone?.();}
- function release(at=null,seconds=.10){if(voice.ended)return;const t=Math.max(ctx.currentTime,Number.isFinite(at)?at:0),end=t+seconds;if(end>=voice.stopAt)return;
+ function release(at=null,seconds=(s.rsRelease<=50?.025+.075*s.rsRelease/50:.10+.15*(s.rsRelease-50)/50)){if(voice.ended)return;const t=Math.max(ctx.currentTime,Number.isFinite(at)?at:0),end=t+seconds;if(end>=voice.stopAt)return;
    if(voice.releasing&&voice.releaseStart<=t){if(end>=voice.stopAt)return;}
    const g=amp.gain;let held=level;if(voice.releasing&&t>voice.releaseStart)held=level*clamp((voice.stopAt-.008-t)/Math.max(.001,voice.stopAt-.008-voice.releaseStart),0,1);
    g.cancelScheduledValues(t);g.setValueAtTime(t<start?0:held,t);g.linearRampToValueAtTime(0,end);voice.releasing=true;voice.releaseStart=t;voice.stopAt=end+.008;try{src.stop(voice.stopAt);}catch(_){} }
@@ -86,6 +95,14 @@ function quality(){const q=globalThis.dbVisualQuality?.getProfile?.();return q?.
 function tick(ms){frame=0;if(!visible||document.hidden)return;if(ms-last>=1000/Math.min(24,Math.max(8,quality()))){draw(ms);last=ms;}if(voices.size&&!matchMedia('(prefers-reduced-motion: reduce)').matches)frame=requestAnimationFrame(tick);}
 function kick(){if(canvas&&visible&&!document.hidden){if(matchMedia('(prefers-reduced-motion: reduce)').matches)draw();else if(!frame)frame=requestAnimationFrame(tick);}}
 function init(){canvas=document.getElementById('rsStrings');if(!canvas)return;for(const id of ids)document.getElementById(id)?.addEventListener('input',e=>{settings=normalize({...settings,[id]:Number(e.target.value)});paint();});
+ // Rotary controls retain their native range input and input events for presets and keyboard access.
+ for(const id of ids){const el=document.getElementById(id),dial=el?.closest('.rs16-dial');if(!dial)continue;let drag=null;
+  dial.addEventListener('pointerdown',e=>{if(drag||e.button!==0)return;e.preventDefault();el.focus({preventScroll:true});drag={id:e.pointerId,x:e.clientX,y:e.clientY,v:Number(el.value)};dial.setPointerCapture(e.pointerId);});
+  dial.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const n=clamp(Math.round(drag.v+(drag.y-e.clientY)*.7+(e.clientX-drag.x)*.35),0,100);if(n!==Number(el.value)){el.value=n;el.dispatchEvent(new Event('input',{bubbles:true}));}});
+  const finish=e=>{if(drag?.id===e.pointerId){drag=null;el.dispatchEvent(new Event('change',{bubbles:true}));}};dial.addEventListener('pointerup',finish);dial.addEventListener('pointercancel',finish);dial.addEventListener('lostpointercapture',finish);
+  dial.addEventListener('dblclick',e=>{e.preventDefault();el.value=defaults[id];el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});
+ }
+ const sel=document.getElementById('rsPreset');for(const [id,dir] of [['rsPrev',-1],['rsNext',1]])document.getElementById(id)?.addEventListener('click',()=>{if(!sel)return;const i=presets.findIndex(p=>p.id===sel.value);sel.value=presets[i<0?(dir>0?0:presets.length-1):(i+dir+presets.length)%presets.length].id;sel.dispatchEvent(new Event('change',{bubbles:true}));});
  const size=()=>{const r=canvas.getBoundingClientRect();if(r.width&&r.height){canvas.width=Math.min(1000,Math.round(r.width*1.4));canvas.height=Math.min(260,Math.round(r.height*1.4));draw();}};
  if(typeof ResizeObserver!=='undefined'){resizeObserver=new ResizeObserver(size);resizeObserver.observe(canvas);}else addEventListener('resize',size);
  if(typeof IntersectionObserver!=='undefined'){intersection=new IntersectionObserver(es=>{visible=es[0].isIntersecting;if(!visible&&frame){cancelAnimationFrame(frame);frame=0;}else{size();kick();}});intersection.observe(canvas);}else visible=true;
