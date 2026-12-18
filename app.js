@@ -16245,7 +16245,7 @@ const dbReleasePatchDefaults = Object.freeze({
 function dbReleaseCompletePatch(settings,engine='synth') {
  return {...dbReleasePatchDefaults,genesisModFx:{chorus:0,flanger:0,phaser:0},genesisFx:{low:0,mid:0,high:0,spread:0,space:'legacy'},...settings,engine};
 }
-presetBanks.guitar=Object.fromEntries(globalThis.dbResonantStrings.presets.map(p=>[p.id,{key:p.id,name:p.name,engine:'guitar',category:'guitar',collection:'Resonant Strings · '+p.family,genre:'Cinematic',description:p.description,designRole:p.description,dbFactoryId:'guitar:'+p.id,dbFactoryBank:'guitar',settings:{...p.settings,engine:'guitar',masterVolume:.23,reverbMix:.08,delayMix:0,delayFeedback:.18}}]));
+presetBanks.guitar=Object.fromEntries(globalThis.dbResonantStrings.presets.map(p=>[p.id,{key:p.id,name:p.name,engine:'guitar',category:'guitar',collection:'Resonant Strings · '+p.family,genre:p.genre||'Cinematic',description:p.description,designRole:p.role||p.description,dbFactoryId:'guitar:'+p.id,dbFactoryBank:'guitar',settings:{...p.settings,engine:'guitar',masterVolume:.23,reverbMix:.08,delayMix:0,delayFeedback:.18}}]));
 for(const bank of Object.values(presetBanks)) for(const patch of Object.values(bank)) {
  if(patch?.settings)patch.settings=dbReleaseCompletePatch(patch.settings,patch.engine||patch.settings.engine||'synth');
 }
