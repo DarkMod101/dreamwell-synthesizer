@@ -1,4 +1,4 @@
-/* Dream Binder 16.6 · Resonant Strings · Astral Strings */
+/* Dream Binder 16.7 · Resonant Strings · Interactive Fretboard */
 (function(root){'use strict';
 const defaults=Object.freeze({rsPluck:34,rsHardness:36,rsWarmth:68,rsBody:55,rsDecay:62,rsDamping:44,rsDetail:0,rsRelease:50,rsMaterial:0,rsStringCount:6,rsPickup:50,rsTuning:0,rsTension:52,rsDrive:35,rsAmpEnabled:0,rsAmpModel:50,rsCabModel:75,rsAmpGain:60,rsAmpBass:50,rsAmpMid:50,rsAmpTreble:50,rsAmpPresence:50,rsAmpResonance:50,rsAmpGate:0,rsAmpLevel:65,rsBassArticulation:0,rsAstralMode:0,rsAstralDimension:42});
 const ids=Object.keys(defaults),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -52,7 +52,7 @@ const rackTitle=document.getElementById('rsAmpFamily');if(rackTitle)rackTitle.te
 for(const el of document.querySelectorAll('#rsAmpModel option'))el.textContent=(bass?['Deep Clean','Warm Tube Bass','Modern Bass Drive','Industrial Bass Forge','Doom Bass Resonance']:livingAmpNames)[Number(el.value)/25];
 for(const el of document.querySelectorAll('#rsCabModel option'))el.textContent=(bass?bassCabNames:livingCabNames)[Number(el.value)/25];
 for(const el of document.querySelectorAll('[data-rs-acoustic-label]')){const name=astral?(el.dataset.rsAstralLabel||el.dataset.rsAcousticLabel):electric?el.dataset.rsElectricLabel:el.dataset.rsAcousticLabel;el.textContent=name;const inp=el.closest('label')?.querySelector('input');if(inp&&el.tagName==='SPAN')inp.setAttribute('aria-label',name);}
-const ampStatus=document.getElementById('rsAmpStatus');if(ampStatus)ampStatus.textContent=settings.rsAmpEnabled?(bass?'BASS AMP ACTIVE · shared string processing':'AMP ACTIVE · shared chord processing'):(bass?'AMP BYPASSED · direct bass tone':'AMP BYPASSED · original electric tone');const preview=document.getElementById('rsDrive');if(preview){preview.disabled=electric&&settings.rsAmpEnabled===100;preview.closest('label')?.classList.toggle('rs164-disabled',preview.disabled);}if(canvas&&visible)draw();livingSync();}
+const ampStatus=document.getElementById('rsAmpStatus');if(ampStatus)ampStatus.textContent=settings.rsAmpEnabled?(bass?'BASS AMP ACTIVE · shared string processing':'AMP ACTIVE · shared chord processing'):(bass?'AMP BYPASSED · direct bass tone':'AMP BYPASSED · original electric tone');const preview=document.getElementById('rsDrive');if(preview){preview.disabled=electric&&settings.rsAmpEnabled===100;preview.closest('label')?.classList.toggle('rs164-disabled',preview.disabled);}if(canvas&&visible)draw();livingSync();fretSync();}
 function load(s){settings=normalize(s);paint();}
 function seedRng(seed){let x=(seed|0)||1;return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return ((x>>>0)/4294967296)*2-1;};}
 // Finite, bounded fractional-delay string simulation. Render the vibrating string,
@@ -132,9 +132,9 @@ function renderSteel(sampleRate,frequency,raw,variant=0,velocityBand=1){
 // Finite modal string model: spatial pluck and dual humbucker sensing, independent tension / damping.
 function openNotes(s){if(s.rsMaterial===300){const ns=[['E1',28],['A1',33],['D2',38],['G2',43]];if(s.rsStringCount>=5)ns.unshift(['B0',23]);if(s.rsStringCount===6)ns.push(['C3',48]);if(s.rsTuning===100)ns[0]=s.rsStringCount>=5?['A0',21]:['D1',26];return ns;}const notes=[['E2',40],['A2',45],['D3',50],['G3',55],['B3',59],['E4',64]];if(s.rsStringCount>=7)notes.unshift(['B1',35]);if(s.rsStringCount===8)notes.unshift(['F#1',30]);if(s.rsTuning===100){const n=notes[0][1]-2;notes[0]=[({28:'E1',33:'A1',38:'D2'})[n],n];}return notes;}
 function stringIndex(f,s){const midi=69+12*Math.log2(f/440),ns=openNotes(s);let idx=-1;for(let i=0;i<ns.length;i++)if(midi>=ns[i][1]-.08)idx=i;return idx;}
-function renderElectric(sr,f,raw,variant=0,band=1){
+function renderElectric(sr,f,raw,variant=0,band=1,physicalString=null){
  if(!Number.isFinite(sr)||sr<8000||sr>192000||!Number.isFinite(f)||f<32||f>2100||f>sr/8)return null;
- const s=normalize(raw),idx=stringIndex(f,s);if(idx<0)return null;
+ const s=normalize(raw),idx=physicalString===null?stringIndex(f,s):validateFretString(f,s,physicalString);if(idx<0)return null;
  const t=s.rsTension/100,mu=s.rsDamping/100,h=s.rsHardness/100,w=s.rsWarmth/100,b=s.rsBody/100,d=s.rsDecay/100,drive=s.rsDrive/100,detail=s.rsDetail/100;
  const low=(s.rsStringCount-1-idx)/(s.rsStringCount-1),p=.08+.34*s.rsPluck/100, open=440*2**((openNotes(s)[idx][1]-69)/12), fret=Math.max(1,f/open), stiffness=(.000012+.000065*t)*(1+.7*low)*fret*fret;
  // Tension changes stiffness, loss and pick response, not the target note's pitch. Muting reduces tail independently.
@@ -161,9 +161,9 @@ function renderElectric(sr,f,raw,variant=0,band=1){
  const scale=Math.min(3,.66/Math.max(.001,peak));for(let i=0;i<N;i++)out[i]*=scale;return out;
 }
 // Bass-specific wound-string modal model. All modes decay; no live feedback.
-function renderBass(sr,f,raw,variant=0,band=1){
+function renderBass(sr,f,raw,variant=0,band=1,physicalString=null){
  if(!Number.isFinite(sr)||sr<8000||sr>192000||!Number.isFinite(f)||f<27||f>1300||f>sr/8)return null;
- const s=normalize(raw),idx=stringIndex(f,s);if(idx<0)return null;
+ const s=normalize(raw),idx=physicalString===null?stringIndex(f,s):validateFretString(f,s,physicalString);if(idx<0)return null;
  const t=s.rsTension/100,m=s.rsDamping/100,h=s.rsHardness/100,w=s.rsWarmth/100,b=s.rsBody/100,d=s.rsDecay/100,detail=s.rsDetail/100,drive=s.rsDrive/100,art=s.rsBassArticulation;
  const low=(s.rsStringCount-1-idx)/(s.rsStringCount-1),open=440*2**((openNotes(s)[idx][1]-69)/12),fret=Math.max(1,f/open),p=.09+.38*s.rsPluck/100,stiff=(.000007+.000038*t)*(1+.65*low)*fret*fret;
  const t60=(.65+5.0*d)*(1.13-.22*t)*(1+.22*low)/(1+8*m*m*m),N=Math.ceil(sr*Math.min(6,t60+.22)),out=new Float32Array(N),rng=seedRng(Math.round(f*1733)+variant*73129+band*113);
@@ -205,7 +205,7 @@ function renderAstral(sr,f,raw,variant=0,band=1){
   dc+=dcA*(x-dc);let y=(x-dc)*Math.min(1,i/attack)*Math.min(1,(N-1-i)/tail);if(!Number.isFinite(y))y=0;out[i]=y;peak=Math.max(peak,Math.abs(y));}
  const scale=Math.min(1.6,.66/Math.max(.001,peak));for(let i=0;i<N;i++)out[i]*=scale;return out;
 }
-function render(sampleRate,frequency,raw,variant=0,velocityBand=1){const m=normalize(raw).rsMaterial;return m===400?renderAstral(sampleRate,frequency,raw,variant,velocityBand):m===300?renderBass(sampleRate,frequency,raw,variant,velocityBand):m===200?renderElectric(sampleRate,frequency,raw,variant,velocityBand):m===100?renderSteel(sampleRate,frequency,raw,variant,velocityBand):renderNylon(sampleRate,frequency,raw,variant,velocityBand);}
+function render(sampleRate,frequency,raw,variant=0,velocityBand=1,physicalString=null){const m=normalize(raw).rsMaterial;return m===400?renderAstral(sampleRate,frequency,raw,variant,velocityBand):m===300?renderBass(sampleRate,frequency,raw,variant,velocityBand,physicalString):m===200?renderElectric(sampleRate,frequency,raw,variant,velocityBand,physicalString):m===100?renderSteel(sampleRate,frequency,raw,variant,velocityBand):renderNylon(sampleRate,frequency,raw,variant,velocityBand);}
 
 
 // Shared, feed-forward electric amp stage. No audio graph feedback connections.
@@ -275,26 +275,27 @@ function releaseAmp(b){if(--b.refs<=0){const h=b.hub;h.buses.delete(b);b.dispose
 const stringIds=ids.filter(k=>!k.startsWith('rsAmp')&&k!=='rsCabModel');
 const caches=new WeakMap(),voices=new Set();let sequence=0;
 const CAP=8,HARD_CAP=12,CACHE_BYTES=5*1024*1024;
-function buffer(ctx,f,s,variant,band){let c=caches.get(ctx);if(!c){c={map:new Map(),bytes:0};caches.set(ctx,c);}const key=[f.toFixed(4),...stringIds.map(k=>s[k]),variant,band].join('|');
+function buffer(ctx,f,s,variant,band,physicalString=null){let c=caches.get(ctx);if(!c){c={map:new Map(),bytes:0};caches.set(ctx,c);}const key=[f.toFixed(4),...stringIds.map(k=>s[k]),variant,band,physicalString].join('|');
  if(c.map.has(key)){const e=c.map.get(key);c.map.delete(key);c.map.set(key,e);return e.buffer;}
- const a=render(ctx.sampleRate,f,s,variant,band);if(!a)return null;const buf=ctx.createBuffer(1,a.length,ctx.sampleRate);buf.copyToChannel(a,0);
+ const a=render(ctx.sampleRate,f,s,variant,band,physicalString);if(!a)return null;const buf=ctx.createBuffer(1,a.length,ctx.sampleRate);buf.copyToChannel(a,0);
  while(c.bytes+a.byteLength>CACHE_BYTES&&c.map.size){const k=c.map.keys().next().value;c.bytes-=c.map.get(k).bytes;c.map.delete(k);}
  if(a.byteLength<=CACHE_BYTES){c.map.set(key,{buffer:buf,bytes:a.byteLength});c.bytes+=a.byteLength;}return buf;
 }
-function create(ctx,frequency,raw,velocity=1,when=null,outputs=[],weight=1){
+function create(ctx,frequency,raw,velocity=1,when=null,outputs=[],weight=1,physicalString=null){
  const s=normalize(raw),now=ctx.currentTime;if(!Number.isFinite(frequency)||frequency<(s.rsMaterial===300?27:32)||frequency>(s.rsMaterial===300?1300:2100))return null;
+ if(physicalString!==null&&validateFretString(frequency,s,physicalString)<0)return null;
  if((s.rsMaterial===200||s.rsMaterial===300)&&stringIndex(frequency,s)<0)return null;velocity=clamp(Number(velocity)||1,.03,1);weight=clamp(Number(weight)||0,0,1);
  const playing=[...voices].filter(v=>v.ctx===ctx&&!v.releasing);if(playing.length>=CAP)playing[0].steal();
  if([...voices].filter(v=>v.ctx===ctx).length>=HARD_CAP)return null;
  const band=velocity<.4?0:velocity<.75?1:2,variant=(sequence++)%2;
  const amplified=(s.rsMaterial===200||s.rsMaterial===300)&&s.rsAmpEnabled===100;
- const buf=buffer(ctx,frequency,amplified?{...s,rsDrive:0}:s,variant,band);if(!buf)return null;
+ const buf=buffer(ctx,frequency,amplified?{...s,rsDrive:0}:s,variant,band,physicalString);if(!buf)return null;
  const src=ctx.createBufferSource(),amp=ctx.createGain(),mix=ctx.createGain();src.buffer=buf;
  const start=Math.max(ctx.currentTime+.003,Number.isFinite(when)?when:0),level=.19*Math.pow(velocity,.7);
  amp.gain.value=level;mix.gain.value=weight;src.connect(amp);amp.connect(mix);
  const targets=[...new Set(outputs.filter(Boolean))],bus=amplified?acquireAmp(ctx,s,targets):null;
  if(bus)mix.connect(bus.input);else for(const output of targets)mix.connect(output);
- const voice={ctx,frequency,visualBus:bus,visualAmpModel:s.rsAmpModel,visualCabModel:s.rsCabModel,stringMaterial:s.rsMaterial,stringCount:s.rsStringCount,stringIndex:(s.rsMaterial===200||s.rsMaterial===300)?stringIndex(frequency,s):-1,src,amp,gain:mix,start,level,releasing:false,ended:false,stopAt:start+buf.duration,release,steal:()=>release(null,.024)};
+ const voice={ctx,frequency,visualBus:bus,visualAmpModel:s.rsAmpModel,visualCabModel:s.rsCabModel,stringMaterial:s.rsMaterial,stringCount:s.rsStringCount,stringIndex:physicalString!==null?physicalString:(s.rsMaterial===200||s.rsMaterial===300)?stringIndex(frequency,s):-1,physicalString,src,amp,gain:mix,start,level,releasing:false,ended:false,stopAt:start+buf.duration,release,steal:()=>release(null,.024)};
  function cleanup(){if(voice.ended)return;voice.ended=true;voices.delete(voice);for(const n of [src,amp,mix])try{n.disconnect();}catch(_){}src.onended=null;if(bus)releaseAmp(bus);voice.onDone?.();}
  function release(at=null,seconds=(s.rsRelease<=50?.025+.075*s.rsRelease/50:.10+.15*(s.rsRelease-50)/50)){if(voice.ended)return;const t=Math.max(ctx.currentTime,Number.isFinite(at)?at:0),end=t+seconds;if(end>=voice.stopAt)return;
    if(voice.releasing&&voice.releaseStart<=t){if(end>=voice.stopAt)return;}
@@ -302,10 +303,10 @@ function create(ctx,frequency,raw,velocity=1,when=null,outputs=[],weight=1){
    g.cancelScheduledValues(t);g.setValueAtTime(t<start?0:held,t);g.linearRampToValueAtTime(0,end);voice.releasing=true;voice.releaseStart=t;voice.stopAt=end+.008;try{src.stop(voice.stopAt);}catch(_){} }
  voices.add(voice);src.onended=cleanup;try{src.start(start);}catch(e){cleanup();throw e;}kick();livingKick();return voice;
 }
-function panic(ctx){for(const v of [...voices])if(!ctx||v.ctx===ctx)v.steal();}
+function panic(ctx){fretClear(ctx);for(const v of [...voices])if(!ctx||v.ctx===ctx)v.steal();}
 let canvas=null,visible=false,frame=0,last=0,resizeObserver=null,intersection=null;
 function draw(ms=0){if(!canvas)return;const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;c.clearRect(0,0,w,h);const list=[...voices].filter(v=>!v.ended&&v.ctx.currentTime>=v.start);const electric=settings.rsMaterial===200||settings.rsMaterial===300,astral=settings.rsMaterial===400, count=electric?settings.rsStringCount:6,opens=electric?openNotes(settings).map(n=>440*2**((n[1]-69)/12)):[82.41,110,146.83,196,246.94,329.63];
- for(let i=0;i<count;i++){let strength=0;for(const v of list){if(settings.rsMaterial===300&&(v.stringMaterial!==300||v.stringCount!==count))continue;if(astral&&v.stringMaterial!==400)continue;let k=0;for(let j=0;j<count;j++)if(v.frequency>=opens[j]*.995)k=j;if(electric&&v.stringMaterial===settings.rsMaterial&&v.stringCount===count)k=v.stringIndex;if(k!==i)continue;const age=v.ctx.currentTime-v.start;strength=Math.max(strength,Math.exp(-age*2)*(v.releasing?.25:1));}
+ for(let i=0;i<count;i++){let strength=0;for(const v of list){if(settings.rsMaterial===300&&(v.stringMaterial!==300||v.stringCount!==count))continue;if(astral&&v.stringMaterial!==400)continue;let k=0;for(let j=0;j<count;j++)if(v.frequency>=opens[j]*.995)k=j;if((electric||v.physicalString!==null)&&v.stringMaterial===settings.rsMaterial&&(!electric||v.stringCount===count))k=v.stringIndex;if(k!==i)continue;const age=v.ctx.currentTime-v.start;strength=Math.max(strength,Math.exp(-age*2)*(v.releasing?.25:1));}
  if(settings.rsMaterial===300){
  // Exact saddle exits from each WebP variant. Preserve the narrowing string spacing toward the neck.
  const starts={4:[96.56,155.65,214.79,274.04],5:[91.05,139.52,185.72,232.98,280.43],6:[89,132,171.5,210.5,248,285.5]}[count];
@@ -332,7 +333,7 @@ function init(){canvas=document.getElementById('rsStrings');if(!canvas)return;fo
  const size=()=>{const r=canvas.getBoundingClientRect();if(r.width&&r.height){const bass=settings.rsMaterial===300;canvas.width=Math.max(1,Math.min(bass?1400:1000,Math.round(r.width*(bass?1.6:1.4))));canvas.height=bass?Math.max(1,Math.round(canvas.width*r.height/r.width)):Math.min(260,Math.round(r.height*1.4));draw();}};
  if(typeof ResizeObserver!=='undefined'){resizeObserver=new ResizeObserver(size);resizeObserver.observe(canvas);}else addEventListener('resize',size);
  if(typeof IntersectionObserver!=='undefined'){intersection=new IntersectionObserver(es=>{visible=es[0].isIntersecting;if(!visible&&frame){cancelAnimationFrame(frame);frame=0;}else{size();kick();}});intersection.observe(canvas);}else visible=true;
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&frame){cancelAnimationFrame(frame);frame=0;}else kick();});livingInit();paint();size();}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&frame){cancelAnimationFrame(frame);frame=0;}else kick();});livingInit();fretInit();paint();size();}
 
 // 16.4a · Living Hardware. Read-only, disconnected analyser taps; no audible output.
 const livingArt=[{"file":"amp-crystal-clean.webp","points":[[0.3251,0.48963],[0.44444,0.48963],[0.56996,0.48963],[0.68519,0.48963]]},{"file":"amp-vintage-crunch.webp","points":[[0.30642,0.49583],[0.43478,0.49583],[0.56522,0.49583],[0.69565,0.49583]]},{"file":"amp-modern-high-gain.webp","points":[[0.32505,0.49167],[0.44306,0.49167],[0.56936,0.49167],[0.68323,0.49167]]},{"file":"amp-industrial-forge.webp","points":[[0.33881,0.5],[0.44764,0.5],[0.56468,0.5],[0.67556,0.5]]},{"file":"amp-doom-resonance.webp","points":[[0.32365,0.52263],[0.44398,0.52263],[0.56432,0.52263],[0.68257,0.52263]]},{"file":"cab-open-back.webp","points":[[0.49631,0.50763,0.21622]]},{"file":"cab-studio.webp","points":[[0.27216,0.46541,0.17732],[0.72577,0.46541,0.17732]]},{"file":"cab-modern.webp","points":[[0.30549,0.28947,0.15513],[0.69451,0.28947,0.15513],[0.30549,0.67368,0.15513],[0.69451,0.67368,0.15513]]},{"file":"cab-dark.webp","points":[[0.31364,0.28684,0.14773],[0.67955,0.28684,0.14773],[0.31364,0.67632,0.14773],[0.67955,0.67632,0.14773]]}];
@@ -368,6 +369,28 @@ function livingTick(ms){livingFrame=0;if(!livingCanRun()){livingStop();return;}c
  if([...voices].some(v=>v.visualBus&&!v.ended&&v.stringMaterial===settings.rsMaterial&&v.visualAmpModel===settings.rsAmpModel&&v.visualCabModel===settings.rsCabModel)||livingEnergy>.005||livingBass>.005)livingFrame=requestAnimationFrame(livingTick);else livingStop();}
 function livingKick(){if(livingCanRun()&&!livingFrame)livingFrame=requestAnimationFrame(livingTick);}
 
-root.dbResonantStrings={defaults,ids,presets,normalize,read,load,render,create,panic,createAmpGraph,diagnostics:()=>({voices:voices.size,held:[...voices].filter(v=>!v.releasing).length,cap:CAP,hardCap:HARD_CAP})};
+
+// 16.7 · Direct performance surface. Explicit string identity is separate from keyboard pitch identity.
+const fretNames=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+function fretNoteName(n){return fretNames[n%12]+(Math.floor(n/12)-1);}
+function fretOpenNotes(raw){const s=normalize(raw);return s.rsMaterial===200||s.rsMaterial===300?openNotes(s).map(x=>x[1]):[40,45,50,55,59,64];}
+function fretFrequency(n){return 440*2**((n-69)/12);}
+function validateFretString(f,s,i){const opens=fretOpenNotes(s);if(!Number.isInteger(i)||i<0||i>=opens.length)return -1;const d=69+12*Math.log2(f/440)-opens[i];return d>=-.08&&d<=24.08&&Math.abs(d-Math.round(d))<.08?i:-1;}
+let fretUI=null,fretRange=0,fretSignature='',fretPointers=new Map(),fretActive=new Map();
+function fretStatus(){if(!fretUI)return;const a=[...fretActive.values()];fretUI.status.textContent=a.length?a.map(x=>fretNoteName(x.midi)).join(' · '):'READY · TOUCH A STRING / FRET';}
+function fretRelease(owner){for(const [i,v] of [...fretActive])if(v.owner===owner){fretActive.delete(i);v.cell.classList.remove('rs167-playing');v.cell.setAttribute('aria-pressed','false');v.voice.release();}fretStatus();}
+function fretClear(ctx=null){for(const [i,v] of [...fretActive])if(!ctx||v.voice.ctx===ctx)fretRelease(v.owner);fretPointers.clear();fretStatus();}
+function fretPlay(owner,cell){if(!cell||!fretUI||fretUI.panel.hidden)return;const i=Number(cell.dataset.string),midi=Number(cell.dataset.midi);const old=fretActive.get(i);if(old)fretRelease(old.owner);let voice;try{voice=root.dbFretboardVoice?.(midi,i,.82);}catch(e){console.error('Fretboard voice:',e);}if(!voice){fretUI.status.textContent='SELECT GUITAR IN SINGLE MODE TO PLAY';return;}const entry={owner,cell,midi,voice};fretActive.set(i,entry);cell.classList.add('rs167-playing');cell.setAttribute('aria-pressed','true');const previous=voice.onDone;voice.onDone=()=>{previous?.();if(fretActive.get(i)===entry){fretActive.delete(i);cell.classList.remove('rs167-playing');cell.setAttribute('aria-pressed','false');fretStatus();}};fretStatus();}
+function fretSync(){if(!fretUI)return;const opens=fretOpenNotes(settings),sig=[settings.rsMaterial,settings.rsTuning,...opens,fretRange].join(',');if(sig===fretSignature)return;fretClear();fretSignature=sig;const {grid}=fretUI;grid.replaceChildren();const frets=[0,...Array.from({length:6},(_,i)=>fretRange*6+i+1)];const head=document.createElement('div');head.className='rs167-row rs167-head';for(const n of frets){const el=document.createElement('span');el.textContent=n===0?'OPEN':String(n);if([3,5,7,9,12,15,17,19,21,24].includes(n))el.dataset.marker=n%12===0?'double':'single';head.append(el);}grid.append(head);for(let i=opens.length-1;i>=0;i--){const row=document.createElement('div');row.className='rs167-row';row.style.setProperty('--wire',`${1.0+(opens.length-1-i)*.32}px`);for(const fret of frets){const b=document.createElement('button');b.type='button';b.className='rs167-cell';b.dataset.string=i;b.dataset.midi=opens[i]+fret;b.dataset.fret=fret;b.setAttribute('aria-label',`${fretNoteName(opens[i])} string, ${fret===0?'open':`fret ${fret}`}, ${fretNoteName(opens[i]+fret)}`);b.setAttribute('aria-pressed','false');const label=document.createElement('span');label.textContent=fretNoteName(opens[i]+fret);b.append(label);row.append(b);}grid.append(row);}for(const b of fretUI.range.querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.range)===fretRange));fretUI.tuning.textContent=opens.map(fretNoteName).join(' · ');}
+function fretInit(){const panel=document.getElementById('rsPanel'),grid=document.getElementById('rsFretGrid'),range=document.getElementById('rsFretRanges'),status=document.getElementById('rsFretStatus'),tuning=document.getElementById('rsFretTuning');if(!grid||!panel||!range||!status||!tuning)return;fretUI={grid,panel,range,status,tuning};const cellAt=(x,y)=>{const el=document.elementFromPoint(x,y)?.closest('.rs167-cell');return el&&grid.contains(el)?el:null;};
+ range.addEventListener('click',e=>{const b=e.target.closest('[data-range]');if(!b)return;fretRange=Number(b.dataset.range);fretSync();});
+ grid.addEventListener('pointerdown',e=>{const cell=e.target.closest('.rs167-cell');if(!cell||e.button!==0)return;e.preventDefault();grid.setPointerCapture(e.pointerId);fretPointers.set(e.pointerId,cell);fretPlay(e.pointerId,cell);});
+ grid.addEventListener('pointermove',e=>{if(!fretPointers.has(e.pointerId))return;const cell=cellAt(e.clientX,e.clientY);if(cell===fretPointers.get(e.pointerId))return;fretRelease(e.pointerId);fretPointers.set(e.pointerId,cell);if(cell)fretPlay(e.pointerId,cell);});
+ const finish=e=>{fretPointers.delete(e.pointerId);fretRelease(e.pointerId);};for(const name of ['pointerup','pointercancel','lostpointercapture'])grid.addEventListener(name,finish);
+ grid.addEventListener('keydown',e=>{const b=e.target.closest('.rs167-cell');if(!b||!['Enter',' '].includes(e.key))return;e.preventDefault();if(!e.repeat)fretPlay(b,b);});grid.addEventListener('keyup',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();fretRelease(e.target);}});grid.addEventListener('focusout',e=>fretRelease(e.target));
+ grid.addEventListener('click',e=>{const b=e.target.closest('.rs167-cell');if(b&&e.detail===0){fretPlay(b,b);const entry=fretActive.get(Number(b.dataset.string));setTimeout(()=>{if(fretActive.get(Number(b.dataset.string))===entry)fretRelease(b);},220);}});
+ document.getElementById('rsFretMute')?.addEventListener('click',()=>fretClear());document.getElementById('rsFretboard')?.addEventListener('toggle',e=>{if(!e.target.open)fretClear();});window.addEventListener('blur',()=>fretClear());document.addEventListener('visibilitychange',()=>{if(document.hidden)fretClear();});new MutationObserver(()=>{if(panel.hidden)fretClear();}).observe(panel,{attributes:true,attributeFilter:['hidden']});fretSync();}
+
+root.dbResonantStrings={defaults,ids,presets,normalize,read,load,render,create,panic,createAmpGraph,fretOpenNotes,fretFrequency,diagnostics:()=>({voices:voices.size,held:[...voices].filter(v=>!v.releasing).length,cap:CAP,hardCap:HARD_CAP})};
 if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();}
 })(globalThis);
