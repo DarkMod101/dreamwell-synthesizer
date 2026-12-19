@@ -909,7 +909,11 @@
 </style>
 <style id="rs168h-art-style">
 #rsFretboard .rs168c-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}#rsFretboard .rs168c-mode button{white-space:normal;min-width:0;font-size:clamp(9px,1.8vw,12px);padding:8px 4px}#rsFretboard .rs168h-art{border:1px solid #766a80;border-radius:9px;background:linear-gradient(145deg,#25202a,#100e15);padding:8px;margin:6px 0;color:#e4d9ee}#rsFretboard .rs168h-art>summary{display:block;cursor:pointer;font-size:11px;letter-spacing:.12em;background:none!important;min-height:0!important;height:auto!important;padding:7px 4px!important;color:inherit!important;text-align:left}#rsFretboard .rs168h-art>summary:after{content:' +';float:right}#rsFretboard .rs168h-art[open]>summary:after{content:' −'}#rsFretboard .rs168h-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:5px 0}#rsFretboard .rs168h-controls label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:10px;letter-spacing:.04em}#rsFretboard .rs168h-controls select{width:100%;min-width:0;background:#17141e;color:#f3e6f6;border:1px solid #77687f;border-radius:5px;padding:8px 4px;font-size:12px}#rsFretboard .rs168h-controls input[type=range]{width:100%;accent-color:#bd91ef}#rsFretboard .rs168h-controls output{font-variant-numeric:tabular-nums;color:#d5b5f5}#rsFretboard .rs168h-controls .rs168h-ring{flex-direction:row;align-items:center;justify-content:center;border:1px solid #77687f;border-radius:6px}#rsFretboard .rs168h-ring input{accent-color:#b794ed}#rsPanel[data-material=bass] .rs168h-art{background:linear-gradient(140deg,#1b2733,#0c1119);color:#c7e8ff}#rsPanel[data-material=nylon] .rs168h-art,#rsPanel[data-material=steel] .rs168h-art{background:linear-gradient(140deg,#362318,#160e0a);color:#ffe4b8}#rsPanel[data-material=bass] .rs168h-controls input{accent-color:#67bfff}#rsPanel[data-material=nylon] .rs168h-controls input,#rsPanel[data-material=steel] .rs168h-controls input{accent-color:#e1ab65}@media(min-width:720px){#rsFretboard .rs168h-controls{grid-template-columns:repeat(3,minmax(0,1fr))}}
-</style></head>
+</style><style id="db169StringBindingEditor">
+.db169-string-editor{grid-column:1/-1;width:100%;min-width:0;box-sizing:border-box;border:1px solid #665673;border-radius:6px;padding:7px;background:linear-gradient(160deg,#25212c,#100e16);color:#d7c8e3;text-align:left}
+.db169-string-editor[hidden]{display:none!important}.db169-string-editor summary{cursor:pointer;font-size:10px;letter-spacing:.06em;color:#c9b1ee}.db169-string-editor select{width:100%;min-width:0;margin:6px 0}.db169-string-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.db169-string-controls label{min-width:0;display:flex;flex-direction:column;gap:3px;font-size:10px}.db169-string-controls label span{display:flex;justify-content:space-between;gap:4px}.db169-string-controls input{width:100%;min-width:0;accent-color:#ad86d8}.db169-string-editor small{display:block;font-size:9px;line-height:1.4;color:#a99bb7;margin-top:5px}.db169-string-editor button{margin-top:7px;width:100%;font-size:10px}
+</style>
+</head>
 <body>
 <div id="db-startup-splash" role="status" aria-label="Opening Dream Binder">
   <img src="assets/splash/dream-binder-splash.webp" alt="Dream Binder — Resonant Doorways" fetchpriority="high" />
@@ -1585,7 +1589,7 @@
 <script src="advanced-fx.js?v=15.8.10i"></script>
 <script src="advanced-fx-touch.js?v=15-8-1d" defer></script>
 <script src="resonant-strings.js?v=16.8i"></script>
-<script src="app.js?v=16.8"></script>
+<script src="app.js?v=16.9"></script>
 <script src="resonance-nexus-monitor.js?v=13-5-0"></script>
 <script src="dream-matrix.js?v=13-5-3" defer></script>
 <script src="nexus-ui.js?v=15-8-1b"></script>
