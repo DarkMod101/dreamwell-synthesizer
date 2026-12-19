@@ -1,4 +1,4 @@
-/* Dream Binder 16.8a · Resonant Strings · Seamless Phraser */
+/* Dream Binder 16.8g · Resonant Strings · Output Level Balance */
 (function(root){'use strict';
 const defaults=Object.freeze({rsPluck:34,rsHardness:36,rsWarmth:68,rsBody:55,rsDecay:62,rsDamping:44,rsDetail:0,rsRelease:50,rsMaterial:0,rsStringCount:6,rsPickup:50,rsTuning:0,rsTension:52,rsDrive:35,rsAmpEnabled:0,rsAmpModel:50,rsCabModel:75,rsAmpGain:60,rsAmpBass:50,rsAmpMid:50,rsAmpTreble:50,rsAmpPresence:50,rsAmpResonance:50,rsAmpGate:0,rsAmpLevel:65,rsBassArticulation:0,rsAstralMode:0,rsAstralDimension:42});
 const ids=Object.keys(defaults),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -243,6 +243,10 @@ const bassCabinetProfiles=[null,
  {hp:30,lp:5700,low:85,lowDb:1.1,mid:620,midDb:1.6,peak:2400,peakDb:1.7,notch:3900,notchDb:-2.5,reflection:.08,delay:.0014}, // 2x10 punch
  {hp:26,lp:5100,low:75,lowDb:1.8,mid:530,midDb:0.4,peak:2050,peakDb:2.0,notch:3500,notchDb:-2.8,reflection:.10,delay:.0018}, // 4x10 modern
  {hp:23,lp:4200,low:62,lowDb:2.4,mid:420,midDb:1.8,peak:1650,peakDb:1.2,notch:3200,notchDb:-3.0,reflection:.12,delay:.0024}]; // 8x10 wall
+// 16.8g: fixed output calibration, separate from velocity, amp drive and master volume.
+// The bass presence shelf improves audibility on small speakers without boosting sub-bass.
+const directLevel=Object.freeze({0:1.80,100:2.15,200:1.65,300:1.85,400:1.95});
+const ampLevel=Object.freeze({200:.42,300:.45});
 const ampBuses=new WeakMap();
 const ampIds=ids.filter(k=>k.startsWith('rsAmp')||k==='rsCabModel');
 function createAmpGraph(ctx,raw,outputs=[]){
@@ -271,16 +275,21 @@ function createAmpGraph(ctx,raw,outputs=[]){
   const source=last,sum=gain(1),direct=gain(1-cab.reflection),tap=own(ctx.createDelay(.012)),tapGain=gain(cab.reflection);tap.delayTime.value=cab.delay;source.connect(direct);direct.connect(sum);source.connect(tap);tap.connect(tapGain);tapGain.connect(sum);last=sum;
  }else{append(filter('lowpass',10500,.707));} // direct still has anti-fizz filtering
  // Smooth bounded output before the existing atmospheric FX; not acoustic SPL protection.
- append(gain(.72*u('rsAmpLevel')));append(shape(x=>.34*Math.tanh(x/.34)));const output=last;
+ append(gain(.72*u('rsAmpLevel')));append(shape(x=>.34*Math.tanh(x/.34)));
+ // Post-amp only: does not alter input gain, distortion or user output knob scaling.
+ if(bass){append(filter('lowshelf',100,.707,-2));append(filter('highshelf',160,.707,12));}
+ append(gain(bass?ampLevel[300]:(s.rsAmpModel===0?1.25:ampLevel[200])));const output=last;
  for(const target of new Set(outputs.filter(Boolean)))output.connect(target);
  return {input,output,nodes,dispose(){for(const n of nodes)try{n.disconnect();}catch(_){}},refs:0};
 }
 // One additional shared ceiling for simultaneous amp profiles feeding the same targets.
-function acquireAmp(ctx,s,targets){let hubs=ampBuses.get(ctx);if(!hubs){hubs=new Set();ampBuses.set(ctx,hubs);}let hub=[...hubs].find(x=>x.targets.length===targets.length&&targets.every(t=>x.targets.includes(t)));
- if(!hub){const input=ctx.createGain(),guard=ctx.createWaveShaper(),curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=2*i/(curve.length-1)-1,a=Math.abs(x);curve[i]=Math.sign(x)*(a<=.25?a:.25+.23*Math.tanh((a-.25)/.23));}guard.curve=curve;input.connect(guard);for(const target of targets)guard.connect(target);hub={input,guard,targets,buses:new Set(),owner:hubs};hubs.add(hub);}
+function acquireOutput(ctx,targets){let hubs=ampBuses.get(ctx);if(!hubs){hubs=new Set();ampBuses.set(ctx,hubs);}let hub=[...hubs].find(x=>x.targets.length===targets.length&&targets.every(t=>x.targets.includes(t)));
+ if(!hub){const input=ctx.createGain(),guard=ctx.createWaveShaper(),curve=new Float32Array(2049);for(let i=0;i<curve.length;i++){const x=2*i/(curve.length-1)-1,a=Math.abs(x);curve[i]=Math.sign(x)*(a<=.25?a:.25+.23*Math.tanh((a-.25)/.23));}guard.curve=curve;input.connect(guard);for(const target of targets)guard.connect(target);hub={input,guard,targets,buses:new Set(),directRefs:0,owner:hubs};hubs.add(hub);}return hub;}
+function maybeReleaseOutput(h){if(!h.buses.size&&!h.directRefs){h.owner.delete(h);try{h.input.disconnect();h.guard.disconnect();}catch(_){}}}
+function acquireAmp(ctx,s,targets){const hub=acquireOutput(ctx,targets);
  const key=(s.rsMaterial===300?'bass|':'')+ampIds.map(k=>s[k]).join('|');let b=[...hub.buses].find(x=>x.key===key);
  if(!b){b=createAmpGraph(ctx,s,[hub.input]);b.key=key;b.hub=hub;hub.buses.add(b);}b.refs++;return b;}
-function releaseAmp(b){if(--b.refs<=0){const h=b.hub;h.buses.delete(b);b.dispose();if(!h.buses.size){h.owner.delete(h);try{h.input.disconnect();h.guard.disconnect();}catch(_){}}}}
+function releaseAmp(b){if(--b.refs<=0){const h=b.hub;h.buses.delete(b);b.dispose();maybeReleaseOutput(h);}}
 const stringIds=ids.filter(k=>!k.startsWith('rsAmp')&&k!=='rsCabModel');
 const caches=new WeakMap(),voices=new Set();let sequence=0;
 const CAP=8,HARD_CAP=12,CACHE_BYTES=5*1024*1024;
@@ -300,13 +309,16 @@ function create(ctx,frequency,raw,velocity=1,when=null,outputs=[],weight=1,physi
  const amplified=(s.rsMaterial===200||s.rsMaterial===300)&&s.rsAmpEnabled===100;
  const buf=buffer(ctx,frequency,amplified?{...s,rsDrive:0}:s,variant,band,physicalString);if(!buf)return null;
  const src=ctx.createBufferSource(),amp=ctx.createGain(),mix=ctx.createGain();src.buffer=buf;
- const start=Math.max(ctx.currentTime+.003,Number.isFinite(when)?when:0),level=.19*Math.pow(velocity,.7);
+ const start=Math.max(ctx.currentTime+.003,Number.isFinite(when)?when:0),level=.19*Math.pow(velocity,.7)*(amplified?1:directLevel[s.rsMaterial]);
  amp.gain.value=level;mix.gain.value=weight;src.connect(amp);amp.connect(mix);
  const targets=[...new Set(outputs.filter(Boolean))],bus=amplified?acquireAmp(ctx,s,targets):null;
- if(bus)mix.connect(bus.input);else for(const output of targets)mix.connect(output);
+ let directHub=null,directPresence=null;
+ if(bus)mix.connect(bus.input);else{directHub=acquireOutput(ctx,targets);directHub.directRefs++;
+  if(s.rsMaterial===300){directPresence=ctx.createBiquadFilter();directPresence.type='highshelf';directPresence.frequency.value=160;directPresence.gain.value=8;mix.connect(directPresence);directPresence.connect(directHub.input);}else mix.connect(directHub.input);
+ }
  const voice={ctx,frequency,visualBus:bus,visualAmpModel:s.rsAmpModel,visualCabModel:s.rsCabModel,stringMaterial:s.rsMaterial,stringCount:s.rsStringCount,stringIndex:physicalString!==null?physicalString:(s.rsMaterial===200||s.rsMaterial===300)?stringIndex(frequency,s):-1,physicalString,src,amp,gain:mix,start,level,releasing:false,ended:false,stopAt:start+buf.duration,release,steal:()=>release(null,.024)};
  voice.setBend=(semitones)=>{if(voice.ended||voice.releasing||!src.detune)return;const cents=clamp(Number(semitones)||0,-12,12)*100,t=ctx.currentTime;if(cents!==0)voice.stopAt=Math.max(voice.stopAt,voice.start+buf.duration*2);const d=src.detune;if(typeof d.cancelAndHoldAtTime==='function')d.cancelAndHoldAtTime(t);else d.cancelScheduledValues(t);d.setTargetAtTime(cents,t,.009);};
- function cleanup(){if(voice.ended)return;voice.ended=true;voices.delete(voice);for(const n of [src,amp,mix])try{n.disconnect();}catch(_){}src.onended=null;if(bus)releaseAmp(bus);voice.onDone?.();}
+ function cleanup(){if(voice.ended)return;voice.ended=true;voices.delete(voice);for(const n of [src,amp,mix])try{n.disconnect();}catch(_){}src.onended=null;if(bus)releaseAmp(bus);if(directPresence)try{directPresence.disconnect();}catch(_){}if(directHub){directHub.directRefs--;maybeReleaseOutput(directHub);}voice.onDone?.();}
  function release(at=null,seconds=(s.rsRelease<=50?.025+.075*s.rsRelease/50:.10+.15*(s.rsRelease-50)/50)){if(voice.ended)return;const t=Math.max(ctx.currentTime,Number.isFinite(at)?at:0),end=t+seconds;if(end>=voice.stopAt)return;
    if(voice.releasing&&voice.releaseStart<=t){if(end>=voice.stopAt)return;}
    const g=amp.gain;let held=level;if(voice.releasing&&t>voice.releaseStart)held=level*clamp((voice.stopAt-.008-t)/Math.max(.001,voice.stopAt-.008-voice.releaseStart),0,1);
