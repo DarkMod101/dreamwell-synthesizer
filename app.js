@@ -20036,6 +20036,59 @@ const dbBindingEditorIds = new Set([
  'dbSHEnabled','dbSHRate','dbSHDepth','dbSHDestination',
  'dbGateEnabled','dbGateBpm','dbGateDivision','dbGateDepth','dbGateDuty'
 ]);
+// 16.9 — Resonant Strings Binding snapshots. No changes to standalone string DSP.
+const dbStringBindingEdits={A:{selection:null,leaves:{}},B:{selection:null,leaves:{}}};
+const dbStringBindingFields=[['rsPluck','Pluck'],['rsHardness','Hardness'],['rsWarmth','Warmth'],['rsBody','Body'],['rsDecay','Decay'],['rsDamping','Damping'],['rsDetail','Detail'],['rsRelease','Release']];
+let dbStringBindingUI=null;
+function dbStringBindingBank(side){
+ const selection=dbUI[side]?.value||'';let bank=dbStringBindingEdits[side];
+ if(bank.selection!==selection)bank=dbStringBindingEdits[side]={selection,leaves:{}};
+ return bank;
+}
+function dbStringBindingPatch(patch,side,index=0){
+ if(patch?.engine!=='guitar')return patch;
+ const overrides=dbStringBindingBank(side).leaves[index]||{};
+ return {...patch,settings:{...patch.settings,...globalThis.dbResonantStrings.normalize({...patch.settings,...overrides})}};
+}
+function dbStringBindingTargets(){
+ if(dbGetMode()==='off')return [];
+ return ['A','B'].flatMap(side=>{
+  const patch=dbSettingsForLayer(dbUI[side]?.value);if(!patch)return [];
+  const leaves=patch.engine==='evolution'?patch.evolution?.leaves||[]:[{patch}];
+  return leaves.map((l,index)=>({side,index,patch:l.patch,key:`${side}:${index}`})).filter(l=>l.patch?.engine==='guitar');
+ });
+}
+function dbStringBindingPaint(){
+ const ui=dbStringBindingUI;if(!ui)return;
+ const targets=dbStringBindingTargets(),old=ui.select.value;ui.targets=targets;
+ ui.details.hidden=!targets.length;if(!targets.length)return;
+ ui.select.replaceChildren(...targets.map(t=>new Option(`Source ${t.side} · ${t.patch.name}`,t.key)));
+ ui.select.value=targets.some(t=>t.key===old)?old:targets[0].key;
+ dbStringBindingReadout();
+}
+function dbStringBindingReadout(){
+ const ui=dbStringBindingUI,t=ui?.targets.find(t=>t.key===ui.select.value);if(!t)return;
+ const settings=dbStringBindingPatch(t.patch,t.side,t.index).settings;
+ for(const [id,control] of Object.entries(ui.controls)){control.input.value=settings[id];control.output.textContent=settings[id]+'%';}
+}
+function dbStringBindingInit(){
+ const host=document.querySelector('#dbBindingStudio .db-bind-middle');if(!host||dbStringBindingUI)return;
+ const details=document.createElement('details');details.className='db169-string-editor';details.hidden=true;
+ const summary=document.createElement('summary');summary.textContent='RESONANT STRINGS · LEAF EDITOR';details.append(summary);
+ const select=document.createElement('select');select.setAttribute('aria-label','Select independent string source');details.append(select);
+ const fields=document.createElement('div');fields.className='db169-string-controls';details.append(fields);
+ const controls={};dbStringBindingUI={details,select,controls,targets:[]};
+ for(const [id,name] of dbStringBindingFields){
+  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),input=document.createElement('input');
+  caption.textContent=name+' ';caption.append(output);input.type='range';input.min='0';input.max='100';input.step='1';input.setAttribute('aria-label',name);label.append(caption,input);fields.append(label);controls[id]={input,output};
+  input.addEventListener('input',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t)return;const bank=dbStringBindingBank(t.side);const leaf=bank.leaves[t.index]||(bank.leaves[t.index]={});leaf[id]=Number(input.value);output.textContent=input.value+'%';dbRefreshLoadedSound();});
+ }
+ const reset=document.createElement('button');reset.type='button';reset.textContent='RESET THIS LEAF';reset.addEventListener('click',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t)return;delete dbStringBindingBank(t.side).leaves[t.index];dbStringBindingReadout();dbRefreshLoadedSound();});details.append(reset);
+ const note=document.createElement('small');note.textContent='Independent string tone. Edits apply to newly played notes and are included when saving an Evolution; held notes keep ringing.';details.append(note);
+ select.addEventListener('change',dbStringBindingReadout);host.append(details);dbStringBindingPaint();
+}
+function dbStringBindingReset(){for(const side of ['A','B'])dbStringBindingEdits[side]={selection:null,leaves:{}};}
+function dbStringBindingHasEdits(){return ['A','B'].some(side=>Object.values(dbStringBindingBank(side).leaves).some(x=>Object.keys(x).length));}
 function dbBindingEditablePatch(patch,side) {
  if (!patch || patch.engine === 'evolution') return patch;
  return {...patch,settings:{...patch.settings,...dbBindingEdits[side]}};
@@ -20199,9 +20252,9 @@ function dbBindingHandleEdit(event) {
 }
 const DB_BINDING_STORAGE = 'dreamBinderBindingsV1';
 const DB_EVOLUTION_STORAGE = 'dreamBinderResonanceEvolutionsV1';
-// Eight immutable factory demonstrations. These are not written to the user's saved Evolutions.
+// Immutable factory demonstrations, including 16.9 Resonant Strings recipes. These are not written to the user's saved Evolutions.
 // Generation II builds on the corresponding G1 snapshot, plus one new source.
-const dbFactoryEvolutionRecipes = [{"id":"forgottenVoices","name":"Forgotten Voices","description":"Human choir and fractured antenna signals, a voice finding the doorway.","sources":["choir","textures:deadChannel"],"depth":1,"weights":[0.62,0.38]},{"id":"mechanicalMemories","name":"Mechanical Memories","description":"A natural piano and a clockwork pulse: human memory meets the machine.","sources":["keys:grandPiano","industrial:industrialIronPulse"],"depth":1,"weights":[0.65,0.35]},{"id":"celestialMachinery","name":"Celestial Machinery","description":"A luminous Dream Pad crossed with hollow metallic resonance.","sources":["signature:dreamPad","industrial:industrialCoolingReactor"],"depth":1,"weights":[0.65,0.35]},{"id":"sleepingCity","name":"The Sleeping City","description":"Nocturnal pad and syncopated EBM foundation.","sources":["pads:atlas_cityscapes_Empty_Boulevard","industrial:industrialBlackCircuit"],"depth":1,"weights":[0.6,0.4]},{"id":"echoesEternity","name":"Echoes of Eternity","description":"A lost voice grows into a shimmering wakeful harmonic field.","parent":"forgottenVoices","extra":"keys:astralKeys","depth":2,"weights":[0.7,0.3]},{"id":"fracturedChildhood","name":"Fractured Childhood","description":"A memory of piano and machinery becomes a fragile music box.","parent":"mechanicalMemories","extra":"keys:musicBoxToyPiano","depth":2,"weights":[0.75,0.25]},{"id":"ghostMachine","name":"Ghost in the Machine","description":"Celestial resonance and a machine acquire a second rhythmic life.","parent":"celestialMachinery","extra":"industrial:industrialStaticCorridor","depth":2,"weights":[0.74,0.26]},{"id":"cityNeverWas","name":"The City That Never Was","description":"Nocturnal bass and pad emerge into a dark electronic lead.","parent":"sleepingCity","extra":"leads:nightCaller","depth":2,"weights":[0.75,0.25]}];
+const dbFactoryEvolutionRecipes = [{"id":"forgottenVoices","name":"Forgotten Voices","description":"Human choir and fractured antenna signals, a voice finding the doorway.","sources":["choir","textures:deadChannel"],"depth":1,"weights":[0.62,0.38]},{"id":"mechanicalMemories","name":"Mechanical Memories","description":"A natural piano and a clockwork pulse: human memory meets the machine.","sources":["keys:grandPiano","industrial:industrialIronPulse"],"depth":1,"weights":[0.65,0.35]},{"id":"celestialMachinery","name":"Celestial Machinery","description":"A luminous Dream Pad crossed with hollow metallic resonance.","sources":["signature:dreamPad","industrial:industrialCoolingReactor"],"depth":1,"weights":[0.65,0.35]},{"id":"sleepingCity","name":"The Sleeping City","description":"Nocturnal pad and syncopated EBM foundation.","sources":["pads:atlas_cityscapes_Empty_Boulevard","industrial:industrialBlackCircuit"],"depth":1,"weights":[0.6,0.4]},{"id":"echoesEternity","name":"Echoes of Eternity","description":"A lost voice grows into a shimmering wakeful harmonic field.","parent":"forgottenVoices","extra":"keys:astralKeys","depth":2,"weights":[0.7,0.3]},{"id":"fracturedChildhood","name":"Fractured Childhood","description":"A memory of piano and machinery becomes a fragile music box.","parent":"mechanicalMemories","extra":"keys:musicBoxToyPiano","depth":2,"weights":[0.75,0.25]},{"id":"ghostMachine","name":"Ghost in the Machine","description":"Celestial resonance and a machine acquire a second rhythmic life.","parent":"celestialMachinery","extra":"industrial:industrialStaticCorridor","depth":2,"weights":[0.74,0.26]},{"id":"cityNeverWas","name":"The City That Never Was","description":"Nocturnal bass and pad emerge into a dark electronic lead.","parent":"sleepingCity","extra":"leads:nightCaller","depth":2,"weights":[0.75,0.25]},{"id":"rosewoodDream","name":"Rosewood Dream","description":"Warm nylon and grand piano; intimate melodic memories.","sources":["guitar:home","keys:grandPiano"],"depth":1,"weights":[0.58,0.42]},{"id":"silverFields","name":"Silver Fields","description":"Steel acoustic fingerstyle meets a luminous sustained pad.","sources":["guitar:steel-rain","signature:dreamPad"],"depth":1,"weights":[0.64,0.36]},{"id":"ironThroughVeil","name":"Iron Through the Veil","description":"Amplified metal lead and a dark electronic pulse.","sources":["guitar:amp-industrial-lead","industrial:industrialIronPulse"],"depth":1,"weights":[0.62,0.38]},{"id":"subterraneanSignal","name":"Subterranean Signal","description":"Deep resonant bass and cold industrial circuitry.","sources":["guitar:bass-velvet","industrial:industrialBlackCircuit"],"depth":1,"weights":[0.65,0.35]},{"id":"celestialThreads","name":"Celestial Threads","description":"Astral strings and a human choir, woven in light.","sources":["guitar:astral-13","choir"],"depth":1,"weights":[0.58,0.42]},{"id":"memoryInStarlight","name":"Memory in Starlight","description":"Rosewood Dream blooms into a delicate astral string aura.","parent":"rosewoodDream","extra":"guitar:astral-04","depth":2,"weights":[0.78,0.22]},{"id":"cathedralOfIron","name":"Cathedral of Iron","description":"Iron Through the Veil gains a deep bass foundation.","parent":"ironThroughVeil","extra":"guitar:bass-rose","depth":2,"weights":[0.76,0.24]},{"id":"heavenlyResonance","name":"Heavenly Resonance","description":"Celestial Threads develops a luminous piano memory.","parent":"celestialThreads","extra":"keys:grandPiano","depth":2,"weights":[0.78,0.22]}];
 // All factory Evolution leaves inherit the newly remastered voices. No old overrides.
 function dbFactorySource(selection){
   if(selection==='choir'||selection==='piano'){
@@ -20249,12 +20302,13 @@ function dbAuditionFactoryEvolution(id){
     if(!evo||evo.leaves.length>dbEvolutionMaxLeaves)throw Error('This factory Evolution exceeds the device budget.');
     dbReleaseAllBindings();
     const backing=dbReleaseCompletePatch(evo.leaves[0].patch.settings,evo.leaves[0].patch.engine);
-    const ambient=['forgottenVoices','celestialMachinery','echoesEternity','ghostMachine'].includes(id);
+    const ambient=['forgottenVoices','celestialMachinery','echoesEternity','ghostMachine','silverFields','celestialThreads','memoryInStarlight','heavenlyResonance'].includes(id);
     Object.assign(backing,{arpEnabled:false,arpLatch:false,masterVolume:.23,reverbMix:ambient?.35:.19,reverbDecay:ambient?4.6:2.8,delayMix:ambient?.18:.13,delayTime:ambient?.49:.32,delayFeedback:.25,genesisModFx:{chorus:0,flanger:0,phaser:0},genesisFx:{low:0,mid:0,high:-1,spread:0,space:'warm'}});
     applyPresetSettings(backing);
     dbLoadedSound(evo.leaves[0].patch.name,'Evolution backing','Shared performance effects');
     dbFillLayerSelectors();
-    dbUI.A.value=`factory-evolution:${id}`;
+    dbStringBindingReset();dbBindingEdits.A={};dbBindingEdits.B={};
+    dbUI.A.value=`factory-evolution:${id}`;dbNexusResetSide('A');
     // At zero balance Source B is silent, so the factory Evolution can be auditioned alone.
     dbUI.balance.value='0';
     dbUI.mode.value='layer';
@@ -20268,11 +20322,11 @@ function dbAuditionFactoryEvolution(id){
 function dbRenderFactoryEvolutionBrowser(){
   const list=document.getElementById('presetBrowserList');if(!list)return;
   const intro=document.createElement('p');intro.className='db-factory-evolution-intro';
-  intro.textContent='Eight curated sound combinations. Choose one to audition in Resonance Bindings. Your personal Evolutions remain separate.';
+  intro.textContent=`${dbFactoryEvolutionRecipes.length} curated sound combinations, including Resonant Strings. Choose one to audition in Resonance Bindings. Your personal Evolutions remain separate.`;
   list.append(intro);
   for(const generation of [1,2]){
     const heading=document.createElement('h3');heading.className='preset-collection-heading';
-    heading.textContent=generation===1?'Generation I · First Resonance (4)':'Generation II · Evolved Resonance (4)';list.append(heading);
+    heading.textContent=(generation===1?'Generation I · First Resonance':'Generation II · Evolved Resonance')+` (${dbFactoryEvolutionRecipes.filter(x=>x.depth===generation).length})`;list.append(heading);
     for(const recipe of dbFactoryEvolutionRecipes.filter(x=>x.depth===generation)){
       const button=document.createElement('button');button.type='button';button.className='preset-browser-preset db-factory-evolution-item';
       const title=document.createElement('strong');title.textContent=recipe.name;
@@ -20306,7 +20360,7 @@ function dbRefreshLoadedSound(){
    if(mode==='layer'&&(blend===0||blend===100)){
      const p=blend===0?a:b;name=p?.name||'Unassigned';detail=p?.engine==='evolution'?'Resonance Evolution · G'+p.evolution.depth:'Binding · Single audible source';
    }else{name=(a?.name||'Source A')+' + '+(b?.name||'Source B');detail=mode==='split'?'Split performance':'Resonance Binding · '+(100-blend)+' / '+blend;}
-   if(Object.keys(dbBindingEdits.A).length||Object.keys(dbBindingEdits.B).length)detail+=' · Edited';
+   if(Object.keys(dbBindingEdits.A).length||Object.keys(dbBindingEdits.B).length||dbStringBindingHasEdits())detail+=' · Edited';
  }else if(dbPresetReadout.edited){detail+=' · Edited';name+=' *';}
  title.textContent=name;title.title=name;meta.textContent=detail;meta.title=detail;
  const engineDisplay=document.getElementById('dbEngineDisplay');
@@ -20564,7 +20618,8 @@ function dbAttachEcho(ctx, entry, patch) {
 function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null, performanceVelocity=1) {
     if (!patch) return null;
     if(patch.engine==='guitar'){
-        const ctx=getAudioContext(),voice=globalThis.dbResonantStrings.create(ctx,frequency,patch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);
+        const stringPatch=dbStringBindingPatch(patch,side,leafIndex);
+        const ctx=getAudioContext(),voice=globalThis.dbResonantStrings.create(ctx,frequency,stringPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);
         if(!voice)return null;voice.dbStringVoice=true;
         return {engine:'guitar',voice,gain:voice.gain,side,evolutionWeight,leafIndex};
     }
@@ -20733,6 +20788,7 @@ function dbExitBindingForPreset() {
     clearTimeout(dbBindingRefreshTimer);
     dbBindingEdits.A = {};
     dbBindingEdits.B = {};
+    dbStringBindingReset();
     if (dbUI.mode) dbUI.mode.value = 'off';
     dbSyncMode();
 }
@@ -20772,6 +20828,7 @@ function dbSyncMode() {
       'SINGLE MODE · Existing instrument engines and their original playback are unchanged.');
     dbStoreBinding();
     dbRefreshLoadedSound();
+    dbStringBindingPaint();
 }
 function dbUpdateBlend() {
     const n = Number(dbUI.balance?.value ?? 50);
@@ -20822,6 +20879,7 @@ function dbRandomizeBinding() {
     const second = ids[secondIndex >= firstIndex ? secondIndex + 1 : secondIndex];
     try {
     dbReleaseAllBindings();
+    dbStringBindingReset();
     dbUI.A.value = first;
     dbUI.B.value = second;
     dbNexusResetSide('A');dbNexusResetSide('B');
@@ -20852,6 +20910,7 @@ function dbPopulateSplitNotes() {
 function dbCaptureSound(side) {
     dbReleaseAllBindings();
     dbCapture[side] = getCurrentPresetSettings();
+    dbStringBindingEdits[side]={selection:null,leaves:{}};
     dbUI[side].value = `capture:${side}`;
     dbNexusResetSide(side);
     dbSyncMode();
@@ -21023,6 +21082,7 @@ function dbEvolutionFlatten(selection,side){
     // Stage XI: freeze the same per-side overrides used by Binding playback.
     // Copy only recognized editor fields; never mutate a factory or saved leaf.
     const tuned=(patch,index=0)=>{
+        if(patch.engine==='guitar')return structuredClone(dbStringBindingPatch(patch,side,index));
         const copy=structuredClone(patch);
         copy.settings={...(copy.settings||{})};
         for(const [id,value] of Object.entries(dbBindingEdits[side]||{})) {
@@ -21119,7 +21179,7 @@ function dbEvolutionLoad(){
         empty.textContent='No personal Evolutions saved yet. Factory examples are available below.';
         list.append(empty);
     }
-    const factoryTitle=document.createElement('h3');factoryTitle.textContent='∞ FACTORY EVOLUTION SHOWCASE · 8 EXAMPLES';list.append(factoryTitle);
+    const factoryTitle=document.createElement('h3');factoryTitle.textContent=`∞ FACTORY EVOLUTION SHOWCASE · ${dbFactoryEvolutionRecipes.length} EXAMPLES`;list.append(factoryTitle);
     for(const recipe of dbFactoryEvolutionRecipes){
       const row=document.createElement('div');row.className='db-evolution-library-row';
       const info=document.createElement('div');const title=document.createElement('strong');title.textContent=recipe.name;
@@ -21146,6 +21206,7 @@ function dbEvolutionLoad(){
                     dbSetStatus('EVOLUTION · This preset is unavailable.');return;
                 }
                 dbReleaseAllBindings();
+                dbStringBindingEdits[side]={selection:null,leaves:{}};
                 dbUI[side].value=value;
                 dbNexusResetSide(side);
                 dbUI.mode.value='layer';
@@ -21224,6 +21285,7 @@ window.addEventListener('pagehide', dbReleaseAllBindings);
 
 // Stage 7.2 editor activation.
 dbBindingInitEditor();
+dbStringBindingInit();
 
 for(const id of genesisFilterIds)document.getElementById(id)?.addEventListener("input",()=>{genesisFilterDisplay();if(typeof dbGetMode==="function"&&dbGetMode()!=="off")return;if(audioContext)for(const note of activeNotes.values())genesisFilterLive(note,id,Number(document.getElementById(id).value),audioContext);});
 
