@@ -4299,6 +4299,12 @@ function playToyPianoKeyReleaseClick() {
     };
 }
 
+// 16.7 · Fretboard direct performance. Does not change keyboard, MIDI or Binding note ownership.
+globalThis.dbFretboardVoice=(midi,stringIndex,velocity=.82)=>{
+  if(currentResonanceSource!=='guitar'||dbGetMode()!=='off'||!Number.isInteger(midi)||midi<0||midi>127)return null;
+  const engine=globalThis.dbResonantStrings,ctx=getAudioContext();
+  return engine.create(ctx,engine.fretFrequency(midi),engine.read(),velocity,null,[dryGain,reverbNode,delayDryGain,delayNode],1,stringIndex);
+};
 function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
   if(currentResonanceSource==='guitar'){
     const key=String(frequency),old=activeNotes.get(key);if(old?.dbStringVoice)old.steal();else if(old)stopNote(frequency);
