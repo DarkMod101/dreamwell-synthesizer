@@ -4305,6 +4305,13 @@ globalThis.dbFretboardVoice=(midi,stringIndex,velocity=.82)=>{
   const engine=globalThis.dbResonantStrings,ctx=getAudioContext();
   return engine.create(ctx,engine.fretFrequency(midi),engine.read(),velocity,null,[dryGain,reverbNode,delayDryGain,delayNode],1,stringIndex);
 };
+// 16.8 · Phraser uses the same direct guitar routing and audio clock as the fretboard.
+globalThis.dbPhraserSession=()=>{
+ const valid=()=>currentResonanceSource==='guitar'&&dbGetMode()==='off';
+ if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbResonantStrings;
+ if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+ return {ctx,valid,play:(midi,stringIndex,velocity,when,weight)=>valid()?engine.create(ctx,engine.fretFrequency(midi),engine.read(),velocity,when,[dryGain,reverbNode,delayDryGain,delayNode],weight,stringIndex):null};
+};
 function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
   if(currentResonanceSource==='guitar'){
     const key=String(frequency),old=activeNotes.get(key);if(old?.dbStringVoice)old.steal();else if(old)stopNote(frequency);
