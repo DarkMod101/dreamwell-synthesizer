@@ -37,3 +37,19 @@
 @media(max-height:260px){#dbSelectorNavigator .dbsn-brand,#dbSelectorNavigator .dbsn-foot>span{display:none}#dbSelectorNavigator .dbsn-head{padding:4px 10px}#dbSelectorNavigator .dbsn-count{padding:2px 10px}}
 
 #dbSelectorNavigator:not([open]){display:none!important}
+
+/* 17.0b — actual audio-bank waveform previews and explicit conditional Beat Division. */
+#beatDivisionRow[hidden]{display:none!important}
+#beatDivisionRow .dbsn-beat-control{position:relative;display:block;min-width:0;width:100%;padding:0;line-height:normal}
+#beatDivisionRow .dbsn-beat-control>select{display:block;width:100%;box-sizing:border-box;margin:0}
+#beatDivisionRow .dbsn-beat-control>.dbsn-beat-trigger{position:absolute;inset:0;width:100%;height:100%;min-height:0;min-width:0;opacity:0;cursor:pointer;border:0;padding:0;margin:0;z-index:2;touch-action:manipulation}
+#beatDivisionRow .dbsn-beat-control:focus-within{outline:2px solid #c694ed;outline-offset:2px;border-radius:4px}
+#dbSelectorNavigator .dbsn-wave-option{justify-content:flex-start;min-height:58px;padding:5px 9px;gap:10px}
+#dbSelectorNavigator .dbsn-option-label{min-width:0;flex:1;overflow-wrap:anywhere}
+#dbSelectorNavigator .dbsn-wave{width:100px;height:40px;flex:0 0 100px;display:block;border:1px solid #4d4260;border-radius:4px;background:linear-gradient(180deg,#08070e,#15101d);pointer-events:none;overflow:hidden}
+#dbSelectorNavigator .dbsn-wave-grid{fill:none;stroke:#65507b;stroke-width:.5;opacity:.55}
+#dbSelectorNavigator .dbsn-wave-trace{fill:none;stroke:#c7a0ff;stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round}
+#dbSelectorNavigator .dbsn-wave-option[aria-current=true] .dbsn-wave{border-color:#bc91e7}
+#dbSelectorNavigator .dbsn-wave-option[aria-current=true] .dbsn-wave-trace{stroke:#efc8ff}
+@media(orientation:landscape) and (max-height:550px){#dbSelectorNavigator .dbsn-wave-option{min-height:49px;padding:4px 7px;gap:7px}#dbSelectorNavigator .dbsn-wave{width:85px;height:34px;flex-basis:85px}}
+@media(max-width:350px){#dbSelectorNavigator .dbsn-wave{width:82px;height:34px;flex-basis:82px}#dbSelectorNavigator .dbsn-wave-option{gap:7px;font-size:12px}}
