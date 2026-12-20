@@ -2086,7 +2086,7 @@ function getAudioContext() {
     initializeCoherenceClock(audioContext);
     rfEnsureAudio(audioContext);
     hsEnsureAudio(audioContext);
-    if(sfRead().sfEnabled)sfEnsureAudio(audioContext);
+    if(sfRead().sfEnabled||globalThis.dbResonantStrings?.read().rsFusionEnabled)sfEnsureAudio(audioContext);
 
     masterGain = audioContext.createGain();
     masterGain.gain.value = getValue(masterVolume, 0.25);
@@ -3348,7 +3348,21 @@ function dbTextureLive(){
 // Optional one-worklet-per-Synth-voice evolving oscillator. Legacy voices run
 // unchanged because the source and dry gate are never allocated when bypassed.
 // ============================================================================
-const sfDefaults=Object.freeze({sfEnabled:false,sfTable:'analog',sfPosition:35,sfTravel:35,sfRate:.28,sfBlend:65,sfBrightness:80,sfEdge:10,sfEnvPosition:0,sfEnvBrightness:0,sfEnvEdge:0});
+const SF_SCAN_MODES=['sine','triangle','rise','fall','pulse','hold'];
+const SF_HOLD_STEPS=[-.72,.86,-.18,.48,-.95,.16,.67,-.39];
+function sfScanShape(mode,phase){
+ if(mode===0)return Math.sin(phase);
+ const u=phase/(2*Math.PI), t=u-Math.floor(u);
+ switch(mode){
+  case 1:return 1-4*Math.abs(t-.5);
+  case 2:return 2*t-1;
+  case 3:return 1-2*t;
+  case 4:return t<.5?1:-1;
+  case 5:return SF_HOLD_STEPS[Math.min(7,Math.floor(t*8))];
+  default:return Math.sin(phase);
+ }
+}
+const sfDefaults=Object.freeze({sfEnabled:false,sfTable:'analog',sfPosition:35,sfTravel:35,sfRate:.28,sfBlend:65,sfBrightness:80,sfEdge:10,sfEnvPosition:0,sfEnvBrightness:0,sfEnvEdge:0,sfScanMode:'sine',sfMotionLag:0,sfMotionBrightness:0,sfMotionEdge:0});
 const sfFamilies=Object.freeze(['analog','glass','vocal','metal','hollow','circuit','celestial','shadow','pure','choir','analogDrift','portal','industrial','dust']);
 const sfIds=Object.keys(sfDefaults);
 const sfContexts=new WeakMap();
@@ -3360,7 +3374,9 @@ function sfState(p={}){
   sfPosition:sfClamp(p.sfPosition??35,0,100),sfTravel:sfClamp(p.sfTravel??35,0,100),
   sfRate:sfClamp(p.sfRate??.28,.05,5),sfBlend:sfClamp(p.sfBlend??65,0,100),
   sfBrightness:sfClamp(p.sfBrightness??80,0,100),sfEdge:sfClamp(p.sfEdge??10,0,100),
-  sfEnvPosition:sfClamp(p.sfEnvPosition??0,-100,100),sfEnvBrightness:sfClamp(p.sfEnvBrightness??0,-100,100),sfEnvEdge:sfClamp(p.sfEnvEdge??0,-100,100)};
+  sfEnvPosition:sfClamp(p.sfEnvPosition??0,-100,100),sfEnvBrightness:sfClamp(p.sfEnvBrightness??0,-100,100),sfEnvEdge:sfClamp(p.sfEnvEdge??0,-100,100),
+  sfScanMode:SF_SCAN_MODES.includes(p.sfScanMode)?p.sfScanMode:'sine',sfMotionLag:sfClamp(p.sfMotionLag??0,0,100),
+  sfMotionBrightness:sfClamp(p.sfMotionBrightness??0,-100,100),sfMotionEdge:sfClamp(p.sfMotionEdge??0,-100,100)};
 }
 function sfRead(){return sfState(Object.fromEntries(sfIds.map(id=>{
  const el=document.getElementById(id);return [id,el?(el.type==='checkbox'?el.checked:el.value):sfDefaults[id]];
@@ -3371,7 +3387,8 @@ function sfDisplay(){
  for(const id of ['sfPosition','sfTravel','sfRate','sfBlend','sfBrightness','sfEdge']){
   const el=document.getElementById(id+'Value');if(el)el.textContent=id==='sfRate'?x[id].toFixed(2)+' Hz':Math.round(x[id])+'%';
  }
- for(const id of ['sfEnvPosition','sfEnvBrightness','sfEnvEdge']){const el=document.getElementById(id+'Value');if(el)el.textContent=(x[id]>0?'+':'')+Math.round(x[id])+'%';}
+ for(const id of ['sfEnvPosition','sfEnvBrightness','sfEnvEdge','sfMotionBrightness','sfMotionEdge']){const el=document.getElementById(id+'Value');if(el)el.textContent=(x[id]>0?'+':'')+Math.round(x[id])+'%';}
+ const lagLabel=document.getElementById('sfMotionLagValue');if(lagLabel)lagLabel.textContent=Math.round(x.sfMotionLag)+'%';
  const status=document.getElementById('sfStatus');
  if(status){const ready=audioContext&&sfContexts.get(audioContext)?.ready;
   status.textContent=x.sfEnabled?(ready?'ACTIVE · AUDIO-RATE TABLE SCAN':'ENABLED · LOADING ENGINE / NEXT NOTE'):'BYPASS · ORIGINAL SOUND PRESERVED';
@@ -3383,11 +3400,14 @@ function sfEnsureAudio(ctx){
  if(!ctx?.audioWorklet||typeof AudioWorkletNode==='undefined')return Promise.resolve(false);
  let state=sfContexts.get(ctx);if(state)return state.promise;
  state={ready:false,promise:null};sfContexts.set(ctx,state);
- state.promise=ctx.audioWorklet.addModule('sonic-foundations-processor.js?v=17.0').then(()=>{
-  state.ready=true;sfDisplay();return true;
- }).catch(error=>{state.error=String(error);sfDisplay();return false;});
+ state.promise=ctx.audioWorklet.addModule('sonic-foundations-processor.js?v=17.2').then(()=>{
+  state.ready=true;sfDisplay();globalThis.dbResonantStrings?.fusionStatus();return true;
+ }).catch(error=>{state.error=String(error);sfDisplay();globalThis.dbResonantStrings?.fusionStatus();return false;});
  return state.promise;
 }
+globalThis.dbStringFusionReady=(ctx=audioContext)=>!!(ctx&&sfContexts.get(ctx)?.ready);
+globalThis.dbStringFusionError=()=>!!(audioContext&&sfContexts.get(audioContext)?.error);
+globalThis.dbPrepareStringFusion=(gesture=false,ctx=audioContext)=>{if(!ctx&&gesture)ctx=getAudioContext();return ctx?sfEnsureAudio(ctx):Promise.resolve(false);};
 function sfApplyVoice(voice,s,ctx){
  const w=voice?.sfVoice;if(!w||!ctx)return;
  s=sfState(s);w.settings=s;
@@ -3396,6 +3416,8 @@ function sfApplyVoice(voice,s,ctx){
  set('position',s.sfPosition/100);set('travel',s.sfTravel/100);set('speed',s.sfRate);
  set('brightness',s.sfBrightness/100);set('edge',s.sfEdge/100);
  set('envPosition',s.sfEnvPosition/100);set('envBrightness',s.sfEnvBrightness/100);set('envEdge',s.sfEnvEdge/100);
+ w.node.parameters.get('scanMode')?.setValueAtTime(SF_SCAN_MODES.indexOf(s.sfScanMode),t);
+ set('motionLag',s.sfMotionLag/100);set('motionBrightness',s.sfMotionBrightness/100);set('motionEdge',s.sfMotionEdge/100);
  if(w.family!==s.sfTable){w.node.port.postMessage({type:'family',value:s.sfTable,bank:globalThis.dbFactoryWavetables?.bank(s.sfTable)});w.family=s.sfTable;}
  // The original A/B sound retains its source when this feature is bypassed.
  const amt=s.sfEnabled?s.sfBlend/100:0;
@@ -3431,7 +3453,8 @@ function sfCreateVoice(ctx,freq,filter,settings,fromFrequency=freq,glideSeconds=
   processorOptions:{family:settings.sfTable,bank:globalThis.dbFactoryWavetables?.bank(settings.sfTable)},
   parameterData:{frequency:sfClamp(freq,8,15000),position:settings.sfPosition/100,
    travel:settings.sfTravel/100,speed:settings.sfRate,brightness:settings.sfBrightness/100,edge:settings.sfEdge/100,
-   envelope:0,envPosition:settings.sfEnvPosition/100,envBrightness:settings.sfEnvBrightness/100,envEdge:settings.sfEnvEdge/100}
+   envelope:0,envPosition:settings.sfEnvPosition/100,envBrightness:settings.sfEnvBrightness/100,envEdge:settings.sfEnvEdge/100,
+   scanMode:Math.max(0,SF_SCAN_MODES.indexOf(settings.sfScanMode)),motionLag:(settings.sfMotionLag||0)/100,motionBrightness:(settings.sfMotionBrightness||0)/100,motionEdge:(settings.sfMotionEdge||0)/100}
  });}catch(error){console.warn('Sonic Foundations voice unavailable:',error);return null;}
  const freqParam=node.parameters.get('frequency');
  const tuning=Math.pow(2,aCents/1200);
@@ -3497,7 +3520,7 @@ function sfOnInput(event){
 let sfVisible=false,sfLastFrame=0,sfIsInViewport=false,sfPageLive=true;
 const sfFrameGate=window.dbVisualQuality.createFrameGate(sfAnimate);
 function sfWaveSample(x,state,time,depth=0){
- const z=2*Math.PI*(x+depth*.07),travel=Math.sin(time*state.sfRate*2*Math.PI+depth*1.4)*state.sfTravel/100*.48;
+ const z=2*Math.PI*(x+depth*.07),travel=sfScanShape(SF_SCAN_MODES.indexOf(state.sfScanMode),time*state.sfRate*2*Math.PI+depth*1.4)*state.sfTravel/100*.48;
  const p=sfClamp(state.sfPosition/100+travel+depth*.25*state.sfTravel/100,0,1),c=state.sfTable;
  let v=0;
  if(c.startsWith('sf17-'))return globalThis.dbFactoryWavetables?.sample(c,x+depth*.07,p)||0;
@@ -20057,7 +20080,7 @@ const dbBindingEditorIds = new Set([
 ]);
 // 16.9 — Resonant Strings Binding snapshots. No changes to standalone string DSP.
 const dbStringBindingEdits={A:{selection:null,leaves:{}},B:{selection:null,leaves:{}}};
-const dbStringBindingFields=[['rsPluck','Pluck'],['rsHardness','Hardness'],['rsWarmth','Warmth'],['rsBody','Body'],['rsDecay','Decay'],['rsDamping','Damping'],['rsDetail','Detail'],['rsRelease','Release']];
+const dbStringBindingFields=[['rsPluck','Pluck'],['rsHardness','Hardness'],['rsWarmth','Warmth'],['rsBody','Body'],['rsDecay','Decay'],['rsDamping','Damping'],['rsDetail','Detail'],['rsRelease','Release'],["rsFusionEnabled", "Enabled"],["rsFusionTable", "Wavetable"],["rsFusionAmount", "Fusion Blend"],["rsFusionPosition", "Wave Position"],["rsFusionTravel", "Travel Depth"],["rsFusionRate", "Travel Speed"],["rsFusionBrightness", "Brightness"],["rsFusionEdge", "Harmonic Edge"],["rsFusionScan", "Scan Shape"],["rsFusionLag", "Motion Lag"],["rsFusionMotionBrightness", "Motion \u2192 Brightness"],["rsFusionMotionEdge", "Motion \u2192 Edge"]];
 let dbStringBindingUI=null;
 function dbStringBindingBank(side){
  const selection=dbUI[side]?.value||'';let bank=dbStringBindingEdits[side];
@@ -20088,7 +20111,8 @@ function dbStringBindingPaint(){
 function dbStringBindingReadout(){
  const ui=dbStringBindingUI,t=ui?.targets.find(t=>t.key===ui.select.value);if(!t)return;
  const settings=dbStringBindingPatch(t.patch,t.side,t.index).settings;
- for(const [id,control] of Object.entries(ui.controls)){control.input.value=settings[id];control.output.textContent=settings[id]+'%';}
+ if(settings.rsFusionEnabled&&settings.rsFusionAmount)globalThis.dbPrepareStringFusion(!!navigator.userActivation?.isActive);
+ for(const [id,control] of Object.entries(ui.controls)){control.input.value=settings[id];control.output.textContent=id.startsWith('rsFusion')?globalThis.dbResonantStrings.fusionValue(id,settings[id]):settings[id]+'%';}
 }
 function dbStringBindingInit(){
  const host=document.querySelector('#dbBindingStudio .db-bind-middle');if(!host||dbStringBindingUI)return;
@@ -20098,9 +20122,14 @@ function dbStringBindingInit(){
  const fields=document.createElement('div');fields.className='db169-string-controls';details.append(fields);
  const controls={};dbStringBindingUI={details,select,controls,targets:[]};
  for(const [id,name] of dbStringBindingFields){
-  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),input=document.createElement('input');
-  caption.textContent=name+' ';caption.append(output);input.type='range';input.min='0';input.max='100';input.step='1';input.setAttribute('aria-label',name);label.append(caption,input);fields.append(label);controls[id]={input,output};
-  input.addEventListener('input',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t)return;const bank=dbStringBindingBank(t.side);const leaf=bank.leaves[t.index]||(bank.leaves[t.index]={});leaf[id]=Number(input.value);output.textContent=input.value+'%';dbRefreshLoadedSound();});
+  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),isSelect=['rsFusionEnabled','rsFusionTable','rsFusionScan'].includes(id),input=document.createElement(isSelect?'select':'input');
+  caption.textContent=name+' ';caption.append(output);input.setAttribute('aria-label',name);
+  if(id==='rsFusionTable'){input.dataset.waveformNavigator='table';globalThis.dbResonantStrings.fusionTableOptions(input);}
+  else if(id==='rsFusionEnabled'){input.add(new Option('Off','0'));input.add(new Option('On','100'));}
+  else if(id==='rsFusionScan'){globalThis.dbResonantStrings.fusionModes.forEach((m,i)=>input.add(new Option(m,i)));}
+  else {input.type='range';input.min=id.startsWith('rsFusionMotion')?'-100':'0';input.max='100';input.step='1';}
+  label.append(caption,input);fields.append(label);controls[id]={input,output};
+  input.addEventListener('input',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t)return;const bank=dbStringBindingBank(t.side);const leaf=bank.leaves[t.index]||(bank.leaves[t.index]={});leaf[id]=id==='rsFusionTable'?input.value:Number(input.value);output.textContent=id.startsWith('rsFusion')?globalThis.dbResonantStrings.fusionValue(id,leaf[id]):input.value+'%';if(id.startsWith('rsFusion')&&dbStringBindingPatch(t.patch,t.side,t.index).settings.rsFusionEnabled)globalThis.dbPrepareStringFusion(true);dbRefreshLoadedSound();});
  }
  const reset=document.createElement('button');reset.type='button';reset.textContent='RESET THIS LEAF';reset.addEventListener('click',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t)return;delete dbStringBindingBank(t.side).leaves[t.index];dbStringBindingReadout();dbRefreshLoadedSound();});details.append(reset);
  const note=document.createElement('small');note.textContent='Independent string tone. Edits apply to newly played notes and are included when saving an Evolution; held notes keep ringing.';details.append(note);
