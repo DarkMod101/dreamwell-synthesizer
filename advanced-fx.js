@@ -159,15 +159,26 @@ register('ultraMetalStomp',{
 const pumpId='transcendentalPump',pumpModes=['CYCLE','GATE','DUCK','BREATHE'];
 const pumpWaveNames=['Auto','Sine','Triangle','Square','Rise','Fall','Pulse'];
 const pumpDestNames=['AMP','FILTER','HARMONIC','FUSION'];
-let pumpClock=null;
+// 16.11 — independent transport ownership: Phraser takes priority while active.
+let pumpClock=null,arpPumpClock=null,stringPumpClock=null,lastFretPump=null;
+function refreshPumpClock(){pumpClock=stringPumpClock||arpPumpClock;currentPumpFx()?.clockChanged();pumpUI?.paint();}
+const pumpActive=()=>state[pumpId].enabled&&state[pumpId].mix>0;
 const currentPumpFx=()=>rack?.stages.get(pumpId)?.fx;
 Object.assign(window.dbAdvancedFx,{
- pumpClockStart(ctx,at){pumpClock={ctx,at};currentPumpFx()?.clockChanged();},
- pumpClockStop(){pumpClock=null;currentPumpFx()?.clockChanged();},
- pumpNote(ctx,at){const fx=currentPumpFx();if(fx&&(!ctx||ctx===rack.ctx))fx.note(at);}
+ pumpClockStart(ctx,at){arpPumpClock={ctx,at};refreshPumpClock();},
+ pumpClockStop(){if(arpPumpClock){arpPumpClock=null;refreshPumpClock();}},
+ pumpNote(ctx,at){const fx=currentPumpFx();if(fx&&(!ctx||ctx===rack.ctx))fx.note(at);},
+ pumpStringClockStart(ctx,at,bpm,owner){if(!ctx||!Number.isFinite(at)||!owner)return;stringPumpClock={ctx,at,bpm:clamp(Number(bpm)||120,40,220),owner};lastFretPump=null;refreshPumpClock();},
+ pumpStringClockTempo(owner,bpm){if(stringPumpClock?.owner!==owner)return;const next=clamp(Number(bpm)||120,40,220);if(next!==stringPumpClock.bpm){stringPumpClock.bpm=next;refreshPumpClock();}},
+ pumpStringClockStop(owner){if(!stringPumpClock||stringPumpClock.owner!==owner)return;stringPumpClock=null;lastFretPump=null;refreshPumpClock();},
+ pumpStringNote(ctx,at,source='fret'){if(!pumpActive()||ctx!==rack?.ctx||!Number.isFinite(at))return false;
+  // Chord fingers within 22 ms form one excitation; legato does not call this hook.
+  if(source==='fret'){if(lastFretPump?.ctx===ctx&&Math.abs(at-lastFretPump.at)<.022)return false;lastFretPump={ctx,at};}
+  currentPumpFx()?.note(at);return true;},
+ pumpStringClockInfo(){return {source:stringPumpClock?'phraser':arpPumpClock?'arp':'free',bpm:pumpTempo(),anchor:pumpClock?.at??null};}
 });
 const pumpDivs=[['1/1',.25],['1/2',.5],['1/4',1],['1/8',2],['1/8T',3],['1/16',4],['1/32',8]];
-const pumpTempo=()=>clamp(Number(document.getElementById('arpTempo')?.value)||100,40,220);
+const pumpTempo=()=>stringPumpClock?.bpm??clamp(Number(document.getElementById('arpTempo')?.value)||100,40,220);
 const pumpDivision=s=>pumpDivs[Math.round(s.speed*(pumpDivs.length-1))];
 const pumpRate=s=>s.sync>=.5?pumpTempo()/60*pumpDivision(s)[1]:.25*Math.pow(32,s.speed);
 function pumpShape(phase,s){
@@ -272,7 +283,7 @@ function mountPump(){
  const buttons=[...el.querySelectorAll('[data-pump-mode]')],toggles=[...el.querySelectorAll('[data-pump-toggle]')],ab=el.querySelector('[data-pump-ab]');
  const clock=el.querySelector('[data-pump-clock]'),slotText=el.querySelector('[data-pump-slot]');
  const clone=()=>({...state[pumpId]});
- function paintPump(){const s=state[pumpId];for(const b of destButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpDest===Math.round(s.destination)));for(const b of repeatButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpRepeat===Math.round(s.repeat)));for(const b of waveButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpShape===Math.round(s.shapeType)));for(const b of buttons)b.setAttribute('aria-pressed',String(+b.dataset.pumpMode===Math.round(s.mode)));for(const b of toggles)b.setAttribute('aria-pressed',String(s[b.dataset.pumpToggle]>=.5));ab.setAttribute('aria-pressed',String(slot===1));slotText.textContent=slot?'B':'A';clock.textContent=s.sync>=.5?`SYNC · ${pumpTempo()} BPM · ${pumpDivision(s)[0]}`:`FREE · ${pumpRate(s).toFixed(2)} Hz`;}
+ function paintPump(){const s=state[pumpId];for(const b of destButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpDest===Math.round(s.destination)));for(const b of repeatButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpRepeat===Math.round(s.repeat)));for(const b of waveButtons)b.setAttribute('aria-pressed',String(+b.dataset.pumpShape===Math.round(s.shapeType)));for(const b of buttons)b.setAttribute('aria-pressed',String(+b.dataset.pumpMode===Math.round(s.mode)));for(const b of toggles)b.setAttribute('aria-pressed',String(s[b.dataset.pumpToggle]>=.5));ab.setAttribute('aria-pressed',String(slot===1));slotText.textContent=slot?'B':'A';clock.textContent=s.sync>=.5?`SYNC · ${stringPumpClock?'PHRASER · ':''}${pumpTempo()} BPM · ${pumpDivision(s)[0]}`:`FREE · ${pumpRate(s).toFixed(2)} Hz`;}
  function resetAB(){slot=0;slots=[clone(),null];paintPump();}
  for(const b of waveButtons)b.addEventListener('click',()=>set(pumpId,'shapeType',+b.dataset.pumpShape));for(const b of destButtons)b.addEventListener('click',()=>set(pumpId,'destination',+b.dataset.pumpDest));for(const b of repeatButtons)b.addEventListener('click',()=>set(pumpId,'repeat',+b.dataset.pumpRepeat));
  for(const b of buttons)b.addEventListener('click',()=>set(pumpId,'mode',+b.dataset.pumpMode));for(const b of toggles)b.addEventListener('click',()=>{const k=b.dataset.pumpToggle;set(pumpId,k,state[pumpId][k]>=.5?0:1);});
