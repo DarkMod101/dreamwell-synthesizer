@@ -145,22 +145,23 @@ class SonicFoundationsProcessor extends AudioWorkletProcessor {
   constructor(options){
     super();
     const f=SF_FAMILIES.indexOf(options?.processorOptions?.family);
-    this.family=Math.max(0,f);this.prior=this.family;this.cross=1;
+    this.family=options?.processorOptions?.family||'analog';
+    this.bank=f>=0?SF_BANKS[f]:(options?.processorOptions?.bank||SF_BANKS[0]);this.priorBank=this.bank;this.cross=1;
     this.phase=0;this.scanPhase=0;this.position=.35;this.travel=.3;
     this.filter=0;this.filterCut=.8;this.stopping=-1;
     this.port.onmessage=e=>{
       const m=e.data||{};
       if(m.type==='family'){
         const next=SF_FAMILIES.indexOf(m.value);
-        if(next>=0 && next!==this.family){this.prior=this.family;this.family=next;this.cross=0;}
+        const bank=next>=0?SF_BANKS[next]:m.bank;if(bank&&m.value!==this.family){this.priorBank=this.bank;this.family=m.value;this.bank=bank;this.cross=0;}
       } else if(m.type==='stop')this.stopping=Math.max(0,Math.round(sfClamp(Number(m.seconds)||0,.002,15)*sampleRate));
     };
   }
-  read(family,band,position,phase){
+  read(bank,band,position,phase){
     const f=sfClamp(position,0,1)*(SF_FRAMES-1);
     const j=Math.min(SF_FRAMES-2,Math.floor(f)),mix=f-j;
     const x=phase*SF_N,xi=Math.floor(x),frac=x-xi;
-    const a=SF_BANKS[family][band][j],b=SF_BANKS[family][band][j+1];
+    const a=bank[band][j],b=bank[band][j+1];
     const av=a[xi]+(a[xi+1]-a[xi])*frac;
     const bv=b[xi]+(b[xi+1]-b[xi])*frac;
     return av+(bv-av)*mix;
@@ -184,11 +185,11 @@ class SonicFoundationsProcessor extends AudioWorkletProcessor {
       this.position+=(p-this.position)*positionCoef;
       this.travel+=(travel-this.travel)*positionCoef;
       const moving=sfClamp(this.position+Math.sin(this.scanPhase)*this.travel*.48,0,1);
-      let s=this.read(this.family,band,moving,this.phase);
+      let s=this.read(this.bank,band,moving,this.phase);
       if(this.cross<1){
-        const old=this.read(this.prior,band,moving,this.phase);
+        const old=this.read(this.priorBank,band,moving,this.phase);
         const t=this.cross; s=old*Math.cos(t*Math.PI*.5)+s*Math.sin(t*Math.PI*.5);
-        this.cross=Math.min(1,t+1/(sampleRate*.065));
+        this.cross=Math.min(1,t+1/(sampleRate*.065));if(this.cross===1)this.priorBank=this.bank;
       }
       this.filter+=(s-this.filter)*lowpass;
       s=this.filter;
