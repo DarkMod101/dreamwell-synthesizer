@@ -129,9 +129,28 @@ function sfEnvelopeMod(base,depth,level){
   if(depth===0||level===0)return base;
   return sfClamp(base+level*depth*(depth>0?1-base:base),0,1);
 }
+const SF_SCAN_MODES=['sine','triangle','rise','fall','pulse','hold'];
+const SF_HOLD_STEPS=[-.72,.86,-.18,.48,-.95,.16,.67,-.39];
+function sfScanShape(mode,phase){
+ if(mode===0)return Math.sin(phase);
+ const u=phase/(2*Math.PI), t=u-Math.floor(u);
+ switch(mode){
+  case 1:return 1-4*Math.abs(t-.5);
+  case 2:return 2*t-1;
+  case 3:return 1-2*t;
+  case 4:return t<.5?1:-1;
+  case 5:return SF_HOLD_STEPS[Math.min(7,Math.floor(t*8))];
+  default:return Math.sin(phase);
+ }
+}
+// Modulation about the base with directional headroom, no hard overshoot.
+function sfMotionMod(base,depth,motion){
+ const v=depth*motion;return base+v*(v>=0?1-base:base);
+}
 class SonicFoundationsProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors(){return [
     {name:'frequency',defaultValue:220,minValue:8,maxValue:16000,automationRate:'k-rate'},
+    {name:'detune',defaultValue:0,minValue:-4800,maxValue:4800,automationRate:'k-rate'},
     {name:'position',defaultValue:.35,minValue:0,maxValue:1,automationRate:'k-rate'},
     {name:'travel',defaultValue:.30,minValue:0,maxValue:1,automationRate:'k-rate'},
     {name:'speed',defaultValue:.25,minValue:.01,maxValue:8,automationRate:'k-rate'},
@@ -140,7 +159,11 @@ class SonicFoundationsProcessor extends AudioWorkletProcessor {
     {name:'envelope',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},
     {name:'envPosition',defaultValue:0,minValue:-1,maxValue:1,automationRate:'k-rate'},
     {name:'envBrightness',defaultValue:0,minValue:-1,maxValue:1,automationRate:'k-rate'},
-    {name:'envEdge',defaultValue:0,minValue:-1,maxValue:1,automationRate:'k-rate'}
+    {name:'envEdge',defaultValue:0,minValue:-1,maxValue:1,automationRate:'k-rate'},
+    {name:'scanMode',defaultValue:0,minValue:0,maxValue:5,automationRate:'k-rate'},
+    {name:'motionLag',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},
+    {name:'motionBrightness',defaultValue:0,minValue:-1,maxValue:1,automationRate:'k-rate'},
+    {name:'motionEdge',defaultValue:0,minValue:-1,maxValue:1,automationRate:'k-rate'}
   ];}
   constructor(options){
     super();
@@ -148,6 +171,7 @@ class SonicFoundationsProcessor extends AudioWorkletProcessor {
     this.family=options?.processorOptions?.family||'analog';
     this.bank=f>=0?SF_BANKS[f]:(options?.processorOptions?.bank||SF_BANKS[0]);this.priorBank=this.bank;this.cross=1;
     this.phase=0;this.scanPhase=0;this.position=.35;this.travel=.3;
+    this.motion=0;this.motionAdvanced=false;this.motionReturn=0;
     this.filter=0;this.filterCut=.8;this.stopping=-1;
     this.port.onmessage=e=>{
       const m=e.data||{};
@@ -169,7 +193,7 @@ class SonicFoundationsProcessor extends AudioWorkletProcessor {
   process(inputs,outputs,params){
     const out=outputs[0];if(!out||!out[0])return false;
     const left=out[0],right=out[1];
-    const hz=sfClamp(params.frequency[0],8,sampleRate*.47);
+    const detune=params.detune?.[0]||0;const hz=sfClamp(detune===0?params.frequency[0]:params.frequency[0]*Math.pow(2,detune/1200),8,sampleRate*.47);
     // Conservative static octave band limiting. At extreme pitches choose
     // fundamental-only fallback to avoid harmonics above Nyquist.
     let band=0;
@@ -179,21 +203,42 @@ class SonicFoundationsProcessor extends AudioWorkletProcessor {
     const speed=sfClamp(params.speed[0],.01,8),bright=sfEnvelopeMod(sfClamp(params.brightness[0],0,1),params.envBrightness[0],env);
     const edge=sfEnvelopeMod(sfClamp(params.edge[0],0,1),params.envEdge[0],env);
     const lowpass=sfClamp(2*Math.PI*(180+bright*bright*18500)/sampleRate,.0001,1);
+    const mode=Math.round(params.scanMode?.[0]||0),lag=sfClamp(params.motionLag?.[0]||0,0,1);
+    const brightDepth=sfClamp(params.motionBrightness?.[0]||0,-1,1),edgeDepth=sfClamp(params.motionEdge?.[0]||0,-1,1);
+    const advanced=mode!==0||lag>0;
+    // Smooth jumps in ramps, pulse and stepped motion, and live shape changes.
+    // After returning to the neutral scan, cross over to the exact legacy path.
+    if(advanced)this.motionReturn=0;
+    else if(this.motionAdvanced)this.motionReturn=Math.ceil(sampleRate*.065);
+    this.motionAdvanced=advanced;
+    const motionCoef=1-Math.exp(-1/((.006+lag*lag*.12)*sampleRate));
+    const motionScale=2*Math.PI/sampleRate;
     const positionCoef=1-Math.exp(-1/(.027*sampleRate));
     const step=hz/sampleRate,scanStep=2*Math.PI*speed/sampleRate;
     for(let i=0;i<left.length;i++){
       this.position+=(p-this.position)*positionCoef;
       this.travel+=(travel-this.travel)*positionCoef;
-      const moving=sfClamp(this.position+Math.sin(this.scanPhase)*this.travel*.48,0,1);
+      const legacy=Math.sin(this.scanPhase);
+      let motion=legacy;
+      if(advanced||this.motionReturn>0){
+        const target=mode===0?legacy:sfScanShape(mode,this.scanPhase);
+        this.motion+=(target-this.motion)*motionCoef;
+        if(advanced)motion=this.motion;
+        else {const f=this.motionReturn/(sampleRate*.065+1);motion=legacy+(this.motion-legacy)*f;this.motionReturn--;}
+      }else this.motion=legacy;
+      const moving=sfClamp(this.position+motion*this.travel*.48,0,1);
       let s=this.read(this.bank,band,moving,this.phase);
       if(this.cross<1){
         const old=this.read(this.priorBank,band,moving,this.phase);
         const t=this.cross; s=old*Math.cos(t*Math.PI*.5)+s*Math.sin(t*Math.PI*.5);
         this.cross=Math.min(1,t+1/(sampleRate*.065));if(this.cross===1)this.priorBank=this.bank;
       }
-      this.filter+=(s-this.filter)*lowpass;
+      let cutoff=lowpass,effectiveEdge=edge;
+      if(brightDepth!==0){const b=sfMotionMod(bright,brightDepth,motion);cutoff=sfClamp(motionScale*(180+b*b*18500),.0001,1);}
+      if(edgeDepth!==0)effectiveEdge=sfMotionMod(edge,edgeDepth,motion);
+      this.filter+=(s-this.filter)*cutoff;
       s=this.filter;
-      if(edge>.001){const k=edge*2.4;s=s*(1+k)/(1+k*s*s);}
+      if(effectiveEdge>.001){const k=effectiveEdge*2.4;s=s*(1+k)/(1+k*s*s);}
       const val=sfClamp(s*.75,-1,1);
       left[i]=val;if(right)right[i]=val;
       this.phase+=step;if(this.phase>=1)this.phase-=Math.floor(this.phase);
