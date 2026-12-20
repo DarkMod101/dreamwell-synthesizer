@@ -1,4 +1,4 @@
-/* Dream Binder 16.8i · Resonant Strings · Advanced Legato Articulation */
+/* Dream Binder 16.10 · Resonant Strings · Authentic Distortion Refinement */
 (function(root){'use strict';
 const defaults=Object.freeze({rsPluck:34,rsHardness:36,rsWarmth:68,rsBody:55,rsDecay:62,rsDamping:44,rsDetail:0,rsRelease:50,rsMaterial:0,rsStringCount:6,rsPickup:50,rsTuning:0,rsTension:52,rsDrive:35,rsAmpEnabled:0,rsAmpModel:50,rsCabModel:75,rsAmpGain:60,rsAmpBass:50,rsAmpMid:50,rsAmpTreble:50,rsAmpPresence:50,rsAmpResonance:50,rsAmpGate:0,rsAmpLevel:65,rsBassArticulation:0,rsAstralMode:0,rsAstralDimension:42});
 const ids=Object.keys(defaults),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -56,7 +56,7 @@ const rackTitle=document.getElementById('rsAmpFamily');if(rackTitle)rackTitle.te
 for(const el of document.querySelectorAll('#rsAmpModel option'))el.textContent=(bass?['Deep Clean','Warm Tube Bass','Modern Bass Drive','Industrial Bass Forge','Doom Bass Resonance']:livingAmpNames)[Number(el.value)/25];
 for(const el of document.querySelectorAll('#rsCabModel option'))el.textContent=(bass?bassCabNames:livingCabNames)[Number(el.value)/25];
 for(const el of document.querySelectorAll('[data-rs-acoustic-label]')){const name=astral?(el.dataset.rsAstralLabel||el.dataset.rsAcousticLabel):electric?el.dataset.rsElectricLabel:el.dataset.rsAcousticLabel;el.textContent=name;const inp=el.closest('label')?.querySelector('input');if(inp&&el.tagName==='SPAN')inp.setAttribute('aria-label',name);}
-const ampStatus=document.getElementById('rsAmpStatus');if(ampStatus)ampStatus.textContent=settings.rsAmpEnabled?(bass?'BASS AMP ACTIVE · shared string processing':'AMP ACTIVE · shared chord processing'):(bass?'AMP BYPASSED · direct bass tone':'AMP BYPASSED · original electric tone');const preview=document.getElementById('rsDrive');if(preview){preview.disabled=electric&&settings.rsAmpEnabled===100;preview.closest('label')?.classList.toggle('rs164-disabled',preview.disabled);}if(canvas&&visible)draw();livingSync();fretSync();phraseSync();}
+const ampStatus=document.getElementById('rsAmpStatus');if(ampStatus)ampStatus.textContent=settings.rsAmpEnabled?(bass?'BASS AMP ACTIVE · shared string processing':(settings.rsAmpModel===0?'AMP ACTIVE · shared chord processing':'AMP ACTIVE · dynamic valve response')):(bass?'AMP BYPASSED · direct bass tone':'AMP BYPASSED · original electric tone');const preview=document.getElementById('rsDrive');if(preview){preview.disabled=electric&&settings.rsAmpEnabled===100;preview.closest('label')?.classList.toggle('rs164-disabled',preview.disabled);}if(canvas&&visible)draw();livingSync();fretSync();phraseSync();}
 function load(s){settings=normalize(s);paint();}
 function seedRng(seed){let x=(seed|0)||1;return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return ((x>>>0)/4294967296)*2-1;};}
 // Finite, bounded fractional-delay string simulation. Render the vibrating string,
@@ -225,6 +225,14 @@ const ampProfiles=[
  {gain:11,post:2.8,bias:.13,cut:79,mid:1350,midDb:2.5,top:5900,sag:.12}, // industrial
  {gain:10,post:2.1,bias:.17,cut:43,mid:570,midDb:2.5,top:4500,sag:.25} // doom
 ];
+// 16.10: original driven-amp voicings, not emulations of named commercial hardware.
+// Normalized waveshaper input domains avoid unintended hard clipping before the valve curves.
+const drivenProfiles=Object.freeze({
+ 25:{tight:78,bassDb:-2.3,focus:790,focusDb:1.4,edge:2800,edgeDb:1.0,pre:1.48,asym:.13,round:.34,post:1.22,sag:.23,sagHz:5.2,fizz:6400,level:1.0}, // crunch
+ 50:{tight:118,bassDb:-5.0,focus:1050,focusDb:2.0,edge:2100,edgeDb:1.1,pre:1.80,asym:.045,round:.12,post:1.36,sag:.10,sagHz:12,fizz:6200,level:1.0}, // modern
+ 75:{tight:100,bassDb:-3.8,focus:1480,focusDb:2.8,edge:2450,edgeDb:1.8,pre:1.68,asym:.18,round:.18,post:1.42,sag:.14,sagHz:9,fizz:5700,level:1.0}, // industrial
+ 100:{tight:48,bassDb:-.8,focus:490,focusDb:2.4,edge:1550,edgeDb:.6,pre:1.43,asym:.22,round:.45,post:1.18,sag:.32,sagHz:3.6,fizz:4600,level:1.0} // doom
+});
 const cabinetProfiles=[null,
  {hp:65,lp:5700,low:115,lowDb:1.2,mid:840,midDb:1.8,peak:2350,peakDb:1.8,notch:4100,notchDb:-2.4,reflection:.09,delay:.0016},
  {hp:57,lp:5200,low:105,lowDb:2,mid:690,midDb:1,peak:2100,peakDb:2.2,notch:3700,notchDb:-3,reflection:.12,delay:.0019},
@@ -261,12 +269,42 @@ function createAmpGraph(ctx,raw,outputs=[]){
  // Continuous downwards expansion (not a hard mute or envelope detector).
  if(s.rsAmpGate>0){const th=bass?.0008+.017*u('rsAmpGate')**2:.00025+.006*u('rsAmpGate')**2;append(shape(x=>x*(.12+.88*(1-Math.exp(-((Math.abs(x)/th)**2))))));}
  append(filter('lowshelf',bass?80:165,.707,-3+u('rsAmpResonance')*3));
+ const driven=!bass?drivenProfiles[s.rsAmpModel]:null;
+ if(driven){
+  const amount=u('rsAmpGain');
+  // Pre-distortion EQ: low frequencies do not overwhelm the clipping stages.
+  append(filter('highpass',driven.tight,.64));
+  append(filter('lowshelf',145,.707,driven.bassDb*(.45+.55*amount)));
+  append(filter('peaking',driven.focus,.87,driven.focusDb));
+  append(filter('highshelf',3400,.707,-1.8));
+  const headroom=8;
+  append(gain(p.gain*(.15+amount*1.13)/headroom));
+  append(shape(x=>{
+   const z=x*headroom*driven.pre, bias=driven.asym;
+   const tube=(Math.tanh(z+bias)-Math.tanh(bias))/(1+Math.abs(Math.tanh(bias)));
+   const rounded=(2/Math.PI)*(Math.atan(z*1.65+bias)-Math.atan(bias))/(1+Math.abs(2/Math.PI*Math.atan(bias)));
+   return tube*(1-driven.round)+rounded*driven.round;
+  },'2x'));
+  append(filter('highpass',27,.707));append(filter('lowpass',p.top,.707));
+  append(filter('peaking',380,.8,s.rsAmpModel===100?1.4:-1.5));
+  // Feed-forward supply sag. Rectified audio controls the shared chord gain;
+  // no feedback, worklet, JS polling, timers or additional voice allocation.
+  const sense=last,rect=shape(x=>Math.abs(x)),env=filter('lowpass',driven.sagHz,.5),depth=gain(-driven.sag*(.35+.65*amount)),supply=gain(1);
+  // Sag detector intentionally runs at sub-audio frequencies, below the audio filter floor.
+  env.frequency.value=driven.sagHz;sense.connect(rect);rect.connect(env);env.connect(depth);depth.connect(supply.gain);append(supply);
+  const postHeadroom=4;
+  append(gain(p.post*(.55+.60*amount)/postHeadroom));
+  append(shape(x=>{const z=x*postHeadroom*driven.post;return Math.tanh(z);},'2x'));
+  append(filter('peaking',driven.edge,1.05,driven.edgeDb));
+  append(filter('lowpass',driven.fizz,.65));
+ }else{
  if(!bass){append(filter('peaking',950,.85,s.rsAmpModel===0?0:2.5));append(filter('highshelf',3200,.707,s.rsAmpModel===0?0:-2));}
  append(gain(p.gain*(bass?(.18+u('rsAmpGain')*1.35):(.15+u('rsAmpGain')*1.13))));
  append(shape(x=>{const z=x*(bass?2.0:1.65);return (Math.tanh(z+p.bias)-Math.tanh(p.bias))/(1+Math.abs(Math.tanh(p.bias)));},'2x'));
  append(filter('highpass',bass?19:27,.707));append(filter('lowpass',p.top,.707));if(!bass)append(filter('peaking',380,.8,s.rsAmpModel===100?1.4:-1.5));
  append(gain(p.post*(.55+.60*u('rsAmpGain'))));
  append(shape(x=>{const y=x*(1.25-p.sag*Math.abs(x));return Math.tanh(y);},'2x'));
+ }
  append(filter('highpass',bass?15:26,.707));
  append(filter('lowshelf',bass?85:145,.707,eq('rsAmpBass')));append(filter('peaking',p.mid,.82,p.midDb+eq('rsAmpMid')));
  append(filter('highshelf',2200,.707,eq('rsAmpTreble')));append(filter('highshelf',3900,.707,eq('rsAmpPresence')*.75));
@@ -278,7 +316,7 @@ function createAmpGraph(ctx,raw,outputs=[]){
  append(gain(.72*u('rsAmpLevel')));append(shape(x=>.34*Math.tanh(x/.34)));
  // Post-amp only: does not alter input gain, distortion or user output knob scaling.
  if(bass){append(filter('lowshelf',100,.707,-2));append(filter('highshelf',160,.707,12));}
- append(gain(bass?ampLevel[300]:(s.rsAmpModel===0?1.25:ampLevel[200])));const output=last;
+ append(gain(bass?ampLevel[300]:(s.rsAmpModel===0?1.25:ampLevel[200]*(driven?.level??1))));const output=last;
  for(const target of new Set(outputs.filter(Boolean)))output.connect(target);
  return {input,output,nodes,dispose(){for(const n of nodes)try{n.disconnect();}catch(_){}},refs:0};
 }
