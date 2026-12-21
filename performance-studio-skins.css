@@ -193,3 +193,16 @@
  #rsPanel[data-material] .rs16-family>button[data-rs-family]{font-size:11px!important;}
 }
 @media(prefers-reduced-motion:reduce){#rsPanel .rs16-family>button{transition:none!important}}
+
+/* 17.2i — Engraved Strings Plaque. Keep all 17.2h controls intact. */
+#rsPanel[data-material] .rs16-plate > .rs16-kicker,
+#rsPanel[data-material] .rs16-plate > .rs16-subtitle { display:none!important; }
+#rsPanel[data-material] .rs16-plate > h2 {
+ display:block!important; box-sizing:border-box!important;
+ width:100%!important; max-width:850px!important; height:auto!important;
+ aspect-ratio:2172 / 724!important; min-height:0!important;
+ padding:0!important; margin:0 auto 10px!important; border:0!important;
+ background:transparent url("assets/interface/performance-studio/resonant-strings-plaque.webp") center / contain no-repeat!important;
+ font-size:0!important; line-height:0!important; color:transparent!important;
+ text-shadow:none!important; letter-spacing:0!important;
+}
