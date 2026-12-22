@@ -9,7 +9,7 @@ const hsMappings=[['hsRatio','Sync Ratio'],['pmDepth','Phase Depth'],['xfmAB','C
 const hsMappingIds=new Set(hsMappings.map(([id])=>id));
 const hsSwitch={hsRatio:'hsEnabled',pmDepth:'pmEnabled',xfmAB:'xfmEnabled',xfmBA:'xfmEnabled'};
 const forceMappingIds=new Set([...sfMappingIds,...rfMappingIds,...hsMappingIds]);
-const available=[['waveFusion', 'Wave Fusion'],['coherence', 'Coherence'],['decoherence', 'Decoherence'],['presence', 'Presence'],['deepDreamOrbit', 'Deep Dream Orbit'],['stereoWidth', 'Stereo Width'],['noiseAmount', 'Noise Amount'],['polynomialRingAmount', 'Polynomial Ring Amount'],['fmAmount', 'FM Amount'],['filterEnvAmount','Genesis · Filter Envelope Amount'],['filterEnvSustain','Genesis · Filter Envelope Sustain'],['filterKeyTrack','Genesis · Filter Key Tracking'],['dbDriveMix','Industrial · Distortion Mix'],['dbDriveTone','Industrial · Distortion Tone'],['oscAFine','Genesis · A Fine'],['oscBDetune','Genesis · B Fine'],['cutoff','Physics · Filter Cutoff'],['resonance','Physics · Filter Resonance'],['reverbMix','Effects Rack · Reverb Mix'],['delayMix','Effects Rack · Delay Mix'],['delayFeedback','Effects Rack · Delay Feedback'],['spectralLevel','Spectral · Spectral Level'],['spectralMorph','Spectral · Spectral Morph'],['spectralDensity','Spectral · Harmonic Density'],['spectralTilt','Spectral · Spectral Tilt'],['spectralStretch','Spectral · Spectral Stretch'],['spectralBlur','Spectral · Spectral Blur'],['spectralShift','Spectral · Spectral Shift'],['spectralDispersion','Spectral · Harmonic Dispersion'],['spectralMotion','Spectral · Spectral Motion'],['spectralChaos','Spectral · Spectral Chaos'],['spectralFocus','Spectral · Spectral Focus'],['spectralStereo','Spectral · Spectral Stereo'],...sfMappings,...rfMappings,...hsMappings].filter(([id])=>{const e=$(id);return e&&e.type==='range'&&Number(e.max)>Number(e.min)});
+const available=[['waveFusion', 'Wave Fusion'],['coherence', 'Coherence'],['decoherence', 'Decoherence'],['presence', 'Presence'],['deepDreamOrbit', 'Deep Dream Orbit'],['stereoWidth', 'Stereo Width'],['noiseAmount', 'Noise Amount'],['polynomialRingAmount', 'Polynomial Ring Amount'],['fmAmount', 'FM Amount'],['filterEnvAmount','Genesis · Filter Envelope Amount'],['filterEnvSustain','Genesis · Filter Envelope Sustain'],['filterKeyTrack','Genesis · Filter Key Tracking'],['dbDriveMix','Industrial · Distortion Mix'],['dbDriveTone','Industrial · Distortion Tone'],['oscAFine','Genesis · A Fine'],['oscBDetune','Genesis · B Fine'],['cutoff','Physics · Filter Cutoff'],['resonance','Physics · Filter Resonance'],['reverbMix','Effects Rack · Reverb Mix'],['delayMix','Effects Rack · Delay Mix'],['delayFeedback','Effects Rack · Delay Feedback'],['spectralLevel','Spectral · Spectral Level'],['spectralMorph','Spectral · Spectral Morph'],['spectralDensity','Spectral · Harmonic Density'],['spectralTilt','Spectral · Spectral Tilt'],['spectralStretch','Spectral · Spectral Stretch'],['spectralBlur','Spectral · Spectral Blur'],['spectralShift','Spectral · Spectral Shift'],['spectralDispersion','Spectral · Harmonic Dispersion'],['spectralMotion','Spectral · Spectral Motion'],['spectralChaos','Spectral · Spectral Chaos'],['spectralFocus','Spectral · Spectral Focus'],['spectralStereo','Spectral · Spectral Stereo'],...sfMappings,...rfMappings,...hsMappings,['hdParam_drive','Harmonic Destruction · Drive'],['hdParam_tone','Harmonic Destruction · Tone'],['hdParam_mix','Harmonic Destruction · Mix']].filter(([id])=>{const e=$(id);return e&&e.type==='range'&&Number(e.max)>Number(e.min)});
 const axes=[$('dm-x'),$('dm-y'),$('dm-z')];if(!available.length){$('dm-launch').disabled=true;$('dm-launch').title='No compatible synthesizer parameters';return}
 for(const sel of axes){
  const group=document.createElement('optgroup');group.label='Sonic Foundations';
@@ -22,8 +22,9 @@ axes.forEach((s,i)=>s.value=available.find(v=>v[0]===(['cutoff','reverbMix','del
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));let v=[.5,.5,.5],angleX=.3,angleY=-.4,run=false,phase=0,raf=0,last=0,lastAudio=0,lastVisual=0,drag=null,priorFocus=null;
 const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)return;
 function apply(id,p,force=false){const e=$(id);if(!e||e.type!=='range')return;const min=Number(e.min),max=Number(e.max),step=Number(e.step);let val=min+(max-min)*clamp(p);if(Number.isFinite(step)&&step>0)val=min+Math.round((val-min)/step)*step;val=clamp(val,min,max);writeValue(id,val,force)}
-function writeValue(id,val,force=false){const e=$(id);if(!e||e.type!=='range'||!Number.isFinite(val))return;val=clamp(val,Number(e.min),Number(e.max));if(!force&&Math.abs(Number(e.value)-val)<1e-8)return;e.value=String(val);const ev=new Event('input',{bubbles:true});ev.dbDreamMatrix=true;e.dispatchEvent(ev)}
-function update(n,send=true,forceId=null){v=n.map(q=>clamp(q));window.dbNexusRoutes?.setMatrix(v);$('dm-values').textContent=v.map((q,i)=>'XYZ'[i]+' '+Math.round(q*100)+'%').join(' · ');$('dm-z-depth').value=Math.round(v[2]*100);$('dm-z-value').textContent=Math.round(v[2]*100)+'%';$('dm-orb').style.left=$('dm-trace').style.left=v[0]*100+'%';$('dm-orb').style.top=$('dm-trace').style.top=(1-v[1])*100+'%';pad.setAttribute('aria-valuenow',Math.round(v[0]*100));if(send){const used=new Set();axes.forEach((s,i)=>{if(!used.has(s.value)){apply(s.value,v[i],(forceId instanceof Set?forceId.has(s.value):s.value===forceId));used.add(s.value)}})}}
+let hdRandomRecall=false;
+function writeValue(id,val,force=false){if(hdRandomRecall&&id.startsWith("hdParam_")&&window.dbHarmonicDestruction?.isLocked())return;const e=$(id);if(!e||e.type!=='range'||!Number.isFinite(val))return;val=clamp(val,Number(e.min),Number(e.max));if(!force&&Math.abs(Number(e.value)-val)<1e-8)return;e.value=String(val);const ev=new Event('input',{bubbles:true});ev.dbDreamMatrix=true;e.dispatchEvent(ev)}
+function update(n,send=true,forceId=null){v=n.map(q=>clamp(q));window.dbNexusRoutes?.setMatrix(v);window.dbHarmonicDestruction?.setMatrix(v);$('dm-values').textContent=v.map((q,i)=>'XYZ'[i]+' '+Math.round(q*100)+'%').join(' · ');$('dm-z-depth').value=Math.round(v[2]*100);$('dm-z-value').textContent=Math.round(v[2]*100)+'%';$('dm-orb').style.left=$('dm-trace').style.left=v[0]*100+'%';$('dm-orb').style.top=$('dm-trace').style.top=(1-v[1])*100+'%';pad.setAttribute('aria-valuenow',Math.round(v[0]*100));if(send){const used=new Set();axes.forEach((s,i)=>{if(!used.has(s.value)){apply(s.value,v[i],(forceId instanceof Set?forceId.has(s.value):s.value===forceId));used.add(s.value)}})}}
 function path(t,type){const a=t*2*Math.PI;let x=0,y=0,z=0;switch(type){case 'orbit':x=Math.cos(a);y=Math.sin(a);z=Math.sin(a);break;case 'ellipse':x=Math.cos(a);y=.55*Math.sin(a);z=Math.sin(a+.8);break;case 'eight':x=Math.sin(a);y=Math.sin(2*a)/2;z=Math.cos(a);break;case 'spiral':{let r=.15+.85*(.5+.5*Math.sin(a/3));x=r*Math.cos(a);y=r*Math.sin(a);z=Math.sin(a/2);break}case 'helix':x=Math.cos(a);y=Math.sin(a);z=(2*((t%1+1)%1)-1);break;case 'trefoil':x=(Math.sin(a)+2*Math.sin(2*a))/3;y=(Math.cos(a)-2*Math.cos(2*a))/3;z=-Math.sin(3*a);break;case 'lorenz':{const f=lorenz[Math.floor(((t%1+1)%1)*(lorenz.length-1))];return f}default:x=Math.sin(3*a+.2);y=Math.sin(2*a);z=Math.sin(5*a+.5)}return [x,y,z]}
 // Precomputed, bounded Lorenz trajectory; normalized independently to [-1,1].
 const lorenz=[];{let x=.1,y=0,z=0;for(let i=0;i<3400;i++){const dt=.006,dx=10*(y-x),dy=x*(28-z)-y,dz=x*y-(8/3)*z;x+=dt*dx;y+=dt*dy;z+=dt*dz;if(i>400&&i%2===0)lorenz.push([x/25,y/30,(z-25)/27].map(q=>clamp(q,-1,1)))}}
@@ -88,7 +89,7 @@ function recallSlot(slot){
  checkRecallContext();if(!recall||recall.active===slot)return;
  // Capture the departing side, so manual XY movement while auditioning is retained.
  recall[recall.active]=snapshot(recall.ids);
- const target=recall[slot],mapped=new Set(target.axes);
+ const target=recall[slot],mapped=new Set(target.axes);hdRandomRecall=true;
  axes.forEach((s,i)=>{s.value=target.axes[i]});
  // Restore controls that the other combination left behind. When paused,
  // restore exact saved control values and coordinates, including pre-randomize values.
@@ -96,14 +97,14 @@ function recallSlot(slot){
  for(const id of recall.ids)if(!run||!mapped.has(id))writeValue(id,target.values[id],forceMappingIds.has(id));
  if(run)update(v,true,new Set(target.axes.filter(id=>forceMappingIds.has(id))));
  else update(target.coords,false);
- recall.active=slot;refreshRecall();requestPaint();
+ hdRandomRecall=false;recall.active=slot;refreshRecall();requestPaint();
 }
 if(randomizeButton){
  randomizeButton.disabled=available.length<axes.length;
  randomizeButton.addEventListener('click',()=>{
   if(available.length<axes.length)return;
   checkRecallContext();
-  const previous=readAxes(),oldSet=new Set(previous),pool=available.map(([id])=>id).filter(id=>(!rfMappingIds.has(id)||!$(id).disabled)&&(!hsMappingIds.has(id)||!!$(hsSwitch[id])?.checked));
+  const previous=readAxes(),oldSet=new Set(previous),pool=available.map(([id])=>id).filter(id=>(!id.startsWith('hdParam_')||!window.dbHarmonicDestruction?.isLocked())&&(!rfMappingIds.has(id)||!$(id).disabled)&&(!hsMappingIds.has(id)||!!$(hsSwitch[id])?.checked));
   if(pool.length<axes.length)return;
   for(let i=0;i<axes.length;i++){const k=i+Math.floor(Math.random()*(pool.length-i));[pool[i],pool[k]]=[pool[k],pool[i]]}
   const next=pool.slice(0,axes.length);
@@ -114,7 +115,7 @@ if(randomizeButton){
   const ids=[...new Set([...previous,...next])];
   const before=snapshot(ids),context=contextKey();
   axes.forEach((s,i)=>{s.value=next[i]});
-  update(v,true,new Set(next.filter(id=>forceMappingIds.has(id))));
+  hdRandomRecall=true;update(v,true,new Set(next.filter(id=>forceMappingIds.has(id))));hdRandomRecall=false;
   recall={ids,context,previous:before,current:snapshot(ids),active:'current'};
   refreshRecall();requestPaint();
  });
