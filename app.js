@@ -16581,6 +16581,111 @@ for (const row of dbGenreSoundRows) {
  presetBanks[category][key]=patch;dreamAtlasPatches.push(patch);
 }
 
+// BEGIN DB_FACTORY_V01_INDUSTRIAL — additive factory library, 2026-12-22
+// Integrated into supplied current app.js; factory data only.
+(() => {
+  const common = {
+    origin:'pure', waveFusionCurve:'smooth', dreamMorphMotion:false,
+    oscAOctave:0, oscASemitone:0, oscAFine:0, oscBOctave:0,
+    oscBSemitone:0, oscBDetune:0, subWaveform:'sine', subLevel:0,
+    voiceSpread:0, genesisMode:'legacy', stereoWidth:0,
+    filterType:'lowpass', filterKeyTrack:0, lfoRate:1, lfoAmount:0,
+    lfoDestination:'filter', noiseType:'white', noiseAmount:0, drift:0,
+    deepDreamOrbit:false, reverbMix:0, reverbDecay:2, delayMix:0,
+    delayTime:.23, delayFeedback:.12, masterVolume:.12,
+    arpEnabled:false, arpLatch:false, arpMode:'up', arpRate:3,
+    arpTempo:130, arpGate:.4, agEnabled:false, sfEnabled:false,
+    rfModel:'legacy', spectralEnabled:false, fmAmount:0,
+    polynomialRingEnabled:false, dbDriveEnabled:false, dbGateEnabled:false,
+    dbSHEnabled:false, dbRingEnabled:false, dbPitchEnvEnabled:false
+  };
+  // IDs verified against Dec 13 source; display names are read from the live registry.
+  // Title aliases cover renamed realms without creating any new ones.
+  const rows = [
+    { id:'iron_pulse_dominion', name:'Iron Pulse Dominion', category:'bass',
+      realm:'cityscape', titles:['Cityscape'], role:'Industrial bass', stage:'Travelling between dreams', octave:'-2 / -1',
+      description:'A tight mechanical heartbeat with dry, focused low end.',
+      settings:{waveform:'sawtooth',waveformB:'square',oscBLevel:.25,oscBOctave:1,subLevel:40,
+        attack:.002,decay:.18,sustain:.65,release:.075,cutoff:850,resonance:2.2,lfoRate:4.333,lfoAmount:100,
+        noiseType:'machine',noiseAmount:6,waveFusion:24,presence:76,coherence:82,decoherence:12,stereoWidth:10,
+        advancedFx:{ultraMetalStomp:{enabled:true,drive:.24,tight:.78,crush:.08,character:1,tone:.46,cabinet:.72,output:-5,mix:.23}},masterVolume:.10}},
+    { id:'cathedral_of_rust', name:'Cathedral of Rust', category:'keys',
+      realm:'ancientWorlds', titles:['Castles and Ponds','Ancient Worlds'],role:'Metallic chord stab',stage:'Binding dreams',octave:'-1 / 0',
+      description:'A short metallic strike resonating through ancient architectural space.',
+      settings:{waveform:'sawtooth',waveformB:'triangle',oscBLevel:.4,oscBSemitone:7,
+        attack:.005,decay:.28,sustain:.08,release:.22,cutoff:3200,resonance:4.6,filterKeyTrack:25,
+        polynomialRingEnabled:true,polynomialRingAmount:20,noiseType:'dark',noiseAmount:8,
+        waveFusion:42,presence:65,deepDreamOrbit:false,coherence:64,decoherence:28,stereoWidth:48,
+        advancedFx:{vintageVerb:{enabled:true,decay:2.2,mix:.18}},masterVolume:.10}},
+    { id:'chronometric_fracture',name:'Chronometric Fracture',category:'arpeggiator',
+      realm:'theVoid',titles:['Time Skip','The Void'],role:'Industrial arpeggiator',stage:'Travelling between dreams',octave:'0 / +1',
+      description:'A fractured 16-step clockwork pattern; hold a single root to traverse the broken timeline.',
+      settings:{waveform:'square',waveformB:'triangle',oscBLevel:.35,oscBOctave:1,
+        attack:.001,decay:.085,sustain:.18,release:.045,cutoff:2600,resonance:3.5,
+        fmAmount:16,fmRatio:2,fmAttack:.005,fmDecay:.07,fmSustain:.08,fmRelease:.04,
+        noiseType:'machine',noiseAmount:4,waveFusion:35,presence:71,deepDreamOrbit:true,coherence:70,decoherence:32,stereoWidth:38,
+        delayMix:.08,delayTime:.1154,delayFeedback:.12,arpEnabled:true,arpMode:'pattern',arpRate:3,arpTempo:130,arpGate:.4,
+        dreamWalkerPattern:{length:16,steps:[0,0,1,0,7,0,3,6,0,12,0,1,6,0,7,3]},masterVolume:.10}},
+    { id:'synthetic_apparition',name:'Synthetic Apparition',category:'leads',
+      realm:'shadowEncounters',titles:['Mirror Walking','Shadow Encounters'],role:'Expressive industrial lead',stage:'Binding dreams',octave:'0 / +1',
+      description:'An alien synthetic voice that distorts and reflects itself on sustained notes.',
+      settings:{waveform:'sawtooth',waveformB:'sine',oscBLevel:.45,oscBOctave:1,
+        attack:.022,decay:.35,sustain:.78,release:.38,cutoff:4000,resonance:5.2,
+        fmAmount:24,fmRatio:2.6,fmAttack:.02,fmDecay:.35,fmSustain:.45,fmRelease:.25,
+        lfoRate:5,lfoAmount:140,noiseType:'cosmic',noiseAmount:3,waveFusion:65,presence:80,
+        deepDreamOrbit:true,coherence:48,decoherence:40,stereoWidth:55,
+        genesisModFx:{chorus:.15,flanger:0,phaser:0},reverbMix:.10,reverbDecay:1.7,masterVolume:.10}},
+    { id:'descent_of_the_monolith',name:'Descent of the Monolith',category:'textures',
+      realm:'dreamDistortions',titles:['Falling In Reverse','Dream Distortions'],role:'Industrial impact FX',stage:'Entering the dream',octave:'-2 / -1',
+      description:'A colossal metallic collision that decays into a subterranean rumble.',
+      settings:{waveform:'triangle',waveformB:'sawtooth',oscBLevel:.55,oscBOctave:-1,subLevel:30,
+        attack:.003,decay:1.4,sustain:0,release:.9,cutoff:1050,resonance:2.8,
+        filterEnvAmount:16,filterEnvAttack:.003,filterEnvDecay:.27,filterEnvSustain:0,filterEnvRelease:.3,
+        polynomialRingEnabled:true,polynomialRingAmount:32,noiseType:'dark',noiseAmount:28,
+        waveFusion:58,presence:68,deepDreamOrbit:true,coherence:56,decoherence:46,stereoWidth:35,
+        advancedFx:{darkNShimmer:{enabled:true,abyss:3.2,shimmer:.24,mix:.20}},masterVolume:.09}},
+    { id:'humanity_behind_the_steel',name:'Humanity Behind the Steel',category:'keys',
+      realm:'houseOfMemories',titles:['House Of Memories','The House of Memories'],role:'Emotional synthetic keys',stage:'Awakening',octave:'0 / +1',
+      description:'An intimate, worn electronic key: a human memory beneath mechanical consciousness.',
+      settings:{waveform:'sine',waveformB:'triangle',oscBLevel:.20,oscBOctave:1,oscBDetune:3,
+        attack:.007,decay:.85,sustain:.24,release:.55,cutoff:1600,resonance:1.2,
+        fmAmount:8,fmRatio:2,fmAttack:.007,fmDecay:.30,fmSustain:.05,fmRelease:.2,
+        noiseType:'dust',noiseAmount:3,drift:6,waveFusion:18,presence:60,deepDreamOrbit:false,
+        coherence:88,decoherence:9,stereoWidth:42,advancedFx:{warmReverb:{enabled:true,decay:2.2,mix:.15}},masterVolume:.12}}
+  ];
+  const norm = s => String(s).trim().toLowerCase();
+  // Preflight all rows before changing either registry; incompatible builds fail closed.
+  try {
+    if (typeof presetBanks !== 'object' || !Array.isArray(dreamAtlasRealms) ||
+        !Array.isArray(dreamAtlasPatches) || typeof dbReleaseCompletePatch !== 'function' ||
+        typeof dbWalkerNormalize !== 'function') throw Error('Unsupported factory registry');
+    const existing = Object.values(presetBanks).flatMap(Object.values);
+    const pending=[];
+    for (const r of rows) {
+      const key='dbFactoryV01_'+r.id;
+      const bank=presetBanks[r.category];
+      if (!bank) throw Error('Missing instrument bank: '+r.category);
+      if (Object.hasOwn(bank,key)) {
+        const prior=bank[key];
+        if (prior.name!==r.name || !dreamAtlasPatches.includes(prior)) throw Error('Conflicting key: '+key);
+        continue;
+      }
+      if (existing.some(p=>norm(p.name)===norm(r.name)) || dreamAtlasPatches.some(p=>p.key===key||norm(p.name)===norm(r.name))) throw Error('Duplicate preset: '+r.name);
+      const realm=dreamAtlasRealms.find(x=>r.titles.some(t=>norm(t)===norm(x.title))) || dreamAtlasRealms.find(x=>x.id===r.realm);
+      if (!realm) throw Error('Missing Dream Realm: '+r.titles[0]);
+      const settings=dbReleaseCompletePatch({...common,...r.settings},'synth');
+      if (r.settings.dreamWalkerPattern) settings.dreamWalkerPattern=dbWalkerNormalize(r.settings.dreamWalkerPattern);
+      const patch={key,name:r.name,engine:'synth',category:r.category,genre:'Industrial',atlasRealm:realm.id,
+        collection:Array.from(document.getElementById("dreamAtlasRealm")?.options || []).find(o=>o.value===realm.id)?.textContent.trim() || realm.title,description:r.description,designRole:r.role+' · '+r.stage,
+        recommendedOctave:r.octave,dbFactoryBank:r.category,dbFactoryId:r.category+':'+key,settings};
+      pending.push({bank,key,patch});
+    }
+    for (const {bank,key,patch} of pending) {bank[key]=patch;dreamAtlasPatches.push(patch);}
+    console.info('[Dream Binder Factory V01] Registered '+pending.length+' new presets.');
+  } catch (err) { console.error('[Dream Binder Factory V01] Not installed:',err); }
+})();
+// END DB_FACTORY_V01_INDUSTRIAL
+
 function dbGenrePresets(genre) {
   return Object.entries(presetBanks).flatMap(([bank,items])=>Object.entries(items)
     .filter(([,p])=>genre==='all'||p.genre===genre)
