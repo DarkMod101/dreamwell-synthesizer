@@ -21401,7 +21401,13 @@ function dbEvolutionUpdateLimit(){
 presetBanks.bowed=Object.fromEntries([
  ['violinFoundation','Violin · Foundation',{},'Balanced sustained bow'],
  ['violinSoft','Violin · Soft Bow',{bowPressure:28,bowSpeed:38,bowBody:30,bowVibrato:10},'Gentler friction and darker body'],
- ['violinBright','Violin · Bright Bow',{bowPressure:67,bowSpeed:67,bowPosition:12,bowBody:76,bowVibrato:23},'Brighter near-bridge prototype']
+ ['violinBright','Violin · Bright Bow',{bowPressure:67,bowSpeed:67,bowPosition:12,bowBody:76,bowVibrato:23},'Brighter near-bridge prototype'],
+ ['violaAmber','Viola · Amber Wood',{bowFamily:1,bowPressure:44,bowSpeed:48,bowBody:69,bowVibrato:14},'Warm middle-register viola'],
+ ['violaWhisper','Viola · Velvet Whisper',{bowFamily:1,bowPressure:24,bowSpeed:32,bowPosition:78,bowBody:48,bowVibrato:9},'Soft fingerboard bowing'],
+ ['celloMemory','Cello · Deep Memory',{bowFamily:2,bowPressure:54,bowSpeed:52,bowBody:74,bowVibrato:18,bowRelease:43},'Rounded lyrical cello'],
+ ['celloEdge','Cello · Ironwood',{bowFamily:2,bowPressure:72,bowSpeed:65,bowPosition:10,bowBody:62,bowVibrato:7},'Firm bright cello attack'],
+ ['bassStone','Contrabass · Ancient Stone',{bowFamily:3,bowPressure:60,bowSpeed:52,bowBody:76,bowVibrato:5,bowRelease:42},'Deep sustained orchestral foundation'],
+ ['bassShadow','Contrabass · Shadow Floor',{bowFamily:3,bowPressure:35,bowSpeed:33,bowPosition:79,bowBody:56,bowVibrato:3},'Soft low-register bowed texture']
 ].map(([key,name,changes,description])=>[key,{key,name,engine:'bowed',category:'bowed',collection:'Resonant Bowed Strings',description,designRole:description,dbFactoryId:'bowed:'+key,dbFactoryBank:'bowed',genre:'Cinematic Soundtrack',settings:dbReleaseCompletePatch({...globalThis.dbBowedStrings.defaults,...changes,masterVolume:.25,reverbMix:.10,delayMix:0,arpEnabled:false},'bowed')} ]));
 // Init at script end after all existing preset constants and note functions.
 dbPopulateSplitNotes();
