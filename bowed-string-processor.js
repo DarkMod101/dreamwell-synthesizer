@@ -1,0 +1,33 @@
+/* Dream Binder 18.0 — nonlinear two-segment bowed-string digital waveguide. */
+class DBBowDelay {
+ constructor(n){this.data=new Float32Array(n);this.i=0;}
+ read(delay){let p=this.i-delay;while(p<0)p+=this.data.length;let j=Math.floor(p),a=p-j;return this.data[j]*(1-a)+this.data[(j+1)%this.data.length]*a;}
+ write(v){this.data[this.i]=v;this.i=(this.i+1)%this.data.length;}
+}
+class DBBowedString extends AudioWorkletProcessor {
+ static get parameterDescriptors(){return [
+ {name:'frequency',defaultValue:440,minValue:30,maxValue:2600,automationRate:'k-rate'},
+ {name:'pressure',defaultValue:.48,minValue:.05,maxValue:1,automationRate:'k-rate'},
+ {name:'speed',defaultValue:.52,minValue:.05,maxValue:1,automationRate:'k-rate'},
+ {name:'position',defaultValue:.13,minValue:.07,maxValue:.28,automationRate:'k-rate'},
+ {name:'gate',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},
+ {name:'vibrato',defaultValue:.15,minValue:0,maxValue:1,automationRate:'k-rate'}];}
+ constructor(){super();let n=Math.ceil(sampleRate/25)+8;this.bridge=new DBBowDelay(n);this.nut=new DBBowDelay(n);this.low=0;this.dc=0;this.env=0;this.phase=0;this.pos=.13;this.pressure=.48;this.speed=.52;this.alive=true;this.port.onmessage=e=>{if(e.data==='dispose')this.alive=false;};}
+ process(inputs,outputs,p){if(!this.alive)return false;let out=outputs[0][0];if(!out)return true;const f=p.frequency[0],gate=p.gate[0],vib=p.vibrato[0];const smooth=1-Math.exp(-1/(sampleRate*.025)),on=1-Math.exp(-1/(sampleRate*.027)),off=1-Math.exp(-1/(sampleRate*.055));
+ for(let i=0;i<out.length;i++){
+  this.env+=(gate-this.env)*(gate>this.env?on:off);this.pos+=(p.position[0]-this.pos)*smooth;this.pressure+=(p.pressure[0]-this.pressure)*smooth;this.speed+=(p.speed[0]-this.speed)*smooth;
+  this.phase=(this.phase+2*Math.PI*5.35/sampleRate)%(2*Math.PI);
+  const pitch=f*Math.pow(2,Math.sin(this.phase)*vib*26/1200),period=Math.max(9,sampleRate/pitch-.30),a=Math.max(1.1,period*this.pos),b=Math.max(1.1,period-a);
+  const br=this.bridge.read(a),nu=this.nut.read(b);this.low=.76*br+.24*this.low;
+  const fromBridge=-this.low*.985,fromNut=-nu*.997;
+  const bow=this.env*(.08+.24*this.speed),diff=bow-fromBridge-fromNut;
+  // Stick/slip bow table: high friction around sticking, rapidly falling as relative velocity rises.
+  const slope=2.4+5.8*(1-this.pressure),friction=Math.min(.96,Math.pow(.75+Math.abs(diff)*slope,-4));
+  const excite=diff*friction*this.env;
+  this.bridge.write(Math.max(-2,Math.min(2,fromNut+excite)));
+  this.nut.write(Math.max(-2,Math.min(2,fromBridge+excite)));
+  const signal=br-fromBridge;this.dc+=.003*(signal-this.dc);out[i]=Math.tanh((signal-this.dc)*1.8)*.7;
+ }
+ return true;}
+}
+registerProcessor('db-bowed-string-180',DBBowedString);
