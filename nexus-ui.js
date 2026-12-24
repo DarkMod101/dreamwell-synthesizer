@@ -97,7 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
     shape:     ['PHYSICS  /  SHAPING', 'Envelope, spectral filter and FM modulation', 'ENVELOPE / FILTER'],
     resonance: ['RESONANCE  /  FIELD', 'Polynomial harmonic structure and coherence', 'RESONANCE GEOMETRY'],
     motion:    ['MOTION  /  DREAM MORPH', 'Wave Fusion, modulation and arpeggiator', 'MORPH / ORBIT'],
-    voicing:   ['VOICING  /  INSTRUMENTS', 'Existing Synth, Piano and Ah Choir sources', 'VOICE FIELDS'],
+    voicing:   ['VOICING  /  INSTRUMENTS', 'Synth, Piano, Choir, Guitar and Bowed Strings', 'VOICE FIELDS'],
     master:    ['MASTER  /  OUTPUT', 'Final level, glide and performance output', 'OUTPUT STATE'],
     bindings:  ['BINDINGS  /  SOURCE FUSION', 'Two sound sources, one musical performance', 'HYBRID SOURCE'],
     midi:      ['MIDI  /  EXTERNAL CONTROL', 'Controller routing and note-input status', 'MIDI SIGNAL'],
@@ -176,22 +176,44 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.querySelectorAll('button[data-focus]').forEach(button=>button.addEventListener('click',()=>focusRack(button.dataset.focus)));
   document.getElementById('dbRackBack')?.addEventListener('click',()=>selectPane(priorPage));
-  document.querySelectorAll('button[data-voice]').forEach(button=>button.addEventListener('click',()=>{
-    document.querySelector(`[data-db-nav="${button.dataset.voice}"]`)?.click();
+  // 18.0a: the masthead navigation is visually hidden. The visible
+  // Voicing buttons delegate to the original instrument selection handler.
+  const voiceButtons=Array.from(document.querySelectorAll('button[data-voice]'));
+  function syncVoiceButtons(source){
+    for(const el of voiceButtons){
+      const selected=el.dataset.voice===source;
+      el.classList.toggle('active',selected);
+      el.setAttribute('aria-pressed',String(selected));
+    }
+  }
+  for(const button of voiceButtons)button.addEventListener('click',()=>{
+    const source=button.dataset.voice;
+    const nav=document.querySelector(`[data-db-nav="${source}"]`);
+    if(!nav)return;
     selectPane('voicing');
-  }));
+    nav.click();
+  });
   // app.js already changes actual sound sources; this only synchronizes the visible chassis.
   for (const button of document.querySelectorAll('[data-db-nav]')) button.addEventListener('click',()=>{
     const src=button.dataset.dbNav;
     if (src==='bindings') {selectPane('bindings'); document.getElementById('dbSoundArchitecture')?.scrollIntoView({behavior:'smooth',block:'start'});}
-    else if (['synth','piano','choir'].includes(src)) {
+    else if (['synth','piano','choir','guitar','bowed'].includes(src)) {
       if (engineDisplay) engineDisplay.textContent=src.toUpperCase()+' / RESONANCE SOURCE';
-      document.querySelectorAll('button[data-voice]').forEach(el=>el.classList.toggle('active',el.dataset.voice===src));
+      syncVoiceButtons(src);
       if (currentPage==='bindings') selectPane(src==='synth'?'source':'voicing');
     }
   });
   document.getElementById('dbOpenMIDI')?.addEventListener('click',()=>selectPane('midi'));
-  document.querySelector('button[data-voice="synth"]')?.classList.add('active');
+  // Preset recall changes the original navigation state without clicking.
+  const primaryNav=document.querySelector('.db-primary-nav');
+  function syncSelectedVoice(){
+    const source=primaryNav?.querySelector('[data-db-nav][aria-current="page"]')?.dataset.dbNav;
+    if(source)syncVoiceButtons(source);
+  }
+  if(primaryNav){
+    new MutationObserver(syncSelectedVoice).observe(primaryNav,{subtree:true,attributes:true,attributeFilter:['aria-current']});
+  }
+  syncSelectedVoice();
 
   // Each original input remains in the DOM exactly once. Native range
   // keyboard arrows still operate the original input while pointer dragging
@@ -210,7 +232,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function wrapRange(input) {
     const label=input.closest('label');
-    if (!label || input.closest('.db-neon-control') || input.closest('#sfPanel, #dbAdvancedFxRack')) return;
+    if (!label || input.closest('.db-neon-control') || input.closest('#sfPanel, #dbAdvancedFxRack, #bowPanel')) return;
     const isFader=faders.has(input.id);
     const wrapper=document.createElement('div');
     wrapper.className='db-neon-control '+(isFader?'db-fader':'db-knob')+' '+(violet.has(input.id)?'db-violet':gold.has(input.id)?'db-gold':'');
