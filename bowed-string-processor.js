@@ -51,13 +51,13 @@ class DBBowedString extends AudioWorkletProcessor {
  {name:'family',defaultValue:0,minValue:0,maxValue:3,automationRate:'k-rate'},
  {name:'continuous',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},
  {name:'trigger',defaultValue:0,minValue:0,maxValue:1000000,automationRate:'k-rate'}];}
- constructor(){super();let n=Math.ceil(sampleRate/25)+8;this.bridge=new DBBowDelay(n);this.nut=new DBBowDelay(n);this.oldBridge=new DBBowDelay(n);this.oldNut=new DBBowDelay(n);this.oldLow=0;this.oldPitch=0;this.oldPos=.13;this.fade=0;this.fadeLength=Math.round(sampleRate*.015);this.low=0;this.dc=0;this.env=0;this.phase=0;this.pos=.13;this.pressure=.48;this.speed=.52;this.alive=true;this.pitch=0;this.noiseSeed=193721;this.body=null;this.bodyAmount=.55;this.noiseLow=0;this.hair=0;this.prevGate=0;this.trigger=-1;this.attackAge=1e9;this.tremPhase=0;this.pluckAge=1e9;this.pluckLength=1;this.pluckStrength=.5;this.port.onmessage=e=>{if(e.data==='dispose')this.alive=false;};}
- process(inputs,outputs,p){if(!this.alive)return false;let out=outputs[0][0];if(!out)return true;const f=p.frequency[0],gate=p.gate[0],vib=p.vibrato[0],family=Math.max(0,Math.min(3,Math.round(p.family?.[0]??0)));const profile=DBBowProfiles[family],loss=profile[0],bridgeColor=profile[1],vibRate=profile[2],vibDepth=profile[3],bowMass=profile[4];if(!this.body||this.body.family!==family){this.body=new DBWoodBody(family);this.noiseSeed=(193721+Math.round(f*101)+family*4577)>>>0;}const bodyAmount=p.body?.[0]??.55;const art=Math.round(p.articulation?.[0]??0),trigger=p.trigger?.[0]??0;
- if(gate>.01&&(this.prevGate<=.01||trigger!==this.trigger)){this.attackAge=0;if(art===3){this.pluckAge=0;this.pluckLength=Math.max(5,Math.round(sampleRate/f*.65));this.pluckStrength=.13+.20*p.speed[0];}}this.trigger=trigger;this.prevGate=gate;
+ constructor(options){super();this.voiceSeed=(options?.processorOptions?.voiceSeed??0)>>>0;this.strokeCount=0;this.attackVariation=1;this.vibOffset=0;this.humanPhase=0;let n=Math.ceil(sampleRate/25)+8;this.bridge=new DBBowDelay(n);this.nut=new DBBowDelay(n);this.oldBridge=new DBBowDelay(n);this.oldNut=new DBBowDelay(n);this.oldLow=0;this.oldPitch=0;this.oldPos=.13;this.fade=0;this.fadeLength=Math.round(sampleRate*.015);this.low=0;this.dc=0;this.env=0;this.phase=0;this.pos=.13;this.pressure=.48;this.speed=.52;this.alive=true;this.pitch=0;this.noiseSeed=193721;this.body=null;this.bodyAmount=.55;this.noiseLow=0;this.hair=0;this.prevGate=0;this.trigger=-1;this.attackAge=1e9;this.tremPhase=0;this.pluckAge=1e9;this.pluckLength=1;this.pluckStrength=.5;this.port.onmessage=e=>{if(e.data==='dispose')this.alive=false;};}
+ process(inputs,outputs,p){if(!this.alive)return false;let out=outputs[0][0];if(!out)return true;const f=p.frequency[0],gate=p.gate[0],vib=p.vibrato[0],family=Math.max(0,Math.min(3,Math.round(p.family?.[0]??0)));const profile=DBBowProfiles[family],loss=profile[0],bridgeColor=profile[1],vibRate=profile[2],vibDepth=profile[3],bowMass=profile[4];if(!this.body||this.body.family!==family){this.body=new DBWoodBody(family);this.noiseSeed=(193721+Math.round(f*101)+family*4577+Math.imul(this.voiceSeed,2654435761))>>>0;this.vibOffset=this.voiceSeed?((this.noiseSeed>>>8)%1001/1000-.5)*.035:0;}const bodyAmount=p.body?.[0]??.55;const art=Math.round(p.articulation?.[0]??0),trigger=p.trigger?.[0]??0;
+ if(gate>.01&&(this.prevGate<=.01||trigger!==this.trigger)){this.attackAge=0;this.strokeCount++;const variation=(Math.imul(this.voiceSeed+this.strokeCount,1597334677)>>>0)/4294967295;this.attackVariation=.94+.12*variation;if(art===3){this.pluckAge=0;this.pluckLength=Math.max(5,Math.round(sampleRate/f*.65));this.pluckStrength=.13+.20*p.speed[0];}}this.trigger=trigger;this.prevGate=gate;
  if(!this.pitch)this.pitch=f;const smooth=1-Math.exp(-1/(sampleRate*.025)),pitchSmooth=1-Math.exp(-1/(sampleRate*.007)),continuous=p.continuous?.[0]>.5,on=1-Math.exp(-1/(sampleRate*.027)),off=1-Math.exp(-1/(sampleRate*.055));
  for(let i=0;i<out.length;i++){
   this.bodyAmount+=(bodyAmount-this.bodyAmount)*smooth;this.env+=(gate-this.env)*(gate>this.env?on:off);this.pos+=(p.position[0]-this.pos)*smooth;this.pressure+=(p.pressure[0]-this.pressure)*smooth;this.speed+=(p.speed[0]-this.speed)*smooth;
-  this.phase=(this.phase+2*Math.PI*vibRate/sampleRate)%(2*Math.PI);
+  this.humanPhase=(this.humanPhase+2*Math.PI*.43/sampleRate)%(2*Math.PI);this.phase=(this.phase+2*Math.PI*vibRate*(1+this.vibOffset+.012*Math.sin(this.humanPhase))/sampleRate)%(2*Math.PI);
   // A stopped-note change shortens the vibrating length, rather than sweeping
   // a delay through all intermediate pitches. Crossfade two fixed-length rails.
   if(!continuous&&art!==3&&this.fade===0&&Math.abs(12*Math.log2(f/this.pitch))>.48){
@@ -80,10 +80,10 @@ class DBBowedString extends AudioWorkletProcessor {
   const white=this.noiseSeed/2147483648-1;
   this.noiseLow+=.07*(white-this.noiseLow);this.hair+=.33*((white-this.noiseLow)-this.hair);
   this.attackAge++;this.tremPhase=(this.tremPhase+8.2/sampleRate)%1;
- const age=this.attackAge/sampleRate,transient=Math.exp(-age/.026);
+ const age=this.attackAge/sampleRate,transient=Math.exp(-age/(.026*this.attackVariation));
  const shape=art===1?Math.min(1,age/.008)*Math.exp(-age/.090):art===2?.30+.70*Math.pow(.5+.5*Math.cos(this.tremPhase*2*Math.PI),2):art===4?.58+.42*Math.exp(-age/.045):1;
  const contact=art===3?0:this.env*shape;
- const bow=contact*(.08+.24*this.speed)*bowMass*(1+.12*transient),diff=bow-fromBridge-fromNut;
+ const bow=contact*(.08+.24*this.speed)*bowMass*(1+.12*transient*this.attackVariation),diff=bow-fromBridge-fromNut;
   // Stick/slip bow table: high friction around sticking, rapidly falling as relative velocity rises.
   const slope=2.4+5.8*(1-this.pressure),friction=Math.min(.96,Math.pow(.75+Math.abs(diff)*slope,-4));
   let excite=diff*friction*contact;
@@ -102,4 +102,4 @@ class DBBowedString extends AudioWorkletProcessor {
  }
  return true;}
 }
-registerProcessor('db-bowed-string-183d',DBBowedString);
+registerProcessor('db-bowed-string-183e',DBBowedString);
