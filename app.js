@@ -4354,6 +4354,13 @@ globalThis.dbPhraserSession=()=>{
  return {ctx,valid,play:(midi,stringIndex,velocity,when,weight)=>valid()?engine.create(ctx,engine.fretFrequency(midi),engine.read(),velocity,when,dbGuitarOutputs(ctx),weight,stringIndex):null};
 };
 function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
+  if(currentResonanceSource==='bowed'){
+    const key=String(frequency),old=activeNotes.get(key);if(old?.steal)old.steal();else if(old)stopNote(frequency);
+    const ctx=getAudioContext(),engine=globalThis.dbBowedStrings;
+    const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode],1,true);
+    if(v){activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}
+    return;
+  }
   if(currentResonanceSource==='guitar'){
     const key=String(frequency),old=activeNotes.get(key);if(old?.dbStringVoice)old.steal();else if(old)stopNote(frequency);
     const ctx=getAudioContext();
@@ -4692,6 +4699,7 @@ if (note.unisonOscillators) {
 }
 
 function stopAllNotes() {
+  globalThis.dbBowedStrings?.panic();
   globalThis.dbResonantStrings?.panic(audioContext);
   midiPendingChoir.clear();
   activeNotes.forEach((note, noteId) => {
@@ -19087,6 +19095,7 @@ if (fmReleaseDisplay) {
     currentResonanceSource =
         preset.engine || "synth";
     if(currentResonanceSource==='guitar')globalThis.dbResonantStrings.load(preset);
+    if(currentResonanceSource==='bowed'){globalThis.dbBowedStrings.load(preset);if(audioContext)globalThis.dbBowedStrings.ensure(audioContext);}
 
     currentEngine =
         currentResonanceSource; // temporary compatibility bridge
@@ -19480,6 +19489,7 @@ function getCurrentPresetSettings() {
     dbPitchEnvCurve: dbPitch.curve,
     engine: currentResonanceSource,
     ...(currentResonanceSource==='guitar'?globalThis.dbResonantStrings.read():{}),
+    ...(currentResonanceSource==='bowed'?globalThis.dbBowedStrings.read():{}),
     mechanicalKeyClick: toyPianoKeyClickEnabled,
     mechanicalKeyDownGain: toyPianoKeyDownGain,
     mechanicalKeyDownFrequency: toyPianoKeyDownFrequency,
@@ -20519,6 +20529,7 @@ function dbRefreshLoadedSound(){
  const engineDisplay=document.getElementById('dbEngineDisplay');
  if(engineDisplay)engineDisplay.textContent=mode==='off'?currentResonanceSource.toUpperCase()+' / RESONANCE SOURCE':'RESONANCE / '+mode.toUpperCase();
  const rsPanel=document.getElementById('rsPanel');if(rsPanel)rsPanel.hidden=!(mode==='off'&&currentResonanceSource==='guitar');
+ const bowPanel=document.getElementById('bowPanel');if(bowPanel)bowPanel.hidden=!(mode==='off'&&currentResonanceSource==='bowed');
 }
 function dbLoadedSound(name,section,role='',id=null){
  Object.assign(dbPresetReadout,{name,section,role,id,edited:false,lastMode:dbGetMode()});dbRefreshLoadedSound();
@@ -20591,7 +20602,7 @@ function dbFillLayerSelectors() {
     const previousA = dbUI.A?.value, previousB = dbUI.B?.value;
     const groups = [
       ['Signature', 'signature'],['Keys / Piano', 'keys'],['Pads', 'pads'],
-      ['Leads', 'leads'],['Bass', 'bass'],['Choir', 'choir'],['Guitar / Resonant Strings','guitar'],
+      ['Leads', 'leads'],['Bass', 'bass'],['Choir', 'choir'],['Guitar / Resonant Strings','guitar'],['Bowed Strings','bowed'],
       ['Textures','textures'],['Industrial Electronic','industrial'],['Arpeggiator','arpeggiator'],['Analog Genesis','analog']
     ];
     const applyOptions = select => {
@@ -20770,6 +20781,10 @@ function dbAttachEcho(ctx, entry, patch) {
 }
 function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null, performanceVelocity=1) {
     if (!patch) return null;
+    if(patch.engine==='bowed'){
+        const ctx=getAudioContext(),voice=globalThis.dbBowedStrings.create(ctx,frequency,patch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);
+        return voice?{engine:'bowed',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;
+    }
     if(patch.engine==='guitar'){
         const stringPatch=dbStringBindingPatch(patch,side,leafIndex);
         const ctx=getAudioContext(),voice=globalThis.dbResonantStrings.create(ctx,frequency,stringPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,dbGuitarOutputs(ctx),dbLayerWeight(side)*evolutionWeight);
@@ -20823,7 +20838,7 @@ function dbStopBindingEntry(frequency, entry, stolen=false, scheduledRelease=nul
             if(stolen)voice.dbBindingReleaseSeconds=Math.min(.04,voice.dbBindingReleaseSeconds??.04);
             stopNote(frequency,scheduledRelease);
             if (old && old !== voice) activeNotes.set(id,old);
-        } else if (layer.engine === 'guitar') {if(stolen)voice.steal();else voice.release(scheduledRelease);}
+        } else if (layer.engine === 'guitar'||layer.engine==='bowed') {if(stolen)voice.steal();else voice.release(scheduledRelease);}
         else if (layer.engine === 'choir') {if(stolen&&voice.steal)voice.steal();else voice.release?.();}
         // Piano intentionally uses its original natural tail, just like normal
         // Piano playback. Do not turn the piano into a gated synth.
@@ -21222,12 +21237,13 @@ function dbSelectSource(source) {
     if (source==='bindings') {document.getElementById('dbBindingStudio')?.scrollIntoView({behavior:'smooth',block:'start'});return;}
     dbReleaseAllBindings();if (dbUI.mode) dbUI.mode.value='off';dbSyncMode();
     currentResonanceSource=source;currentEngine=source;
+    if(source==='bowed')globalThis.dbBowedStrings.ensure(getAudioContext());
     dbLoadedSound(source[0].toUpperCase()+source.slice(1)+" · Manual", "Manual source", "Current controls retained");
     document.querySelectorAll('[data-db-nav]').forEach(el => {
         el.classList.toggle('active',el.dataset.dbNav===source);
         if(el.dataset.dbNav===source) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current');
     });
-    document.getElementById(source==='guitar'?'rsPanel':'dbSoundArchitecture')?.scrollIntoView({behavior:'smooth',block:'start'});
+    document.getElementById(source==='guitar'?'rsPanel':source==='bowed'?'bowPanel':'dbSoundArchitecture')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 // Resonance Evolution stores immutable leaf snapshots, not recursive runtime graphs.
 // This prevents cycles and allows strict limits before any audio voice is created.
@@ -21381,6 +21397,12 @@ function dbEvolutionUpdateLimit(){
     const label=document.getElementById('dbEvolutionLimit');if(!label)return;
     try{const v=dbEvolutionPreview();label.textContent=`GEN ${v.depth}/${dbEvolutionMaxDepth} · ${v.leaves.length}/${dbEvolutionMaxLeaves} LAYERS`;}catch(_){label.textContent=`MAX ${dbEvolutionMaxDepth} GENERATIONS · ${dbEvolutionMaxLeaves} LAYERS`;}
 }
+// 18.0 foundation reference patches (not final acoustic voicing).
+presetBanks.bowed=Object.fromEntries([
+ ['violinFoundation','Violin · Foundation',{},'Balanced sustained bow'],
+ ['violinSoft','Violin · Soft Bow',{bowPressure:28,bowSpeed:38,bowBody:30,bowVibrato:10},'Gentler friction and darker body'],
+ ['violinBright','Violin · Bright Bow',{bowPressure:67,bowSpeed:67,bowPosition:12,bowBody:76,bowVibrato:23},'Brighter near-bridge prototype']
+].map(([key,name,changes,description])=>[key,{key,name,engine:'bowed',category:'bowed',collection:'Resonant Bowed Strings',description,designRole:description,dbFactoryId:'bowed:'+key,dbFactoryBank:'bowed',genre:'Cinematic Soundtrack',settings:dbReleaseCompletePatch({...globalThis.dbBowedStrings.defaults,...changes,masterVolume:.25,reverbMix:.10,delayMix:0,arpEnabled:false},'bowed')} ]));
 // Init at script end after all existing preset constants and note functions.
 dbPopulateSplitNotes();
 dbFillLayerSelectors();
@@ -21502,7 +21524,7 @@ function dbInitializeSound(){
 }
 document.getElementById('dbInitializeSound')?.addEventListener('click',dbInitializeSound);
 document.getElementById('dbGenreSelect')?.addEventListener('change',()=>{if(activePresetBank==='genres'){dbLibraryLimit=40;renderPresetBrowser('genres');}});
-const dbPatchEditIds=new Set([...globalThis.dbResonantStrings.ids,...Object.keys(dbInitialPatch),...dbBindingEditorIds,'g9GainMode','g7-chorus','g7-flanger','g7-phaser','g8-low','g8-mid','g8-high','g8-spread','g8-space']);
+const dbPatchEditIds=new Set([...globalThis.dbResonantStrings.ids,...globalThis.dbBowedStrings.ids,...Object.keys(dbInitialPatch),...dbBindingEditorIds,'g9GainMode','g7-chorus','g7-flanger','g7-phaser','g8-low','g8-mid','g8-high','g8-spread','g8-space']);
 for(const eventName of ['input','change'])document.addEventListener(eventName,event=>{
  if(!dbPatchEditIds.has(event.target?.id))return;
  // Display only; never invoke a DSP setter, timer or animation.
@@ -21574,3 +21596,5 @@ document.getElementById('rsLibrary')?.addEventListener('click',()=>{openPresetBr
  window.addEventListener('pageshow',()=>{pageLive=true;dbTextureVizKick();});
 
 })();
+
+ document.getElementById("bowLibrary")?.addEventListener("click",()=>{openPresetBrowser();dbLibraryResetFilters();selectPresetBank("bowed");});
