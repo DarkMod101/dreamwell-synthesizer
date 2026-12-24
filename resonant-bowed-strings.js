@@ -1,0 +1,28 @@
+/* Dream Binder 18.0 — bowed string host; no samples or per-frame visual loops. */
+(()=>{'use strict';
+const root=globalThis,defaults=Object.freeze({bowPressure:48,bowSpeed:52,bowPosition:30,bowBody:55,bowVibrato:15,bowRelease:35}),ids=Object.keys(defaults),contexts=new WeakMap(),voices=new Set(),MAX=8;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function normalize(s={}){return Object.fromEntries(ids.map(k=>{const n=Number(s[k]??defaults[k]);return [k,Number.isFinite(n)?clamp(n,0,100):defaults[k]];}));}
+function read(){return normalize(Object.fromEntries(ids.map(k=>[k,document.getElementById(k)?.value??defaults[k]])));}
+function paint(){for(const k of ids){const el=document.getElementById(k+'Value');if(el)el.textContent=Math.round(read()[k])+'%';}}
+function load(s){const v=normalize(s);for(const k of ids){const el=document.getElementById(k);if(el)el.value=v[k];}paint();}
+function status(s){const el=document.getElementById('bowStatus');if(el)el.textContent=s;}
+function ensure(ctx){if(contexts.has(ctx))return contexts.get(ctx);const s={ready:false,promise:null};contexts.set(ctx,s);if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined'){status('AudioWorklet unavailable on this host.');s.promise=Promise.resolve(false);return s;}s.promise=ctx.audioWorklet.addModule('bowed-string-processor.js?v=18.0').then(()=>{s.ready=true;status('READY · Play the keyboard');return true;},e=>{status('Bowed engine could not load. Check processor file.');console.warn(e);return false;});return s;}
+function create(ctx,frequency,raw,velocity=1,when=null,outputs=[],weight=1,live=false){
+ if(!Number.isFinite(frequency)||frequency<30||frequency>2600){status('Outside modeled pitch range (30–2600 Hz).');return null;}
+ // Bound active voices, including release tails and queued worklet starts.
+ while(voices.size>=MAX){const oldest=[...voices].find(v=>v.releasing)||voices.values().next().value;oldest.dispose();}
+ const settings=normalize(raw),gain=ctx.createGain();gain.gain.value=clamp(weight,0,1);for(const out of outputs)if(out)gain.connect(out);
+ let node=null,env=null,body=null,disposed=false,timer=0;const nodes=[gain];const start=Math.max(ctx.currentTime,Number.isFinite(when)?when:0);const vel=clamp(Number(velocity)||.01,.01,1);
+ const v={gain,ctx,live,settings,releasing:false,onDone:null,dbStringVoice:true,dispose(){if(disposed)return;disposed=true;clearTimeout(timer);voices.delete(v);if(node){try{node.port.postMessage('dispose');}catch{}}for(const n of nodes)try{n.disconnect();}catch{}v.onDone?.();},release(at){if(disposed||v.releasing)return;v.releasing=true;if(!node){v.dispose();return;}const t=Math.max(ctx.currentTime,Number.isFinite(at)?at:0),r=.07+settings.bowRelease*.004;const g=env.gain;try{g.cancelAndHoldAtTime(t);}catch{g.cancelScheduledValues(t);}g.setTargetAtTime(0,t,Math.max(.012,r/5));node.parameters.get('gate').cancelScheduledValues(t);node.parameters.get('gate').setValueAtTime(0,t);timer=setTimeout(()=>v.dispose(),Math.max(0,(t-ctx.currentTime+r+.09)*1000));},steal(){if(disposed)return;if(!node){v.dispose();return;}clearTimeout(timer);v.releasing=true;const t=ctx.currentTime;try{env.gain.cancelAndHoldAtTime(t);}catch{env.gain.cancelScheduledValues(t);}env.gain.setTargetAtTime(0,t,.006);node.parameters.get('gate').cancelScheduledValues(t);node.parameters.get('gate').setValueAtTime(0,t);timer=setTimeout(()=>v.dispose(),45);},update(s){Object.assign(settings,normalize(s));if(!node||disposed||v.releasing)return;const t=ctx.currentTime;for(const [k,val] of Object.entries(params()))if(k!=='frequency'&&k!=='gate')node.parameters.get(k).setTargetAtTime(val,t,.025);body.gain.setTargetAtTime(-2+settings.bowBody*.085,t,.04);}};
+ function params(){return {frequency,pressure:.05+settings.bowPressure*.0095,speed:.05+settings.bowSpeed*.0095,position:.07+settings.bowPosition*.0021,vibrato:settings.bowVibrato/100,gate:0};}
+ function activate(){if(disposed||v.releasing)return;try{const t=Math.max(ctx.currentTime,start);node=new AudioWorkletNode(ctx,'db-bowed-string-180',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],parameterData:params()});nodes.push(node);node.onprocessorerror=()=>{status('Bowed processor error.');v.dispose();};
+ const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=95;hp.Q.value=.6;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=6500;lp.Q.value=.6;
+ const res=ctx.createBiquadFilter();res.type='peaking';res.frequency.value=480;res.Q.value=1.1;res.gain.value=4;body=ctx.createBiquadFilter();body.type='peaking';body.frequency.value=2550;body.Q.value=.9;body.gain.value=-2+settings.bowBody*.085;
+ env=ctx.createGain();env.gain.value=0;nodes.push(hp,lp,res,body,env);node.connect(hp).connect(res).connect(body).connect(lp).connect(env).connect(gain);node.parameters.get('gate').setValueAtTime(1,t);env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(.24*Math.pow(vel,.65),t+.045);
+ }catch(e){status('Bowed voice unavailable.');console.warn(e);v.dispose();}}
+ voices.add(v);const s=ensure(ctx);if(s.ready)activate();else s.promise.then(ok=>{if(ok)activate();else v.dispose();});return disposed?null:v;}
+function panic(){for(const v of [...voices])v.dispose();}
+function init(){for(const k of ids)document.getElementById(k)?.addEventListener('input',()=>{paint();for(const v of voices)if(v.live)v.update(read());});document.getElementById('bowReset')?.addEventListener('click',()=>{load(defaults);for(const v of voices)if(v.live)v.update(defaults);});paint();}
+root.dbBowedStrings={defaults,ids,read,load,create,ensure,panic,normalize,diagnostics:()=>({voices:voices.size,max:MAX})};init();
+})();
