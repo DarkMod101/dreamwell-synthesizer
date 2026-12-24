@@ -1,4 +1,4 @@
-/* Dream Binder 18.3 — orchestral nonlinear two-segment bowed-string digital waveguide. */
+/* Dream Binder 18.3a — orchestral nonlinear two-segment bowed-string digital waveguide. */
 class DBBowDelay {
  constructor(n){this.data=new Float32Array(n);this.i=0;}
  read(delay){let p=this.i-delay;while(p<0)p+=this.data.length;let j=Math.floor(p),a=p-j;return this.data[j]*(1-a)+this.data[(j+1)%this.data.length]*a;}
@@ -43,8 +43,8 @@ class DBBowedString extends AudioWorkletProcessor {
  if(art===3&&this.pluckAge<this.pluckLength){const t=this.pluckAge++/this.pluckLength;excite=this.pluckStrength*Math.sin(Math.PI*t)*(.78+.22*white);}
   this.bridge.write(Math.max(-2,Math.min(2,fromNut+excite)));
   this.nut.write(Math.max(-2,Math.min(2,fromBridge+excite)));
-  const signal=br-fromBridge;this.dc+=.003*(signal-this.dc);out[i]=Math.tanh((signal-this.dc)*1.8+this.hair*contact*(.003+.008*this.pressure+.012*transient)*this.speed)*.7;
+  const signal=br-fromBridge;this.dc+=.003*(signal-this.dc);out[i]=Math.tanh((signal-this.dc)*1.8+this.hair*contact*(.002+.020*this.pressure*this.pressure+.010*transient)*(.35+.65*this.speed))*.7;
  }
  return true;}
 }
-registerProcessor('db-bowed-string-183',DBBowedString);
+registerProcessor('db-bowed-string-183a',DBBowedString);
