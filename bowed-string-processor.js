@@ -1,4 +1,4 @@
-/* Dream Binder 18.3d — modal acoustic body and bow texture; orchestral nonlinear two-segment bowed-string digital waveguide. */
+/* Dream Binder 18.4 — bow-driven spectral string fusion; modal acoustic body and bow texture; orchestral nonlinear two-segment bowed-string digital waveguide. */
 class DBBowDelay {
  constructor(n){this.data=new Float32Array(n);this.i=0;}
  read(delay){let p=this.i-delay;while(p<0)p+=this.data.length;let j=Math.floor(p),a=p-j;return this.data[j]*(1-a)+this.data[(j+1)%this.data.length]*a;}
@@ -38,6 +38,40 @@ class DBWoodBody {
   const v=tone*.83,abs=Math.abs(v);return abs<=.64?v:Math.sign(v)*(.64+.20*Math.tanh((abs-.64)/.20));
  }
 }
+// Astral-only spectral frames. Cumulative partial tables permit band-limited
+// interpolation as the pitch moves. No sample data, extra AudioNodes or FFT.
+const DB_AT_SIZE=1024;
+const DB_AT_FRAMES=[
+ [1,.26,.36,.10,.12,.05,.08,.03,.02,.02,.01,.01],
+ [.72,.75,.16,.41,.07,.28,.035,.14,.025,.07,.02,.045],
+ [.95,.10,.42,.06,.34,.05,.24,.025,.16,.02,.095,.015]
+];
+let dbAstralTables=null;
+function dbAstralBank(){if(dbAstralTables)return dbAstralTables;dbAstralTables=DB_AT_FRAMES.map((frame,j)=>{const levels=[];let previous=new Float32Array(DB_AT_SIZE+1),norm=Math.sqrt(frame.reduce((a,b)=>a+b*b,0)/2);for(let h=1;h<=frame.length;h++){const table=new Float32Array(DB_AT_SIZE+1),phase=h===1?0:((h*3+j*2)%7)*.19;for(let i=0;i<DB_AT_SIZE;i++)table[i]=previous[i]+Math.sin(2*Math.PI*h*i/DB_AT_SIZE+phase)*frame[h-1]/norm;table[DB_AT_SIZE]=table[0];levels.push(table);previous=table;}return levels;});return dbAstralTables;}
+class DBAstralLayer {
+ constructor(seed){this.bank=dbAstralBank();this.phase=0;this.motionPhase=(seed%997)/997;this.motionSin=0;this.motionCount=0;this.power=0;this.mix=0;this.character=.48;this.motion=.32;this.smooth=1-Math.exp(-1/(sampleRate*.035));this.follow=1-Math.exp(-1/(sampleRate*.016));}
+ table(frame,level,index,frac){const t=this.bank[frame][level];return t[index]+(t[index+1]-t[index])*frac;}
+ tick(acoustic,pitch,pressure,speed,position,mix,character,motion){
+  this.mix+=(mix-this.mix)*this.smooth;this.character+=(character-this.character)*this.smooth;this.motion+=(motion-this.motion)*this.smooth;
+  // The harmonic layer receives its energy from actual radiated string sound,
+  // including spiccato/pizzicato and release, not a second free-running envelope.
+  this.power+=(acoustic*acoustic-this.power)*this.follow;
+  this.phase+=pitch/sampleRate;this.phase-=Math.floor(this.phase);
+  this.motionPhase+=(.055+.55*this.motion)/sampleRate;this.motionPhase-=Math.floor(this.motionPhase);
+  if((this.motionCount++&31)===0)this.motionSin=Math.sin(2*Math.PI*this.motionPhase);
+  if(this.mix<1e-7)return acoustic;
+  const morph=Math.max(0,Math.min(1,this.character+this.motion*.24*this.motionSin+.13*(pressure-.5)+.07*(speed-.5)+.10*(.13-position)))*2;
+  const a=Math.min(1,Math.floor(morph)),b=a+1,w=morph-a;
+  // Fade the highest permitted harmonic in continuously to avoid aliasing or a
+  // bright discontinuity at note boundaries. Fundamental is always available.
+  const limit=Math.max(1,Math.min(12,.42*sampleRate/pitch)),lo=Math.max(1,Math.ceil(limit)-1),hi=Math.min(12,lo+1),h=limit-lo;
+  const p=this.phase*DB_AT_SIZE,index=Math.floor(p),frac=p-index;
+  const va=this.table(a,lo-1,index,frac)*(1-h)+this.table(a,hi-1,index,frac)*h;
+  const vb=this.table(b,lo-1,index,frac)*(1-h)+this.table(b,hi-1,index,frac)*h;
+  const spectral=(va+(vb-va)*w)*Math.min(.30,Math.sqrt(Math.max(0,this.power)))*.80;
+  return acoustic*(1-.73*this.mix)+spectral*this.mix;
+ }
+}
 class DBBowedString extends AudioWorkletProcessor {
  static get parameterDescriptors(){return [
  {name:'frequency',defaultValue:440,minValue:30,maxValue:2700,automationRate:'k-rate'},
@@ -48,11 +82,14 @@ class DBBowedString extends AudioWorkletProcessor {
  {name:'vibrato',defaultValue:.15,minValue:0,maxValue:1,automationRate:'k-rate'},
  {name:'articulation',defaultValue:0,minValue:0,maxValue:4,automationRate:'k-rate'},
  {name:'body',defaultValue:.55,minValue:0,maxValue:1,automationRate:'k-rate'},
- {name:'family',defaultValue:0,minValue:0,maxValue:3,automationRate:'k-rate'},
+ {name:'family',defaultValue:0,minValue:0,maxValue:4,automationRate:'k-rate'},
+ {name:'astralMix',defaultValue:.46,minValue:0,maxValue:1,automationRate:'k-rate'},
+ {name:'astralCharacter',defaultValue:.48,minValue:0,maxValue:1,automationRate:'k-rate'},
+ {name:'astralMotion',defaultValue:.32,minValue:0,maxValue:1,automationRate:'k-rate'},
  {name:'continuous',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},
  {name:'trigger',defaultValue:0,minValue:0,maxValue:1000000,automationRate:'k-rate'}];}
- constructor(options){super();this.voiceSeed=(options?.processorOptions?.voiceSeed??0)>>>0;this.strokeCount=0;this.attackVariation=1;this.vibOffset=0;this.humanPhase=0;let n=Math.ceil(sampleRate/25)+8;this.bridge=new DBBowDelay(n);this.nut=new DBBowDelay(n);this.oldBridge=new DBBowDelay(n);this.oldNut=new DBBowDelay(n);this.oldLow=0;this.oldPitch=0;this.oldPos=.13;this.fade=0;this.fadeLength=Math.round(sampleRate*.015);this.low=0;this.dc=0;this.env=0;this.phase=0;this.pos=.13;this.pressure=.48;this.speed=.52;this.alive=true;this.pitch=0;this.noiseSeed=193721;this.body=null;this.bodyAmount=.55;this.noiseLow=0;this.hair=0;this.prevGate=0;this.trigger=-1;this.attackAge=1e9;this.tremPhase=0;this.pluckAge=1e9;this.pluckLength=1;this.pluckStrength=.5;this.port.onmessage=e=>{if(e.data==='dispose')this.alive=false;};}
- process(inputs,outputs,p){if(!this.alive)return false;let out=outputs[0][0];if(!out)return true;const f=p.frequency[0],gate=p.gate[0],vib=p.vibrato[0],family=Math.max(0,Math.min(3,Math.round(p.family?.[0]??0)));const profile=DBBowProfiles[family],loss=profile[0],bridgeColor=profile[1],vibRate=profile[2],vibDepth=profile[3],bowMass=profile[4];if(!this.body||this.body.family!==family){this.body=new DBWoodBody(family);this.noiseSeed=(193721+Math.round(f*101)+family*4577+Math.imul(this.voiceSeed,2654435761))>>>0;this.vibOffset=this.voiceSeed?((this.noiseSeed>>>8)%1001/1000-.5)*.035:0;}const bodyAmount=p.body?.[0]??.55;const art=Math.round(p.articulation?.[0]??0),trigger=p.trigger?.[0]??0;
+ constructor(options){super();this.voiceSeed=(options?.processorOptions?.voiceSeed??0)>>>0;this.astral=null;this.strokeCount=0;this.attackVariation=1;this.vibOffset=0;this.humanPhase=0;let n=Math.ceil(sampleRate/25)+8;this.bridge=new DBBowDelay(n);this.nut=new DBBowDelay(n);this.oldBridge=new DBBowDelay(n);this.oldNut=new DBBowDelay(n);this.oldLow=0;this.oldPitch=0;this.oldPos=.13;this.fade=0;this.fadeLength=Math.round(sampleRate*.015);this.low=0;this.dc=0;this.env=0;this.phase=0;this.pos=.13;this.pressure=.48;this.speed=.52;this.alive=true;this.pitch=0;this.noiseSeed=193721;this.body=null;this.bodyAmount=.55;this.noiseLow=0;this.hair=0;this.prevGate=0;this.trigger=-1;this.attackAge=1e9;this.tremPhase=0;this.pluckAge=1e9;this.pluckLength=1;this.pluckStrength=.5;this.port.onmessage=e=>{if(e.data==='dispose')this.alive=false;};}
+ process(inputs,outputs,p){if(!this.alive)return false;let out=outputs[0][0];if(!out)return true;const f=p.frequency[0],gate=p.gate[0],vib=p.vibrato[0],sourceFamily=Math.max(0,Math.min(4,Math.round(p.family?.[0]??0))),family=sourceFamily===4?0:sourceFamily;const isAstral=sourceFamily===4;if(isAstral&&!this.astral)this.astral=new DBAstralLayer(this.voiceSeed);const astralMix=p.astralMix?.[0]??.46,astralCharacter=p.astralCharacter?.[0]??.48,astralMotion=p.astralMotion?.[0]??.32;const profile=DBBowProfiles[family],loss=profile[0],bridgeColor=profile[1],vibRate=profile[2],vibDepth=profile[3],bowMass=profile[4];if(!this.body||this.body.family!==family){this.body=new DBWoodBody(family);this.noiseSeed=(193721+Math.round(f*101)+family*4577+Math.imul(this.voiceSeed,2654435761))>>>0;this.vibOffset=this.voiceSeed?((this.noiseSeed>>>8)%1001/1000-.5)*.035:0;}const bodyAmount=p.body?.[0]??.55;const art=Math.round(p.articulation?.[0]??0),trigger=p.trigger?.[0]??0;
  if(gate>.01&&(this.prevGate<=.01||trigger!==this.trigger)){this.attackAge=0;this.strokeCount++;const variation=(Math.imul(this.voiceSeed+this.strokeCount,1597334677)>>>0)/4294967295;this.attackVariation=.94+.12*variation;if(art===3){this.pluckAge=0;this.pluckLength=Math.max(5,Math.round(sampleRate/f*.65));this.pluckStrength=.13+.20*p.speed[0];}}this.trigger=trigger;this.prevGate=gate;
  if(!this.pitch)this.pitch=f;const smooth=1-Math.exp(-1/(sampleRate*.025)),pitchSmooth=1-Math.exp(-1/(sampleRate*.007)),continuous=p.continuous?.[0]>.5,on=1-Math.exp(-1/(sampleRate*.027)),off=1-Math.exp(-1/(sampleRate*.055));
  for(let i=0;i<out.length;i++){
@@ -98,8 +135,8 @@ class DBBowedString extends AudioWorkletProcessor {
    this.oldBridge.write(Math.max(-2,Math.min(2,ofn+oe)));this.oldNut.write(Math.max(-2,Math.min(2,ofb+oe)));
    const x=1-this.fade/this.fadeLength,w=x*x*(3-2*x);signal=(obr-ofb)*(1-w)+signal*w;this.fade--;
   }
-  this.dc+=.0008*(signal-this.dc);const slip=Math.min(1,Math.abs(diff)*3);out[i]=this.body.tick(signal-this.dc,this.hair,contact,this.pressure,this.speed,this.pos,this.bodyAmount,slip,transient);
+  this.dc+=.0008*(signal-this.dc);const slip=Math.min(1,Math.abs(diff)*3);const acoustic=this.body.tick(signal-this.dc,this.hair,contact,this.pressure,this.speed,this.pos,this.bodyAmount,slip,transient);out[i]=isAstral?this.astral.tick(acoustic,pitch,this.pressure,this.speed,this.pos,astralMix,astralCharacter,astralMotion):acoustic;
  }
  return true;}
 }
-registerProcessor('db-bowed-string-183e',DBBowedString);
+registerProcessor('db-bowed-string-184',DBBowedString);
