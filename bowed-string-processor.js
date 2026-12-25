@@ -1,4 +1,4 @@
-/* Dream Binder 18.4 — bow-driven spectral string fusion; modal acoustic body and bow texture; orchestral nonlinear two-segment bowed-string digital waveguide. */
+/* Dream Binder 18.5c — bow-driven spectral string fusion; modal acoustic body and bow texture; orchestral nonlinear two-segment bowed-string digital waveguide. */
 class DBBowDelay {
  constructor(n){this.data=new Float32Array(n);this.i=0;}
  read(delay){let p=this.i-delay;while(p<0)p+=this.data.length;let j=Math.floor(p),a=p-j;return this.data[j]*(1-a)+this.data[(j+1)%this.data.length]*a;}
@@ -116,9 +116,9 @@ class DBBowedString extends AudioWorkletProcessor {
   this.noiseSeed=(Math.imul(this.noiseSeed,1664525)+1013904223)>>>0;
   const white=this.noiseSeed/2147483648-1;
   this.noiseLow+=.07*(white-this.noiseLow);this.hair+=.33*((white-this.noiseLow)-this.hair);
-  this.attackAge++;this.tremPhase=(this.tremPhase+8.2/sampleRate)%1;
+  this.attackAge++;this.tremPhase=(this.tremPhase+(art===2?5.2+7.0*this.speed:8.2)/sampleRate)%1;
  const age=this.attackAge/sampleRate,transient=Math.exp(-age/(.026*this.attackVariation));
- const shape=art===1?Math.min(1,age/.008)*Math.exp(-age/.090):art===2?.30+.70*Math.pow(.5+.5*Math.cos(this.tremPhase*2*Math.PI),2):art===4?.58+.42*Math.exp(-age/.045):1;
+ const shape=art===1?Math.min(1,age/(.005+.005*(1-this.speed)))*Math.exp(-age/(.065+.035*(1-this.speed)+.014*family)):art===2?.30+.70*Math.pow(.5+.5*Math.cos(this.tremPhase*2*Math.PI),2):art===4?.58+.42*Math.exp(-age/.045):1;
  const contact=art===3?0:this.env*shape;
  const bow=contact*(.08+.24*this.speed)*bowMass*(1+.12*transient*this.attackVariation),diff=bow-fromBridge-fromNut;
   // Stick/slip bow table: high friction around sticking, rapidly falling as relative velocity rises.
