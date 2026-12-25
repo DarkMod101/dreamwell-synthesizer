@@ -206,3 +206,43 @@
  font-size:0!important; line-height:0!important; color:transparent!important;
  text-shadow:none!important; letter-spacing:0!important;
 }
+
+/* 18.4a — instrument-hold ergonomics: portrait ONLY. All landscape rules retained. */
+@media (orientation:portrait){
+ #rsPerformanceStudio .rsps-board{order:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.2fr) minmax(0,1fr);gap:6px;}
+ #rsPerformanceStudio #rsStudioFretView .rsps-tools{order:2;}
+ #rsPerformanceStudio #rsStudioFretView .rsps-status{order:1;}
+ #rsPerformanceStudio #rsStudioFretView .rsps-tuning{order:3;}
+ #rsPerformanceStudio #rsStudioFretView .rsps-tools button{min-height:30px;padding:3px 5px;}
+ #rsPerformanceStudio #rsFretGrid{flex-direction:row-reverse;position:relative;}
+ #rsPerformanceStudio #rsFretGrid .rs167-row{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(7,minmax(0,1fr));flex:1;min-width:0;min-height:0;}
+ #rsPerformanceStudio #rsFretGrid .rs167-head{flex:0 0 23px;min-height:0;min-width:23px;}
+ #rsPerformanceStudio #rsFretGrid .rs167-cell{border-right:0;border-bottom:2px solid #aaa0a7;box-shadow:inset 0 -1px #ede4d4,inset 0 -3px #41363f;}
+ #rsPerformanceStudio #rsFretGrid .rs167-cell:first-child{border-right:0;border-bottom:4px solid #d9c8af;}
+ #rsPerformanceStudio #rsFretGrid .rs167-cell[data-bat]::after{inset:0;height:auto;}
+ #rsPerformanceStudio #rsStudioPick{flex-direction:row-reverse;position:relative;isolation:isolate;background:linear-gradient(0deg,#0005,#08040d12 48%,#0003),var(--ps-body) center/cover no-repeat!important;}
+ #rsPerformanceStudio #rsStudioPick .rsps-lane{border-right:1px solid #dfcfee13;height:100%!important;max-height:none!important;align-self:stretch;}
+ #rsPerformanceStudio #rsStudioPick .rsps-lane i{left:50%;right:auto;top:18px;bottom:auto;width:var(--thick);height:calc(100% - 28px)!important;transform:translateX(-50%);background:linear-gradient(90deg,#51454d,var(--ps-wire) 45%,#a293a4 70%,#443d49);}
+ #rsPerformanceStudio #rsStudioPick .rsps-lane span{left:50%;transform:translateX(-50%);top:4px;}
+ #rsPerformanceStudio .rsps-chordlayout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.25fr) minmax(0,1fr);gap:5px;}
+ #rsPerformanceStudio[data-skin='bass-4']{--ps-neck-step:25%;}
+ #rsPerformanceStudio[data-skin='bass-5']{--ps-neck-step:20%;}
+ #rsPerformanceStudio[data-skin='electric-7']{--ps-neck-step:14.2857%;}
+ #rsPerformanceStudio[data-skin='electric-8']{--ps-neck-step:12.5%;}
+ #rsPerformanceStudio .rsps-chordside{position:relative;isolation:isolate;padding:4px 4px 4px 35%;}
+ #rsPerformanceStudio .rsps-chordside::before{content:"";position:absolute;inset:4px auto 4px 4px;width:32%;border:1px solid var(--ps-accent);border-radius:4px;background:repeating-linear-gradient(90deg,transparent 0 calc(var(--ps-neck-step,16.6667%) - 1px),#cbb7a5aa calc(var(--ps-neck-step,16.6667%) - 1px) var(--ps-neck-step,16.6667%)),repeating-linear-gradient(0deg,transparent 0 calc(16.66% - 2px),#c0afa1aa calc(16.66% - 2px) 16.66%),linear-gradient(#0002,#0003),var(--ps-fret) center/cover no-repeat;pointer-events:none;z-index:-1;}
+ #rsPerformanceStudio #rsStudioPads{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:3px;}
+ #rsPerformanceStudio .rsps-chord{min-height:0!important;gap:0;padding:1px!important;}
+ #rsPerformanceStudio .rsps-chord strong{font-size:clamp(14px,4vw,22px);}
+ #rsPerformanceStudio .rsps-chord small{font-size:8px;}
+ #rsPerformanceStudio .rsps-pad[data-selected=true] .rsps-chord{padding-right:20px!important;padding-top:1px!important;}
+ #rsPerformanceStudio .rsps-reset{width:22px;height:22px;min-height:0!important;padding:0!important;}
+ #rsPerformanceStudio .rsps-chordtitle{gap:4px;}
+ #rsPerformanceStudio .rsps-chordtitle strong{font-size:14px;min-width:0;}
+ #rsPerformanceStudio .rsps-chordtitle>small{flex:1;min-width:0;}
+ #rsPerformanceStudio .rsps-chordactions{gap:3px;}
+ #rsPerformanceStudio .rsps-chordactions button{min-width:0;padding:3px 4px;}
+ #rsPerformanceStudio #rsStudioEditor{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;}
+ #rsPerformanceStudio #rsStudioEditor button{padding:3px;}
+ #rsPerformanceStudio #rsStudioMessage{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+}
