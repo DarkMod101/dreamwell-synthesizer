@@ -883,3 +883,64 @@ function compassStyle(){const style=document.createElement('style');style.textCo
 root.dbResonantStrings={fusionTableOptions,fusionValue,fusionModes,fusionStatus,naturalPartial,phraseVoicing,phraseEvents,defaults,ids,presets,normalize,read,load,render,create:keyboardCreate,panic,createAmpGraph,fretOpenNotes,fretFrequency,studioGesture,guitarStrokeStart,guitarStrokeMove,studioVisibleStrings,studioDefaults,harmonyScales,harmonyProgressions,scaleBank,keyboardPlan,keyboardModes,setKeyboardMode,setPalm,selectChord:studioSelect,diagnostics:()=>({studioReady:!!studioBank,studioAnchors:studioBank?.map.size||0,preparing:!!studioPending,voices:voices.size,held:[...voices].filter(v=>!v.releasing).length,cap:CAP,hardCap:HARD_CAP})};
 if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();}
 })(globalThis);
+
+// 18.9c — unified guitar hardware. Presentation only; original inputs and handlers remain.
+(function(){
+if(typeof document==='undefined')return;
+const asset='assets/interface/string-hardware/';
+function mountGuitarHardware(){
+ const panel=document.getElementById('rsPanel');if(!panel||panel.querySelector('.rs189c-chassis'))return;
+ const plate=panel.querySelector('.rs16-plate');if(!plate)return;
+ const wrapper=document.createElement('div');wrapper.className='rs189c-chassis';plate.before(wrapper);
+ for(const el of Array.from(panel.children))if(el!==wrapper&&el.matches('.rs16-plate,#rsFusionPanel,.rs16-preset,.rs16-controlgrid,.rs164-rack,#rsModelNote'))wrapper.append(el);
+ const heading=plate.querySelector('h2');if(heading)heading.classList.add('rs189c-accessible-title');
+ // Size nine-slice borders from width, with a compact cap in landscape.
+ const size=()=>{const w=wrapper.getBoundingClientRect().width;if(!w)return;const nylon=panel.dataset.material==='nylon',scale=Math.min(w/(nylon?941:863),.85);wrapper.style.setProperty('--rs189-top',Math.round((nylon?270:196)*scale)+'px');wrapper.style.setProperty('--rs189-side',Math.max(11,Math.round((nylon?38:36)*scale))+'px');wrapper.style.setProperty('--rs189-bottom',Math.round((nylon?79:78)*scale)+'px');};
+ if(typeof ResizeObserver==='function')new ResizeObserver(size).observe(wrapper);else window.addEventListener('resize',size);
+ new MutationObserver(size).observe(panel,{attributes:true,attributeFilter:['data-material','hidden']});size();
+}
+const css=document.createElement('style');css.id='rs189c-hardware';css.textContent=`
+#rsPanel .rs189c-chassis{position:relative;min-width:0;width:100%;box-sizing:border-box;--rs189-top:88px;--rs189-side:15px;--rs189-bottom:32px;--rs189-color:var(--rsh-light,#e2b578);border-style:solid!important;border-color:transparent!important;border-width:var(--rs189-top) var(--rs189-side) var(--rs189-bottom)!important;border-image:url('${asset}guitar-nylon-unified.webp') 270 38 79 38 fill stretch!important;padding:5px 5px 9px!important;background:#121012!important;box-shadow:0 5px 16px #0009;}
+#rsPanel[data-material=steel] .rs189c-chassis{border-image:url('${asset}guitar-steel-unified.webp') 196 36 78 36 fill stretch!important}
+#rsPanel[data-material=electric] .rs189c-chassis{border-image:url('${asset}guitar-electric-unified.webp') 196 36 78 36 fill stretch!important}
+#rsPanel[data-material=bass] .rs189c-chassis{border-image:url('${asset}guitar-bass-unified.webp') 196 36 78 36 fill stretch!important}
+#rsPanel[data-material=astral] .rs189c-chassis{border-image:url('${asset}guitar-astral-unified.webp') 196 36 78 36 fill stretch!important}
+#rsPanel[data-material] .rs189c-chassis .rs16-plate{padding:0!important;border:0!important;background:none!important;box-shadow:none!important;overflow:visible!important;border-radius:0!important;}
+#rsPanel[data-material] .rs189c-chassis .rs16-plate>h2.rs189c-accessible-title{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;aspect-ratio:auto!important;clip-path:inset(50%);overflow:hidden;white-space:nowrap;background:none!important;padding:0!important;margin:0!important;font-size:1px!important;}
+#rsPanel[data-material] .rs189c-chassis .rs16-plate>.rs16-family{background:transparent!important;box-shadow:none!important;border:0!important;padding:2px!important;gap:7px!important;margin:0!important;max-width:none!important;}
+#rsPanel[data-material] .rs189c-chassis :is(.rs16-family>button[data-rs-family],#rsStudioOpen,.rs163-choice button,.rs16-preset button,.rs16-preset select,#rsFusionPanel select,.rs164-selects select){background:linear-gradient(180deg,#a99d8122,#14121880 48%,#050407b0),var(--rsh-metal) center/100% auto!important;border:1px solid #89745d!important;border-radius:7px!important;box-shadow:inset 0 0 0 2px #09080b,inset 0 0 0 3px #b8a58a45,inset 0 3px 3px #e4d2bc20,0 3px 4px #000a!important;color:#eadbc4!important;text-shadow:0 1px 2px #000;font-family:Georgia,serif!important;}
+#rsPanel[data-material] .rs189c-chassis :is(.rs16-family>button[data-rs-family],.rs163-choice button)[aria-pressed=true]{border-color:var(--rs189-color)!important;color:#fff4e2!important;box-shadow:inset 0 0 0 2px #141014,inset 0 0 0 3px var(--rs189-color),inset 0 0 13px rgba(var(--rsh-rgb),.3),0 0 7px rgba(var(--rsh-rgb),.35)!important;}
+#rsPanel[data-material] .rs189c-chassis #rsStudioOpen{border-color:var(--rs189-color)!important;box-shadow:inset 0 0 0 2px #141014,inset 0 0 0 3px #b8a58a55,inset 3px 0 0 var(--rs189-color),0 3px 5px #000!important;}
+#rsPanel[data-material] .rs189c-chassis #rsStudioOpen>strong,#rsPanel[data-material] .rs189c-chassis #rsStudioOpen>small{font-family:Georgia,serif!important;color:#edddc7!important;}
+#rsPanel .rs189c-chassis :is(.rs163-choice,.rs163-selectors,.rs166-astral,.rs163-electric){background:transparent!important;box-shadow:none!important;border-color:#b29c7c45!important;min-width:0;}
+#rsPanel .rs189c-chassis :is(.rs163-choice>span,.rs16-preset>label,.rs166-caption){font-family:Georgia,serif!important;color:#dfc9ac!important;letter-spacing:.09em;text-shadow:0 1px 2px #000;}
+#rsPanel .rs189c-chassis :is(.rs165a-hero-wrap,.rs16-stringbed,.rs166-art){border:1px solid #a18b70!important;border-radius:10px!important;box-shadow:0 0 0 2px #08070a,0 0 0 3px #94816b70,0 3px 8px #000a!important;}
+#rsPanel .rs189c-chassis #rsFusionPanel{background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important;margin:12px 0 7px!important;}
+#rsPanel .rs189c-chassis #rsFusionPanel>summary{border:1px solid #947d60!important;border-radius:8px!important;background:linear-gradient(#61513e42,#0a090b90),var(--rsh-metal) center/100% auto!important;box-shadow:inset 0 0 0 2px #09080a,inset 0 0 0 3px #c4a88b42,0 3px 5px #000!important;font-family:Georgia,serif!important;color:#e7d0b1!important;min-height:52px;}
+#rsPanel .rs189c-chassis #rsFusionPanel>summary small{color:#c8b9ab!important;font-family:Georgia,serif;}
+#rsPanel .rs189c-chassis #rsFusionPanel .rs172-body{background:transparent!important;border:0!important;padding:8px 0!important;}
+#rsPanel .rs189c-chassis .rs16-preset{margin:13px 0 10px!important;padding:0!important;min-width:0;grid-template-columns:36px minmax(0,1fr) minmax(0,1fr) 36px!important;gap:6px!important;}
+#rsPanel .rs189c-chassis .rs16-preset label{grid-column:1/-1!important;grid-row:1!important;text-align:center;font-size:12px;}
+#rsPanel .rs189c-chassis #rsPrev{grid-column:1!important;grid-row:2!important}#rsPanel .rs189c-chassis #rsPreset{grid-column:2/4!important;grid-row:2!important}#rsPanel .rs189c-chassis #rsNext{grid-column:4!important;grid-row:2!important}#rsPanel .rs189c-chassis #rsLibrary{grid-column:1/3!important;grid-row:3!important}#rsPanel .rs189c-chassis #rsSave{grid-column:3/5!important;grid-row:3!important}
+#rsPanel[data-material] .rs189c-chassis :is(.rs16-controlgrid,.rs172-controls,.rs164-grid){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px 5px!important;padding:4px 0!important;min-width:0;}
+#rsPanel[data-material] .rs189c-chassis label.rs16-control{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(28px,auto) auto auto auto;justify-items:center;align-items:center;gap:3px!important;min-width:0!important;padding:6px 2px 8px!important;text-align:center!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:inset -1px 0 #b49b7833,0 1px #b49b7833!important;}
+#rsPanel .rs189c-chassis label.rs16-control[hidden]{display:none!important;}
+#rsPanel .rs189c-chassis label.rs16-control>span:first-child{grid-column:1!important;grid-row:1!important;font:600 clamp(9px,2.6vw,13px)/1.15 Georgia,serif!important;color:#e5d2b8!important;text-transform:uppercase;letter-spacing:.02em;align-self:end;overflow-wrap:anywhere;}
+#rsPanel[data-material] .rs189c-chassis label.rs16-control>.rs16-dial{grid-column:1!important;grid-row:2!important;width:min(100%,96px)!important;max-width:100%;margin:2px auto!important;aspect-ratio:1;}
+#rsPanel[data-material] .rs189c-chassis label.rs16-control>output{grid-column:1!important;grid-row:3!important;min-width:38px;padding:2px 5px;border:1px solid #8e785a77;background:#08070b;border-radius:3px;color:var(--rs189-color)!important;font:600 13px/1.25 system-ui;text-align:center;}
+#rsPanel .rs189c-chassis label.rs16-control>small{grid-column:1!important;grid-row:4!important;font:10px/1.2 Georgia,serif!important;color:#c1b1a1!important;text-align:center;}
+#rsPanel[data-material] .rs189c-chassis .rs16-dial{background:conic-gradient(from 225deg,var(--rs189-color) 0deg,var(--rs189-color) var(--amount),#36302e var(--amount),#36302e 270deg,transparent 270deg)!important;}
+#rsPanel .rs189c-chassis .rs164-rack{border:1px solid #a08b6959!important;background:transparent!important;box-shadow:none!important;padding:6px!important;}
+#rsPanel .rs189c-chassis #rsModelNote{font:11px/1.35 Georgia,serif!important;color:#c5b39e!important;text-align:center;margin:12px 0 2px;}
+/* The generic control enhancer can wrap these ranges; keep only the original metal dial visible. */
+#rsPanel .rs189c-chassis .rs16-dial>.db-neon-control{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;opacity:0!important;pointer-events:none!important;}
+#rsPanel .rs189c-chassis .rs16-dial>.db-neon-control>input{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;opacity:0!important;}
+#rsPanel .rs189c-chassis .rs164-head{display:flex!important;flex-wrap:wrap!important;gap:7px!important;min-width:0!important;}
+#rsPanel .rs189c-chassis .rs164-head>.rs163-choice{flex:1 1 155px!important;max-width:100%!important;min-width:0!important;}
+#rsPanel .rs189c-chassis .rs164-head>.rs163-choice>div{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%!important;min-width:0!important;}
+#rsPanel .rs189c-chassis .rs164-head>.rs163-choice button{min-width:0!important;width:100%!important;}
+@media(min-width:650px){#rsPanel[data-material] .rs189c-chassis :is(.rs16-controlgrid,.rs172-controls,.rs164-grid){grid-template-columns:repeat(4,minmax(0,1fr))!important;}#rsPanel[data-material] .rs189c-chassis label.rs16-control>.rs16-dial{width:min(100%,90px)!important;}}
+@media(max-width:345px){#rsPanel[data-material] .rs189c-chassis :is(.rs16-controlgrid,.rs172-controls,.rs164-grid){grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
+`;
+document.head.append(css);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountGuitarHardware,{once:true});else mountGuitarHardware();
+})();
