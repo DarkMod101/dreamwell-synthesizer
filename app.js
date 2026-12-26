@@ -1120,19 +1120,20 @@ let arpGateTimer = null;
 let arpClockGeneration=0, arpNextDeadline=0;
 let arpActiveVoice=null,arpActiveGateAt=0,arpTieUntil=-1,arpSkipUntil=-1,arpClockSwing=0;
 const arpUiTimers=new Set();
-// 13.8.5: explicit shared performance clock for Synth-only Bindings.
+// 18.8: explicit shared performance clock for Synth and string Bindings.
 let dwBindingEnabled=false,dwBindingClock=false,dwBindingActiveEntry=null;
 function dwBindingMode(){return dbBindingReady&&dbGetMode()!=='off';}
 function dwBindingSupported(){
  if(!dwBindingMode())return false;
- const counts=['A','B'].map(side=>{const patch=dbSettingsForLayer(dbUI[side]?.value);if(!patch)return 0;if(patch.engine==='synth')return 1;const leaves=patch.evolution?.leaves;return patch.engine==='evolution'&&Array.isArray(leaves)&&leaves.length>0&&leaves.every(l=>l.patch?.engine==='synth')?leaves.length:0;});
+ const eligible=p=>['synth','guitar','bowed'].includes(p?.engine);
+ const counts=['A','B'].map(side=>{const patch=dbSettingsForLayer(dbUI[side]?.value);if(!patch)return 0;if(eligible(patch))return 1;const leaves=patch.evolution?.leaves;return patch.engine==='evolution'&&Array.isArray(leaves)&&leaves.length>0&&leaves.every(l=>eligible(l.patch))?leaves.length:0;});
  return counts.every(n=>n>0)&&(dbGetMode()==='split'?Math.max(...counts):counts[0]+counts[1])<=dbEvolutionMaxLeaves;
 }
 function dwBindingInput(){return dreamArpEnabled&&dwBindingEnabled&&dwBindingSupported();}
 function dwSequenceSnapshot(){return {arpEnabled:dreamArpEnabled,arpMode:'pattern',arpRate,arpTempo,arpGate,dreamWalkerPattern:dbWalkerSnapshot()};}
 function dwEvolutionHasPattern(){return dwBindingEnabled&&dwBindingSupported()&&arpMode==='pattern';}
 function dwSourceSequence(side){const patch=dbSettingsForLayer(dbUI[side]?.value);const raw=patch?.engine==='evolution'?patch.evolution?.dreamWalkerSequence:patch?.settings;return raw?.arpMode==='pattern'&&raw.dreamWalkerPattern?raw:null;}
-function dwBindingPaint(){const panel=document.getElementById('dwBindingPanel');if(!panel)return;const binding=dwBindingMode();panel.hidden=!binding;if(!binding)return;const eligible=dwBindingSupported();const check=document.getElementById('dwBindingEnable');check.checked=dwBindingEnabled;check.disabled=!eligible;document.getElementById('dwBindingInfo').textContent=!eligible?'Shared sequencing requires Synth-only sources within the device layer budget. Mixed or oversized Bindings play normally.':dwBindingEnabled?'SHARED CLOCK · A + B · independent sounds and Nexus routes. Enable Dream Arpeggiator to play.':'MANUAL BINDING · Enable shared sequencing to use DreamWalker with these sources.';for(const side of ['A','B'])document.getElementById('dwRecall'+side).disabled=!eligible||!dwSourceSequence(side);}
+function dwBindingPaint(){const panel=document.getElementById('dwBindingPanel');if(!panel)return;const binding=dwBindingMode();panel.hidden=!binding;if(!binding)return;const eligible=dwBindingSupported();const check=document.getElementById('dwBindingEnable');check.checked=dwBindingEnabled;check.disabled=!eligible;document.getElementById('dwBindingInfo').textContent=!eligible?'Shared sequencing supports Synth, Guitar and Bowed Strings within the device layer budget. Piano, Choir or oversized Bindings play manually.':dwBindingEnabled?'SHARED CLOCK · A + B · independent sounds and string articulations. Enable Dream Arpeggiator to play.':'MANUAL BINDING · Enable shared sequencing to use DreamWalker with these sources.';for(const side of ['A','B'])document.getElementById('dwRecall'+side).disabled=!eligible||!dwSourceSequence(side);}
 function dwResetBindingPerformance(){stopDreamArp();arpHeldNotes.clear();midiRootVelocity.clear();arpPlayedOrder=[];dbReleaseAllBindings();clearKeyHighlights();}
 // 15.5.4a: Evolution loading restores the saved shared sequence after mode sync.
 function dwRestoreSequence(raw,forceEnable=false){
@@ -4358,7 +4359,7 @@ function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
     const key=String(frequency),old=activeNotes.get(key);if(old?.steal)old.steal();else if(old)stopNote(frequency);
     const ctx=getAudioContext(),engine=globalThis.dbBowedStrings;
     const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode],1,true);
-    if(v){activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}
+    if(v){v.dbStringVoice=true;activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}
     return;
   }
   if(currentResonanceSource==='guitar'){
@@ -4729,13 +4730,13 @@ function dbArpReleaseActive(at=null){
  dwBindingActiveEntry=null;
  arpActiveNote=null;arpActiveVoice=null;arpActiveGateAt=0;arpTieUntil=-1;
  if(entry){if(dbHeldLayers.get(String(note))===entry){dbHeldLayers.delete(String(note));dbStopBindingEntry(note,entry,false,at);}return;}
- if(note!==null&&(!voice||activeNotes.get(String(note))===voice))stopNote(note,voice&&!voice.release?at:null);
+ if(note!==null&&(!voice||activeNotes.get(String(note))===voice))stopNote(note,voice&&(!voice.release||voice.dbStringVoice)?at:null);
 }
 function playArpStep(deadline=getAudioContext().currentTime) {
  const notes=getArpNotes(),ctx=getAudioContext();
  if(!dreamArpEnabled||!notes.length){stopDreamArp();return;}
  const index=arpStepIndex++;let note;
- const native=dwBindingClock||currentResonanceSource==='synth',pattern=arpMode==='pattern';
+ const native=dwBindingClock||['synth','guitar','bowed'].includes(currentResonanceSource),pattern=arpMode==='pattern';
  const continuing=pattern&&native&&index<=arpTieUntil&&(dwBindingClock?dwBindingActiveEntry&&dbHeldLayers.get(String(arpActiveNote))===dwBindingActiveEntry:arpActiveVoice&&activeNotes.get(String(arpActiveNote))===arpActiveVoice);
  if(!continuing){if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}if(arpActiveNote!==null)dbArpReleaseActive(arpActiveGateAt);}
  if(arpMode==='pattern')note=dbWalkerStep(index,notes);
@@ -4772,7 +4773,7 @@ function playArpStep(deadline=getAudioContext().currentTime) {
   dbTemporalStats.prepared++;
   const late=Math.max(0,actual-deadline)*1000;
   if(late>3){dbTemporalStats.late++;dbTemporalStats.maxLateMs=Math.max(dbTemporalStats.maxLateMs,late);}
-  const releaseLead=dwBindingActiveEntry||arpActiveVoice&&!arpActiveVoice.release?DB_WALKER_GATE_LEAD:0;
+  const releaseLead=dwBindingActiveEntry||arpActiveVoice&&(!arpActiveVoice.release||arpActiveVoice.dbStringVoice)?DB_WALKER_GATE_LEAD:0;
  function gate(){
   if(generation!==arpClockGeneration)return;
   if(ctx.state!=='running'||ctx.currentTime+.001<arpActiveGateAt-releaseLead){arpGateTimer=setTimeout(gate,Math.max(8,(arpActiveGateAt-releaseLead-ctx.currentTime)*1000));return;}
@@ -4788,7 +4789,7 @@ function dbArpClockPlan(now,deadline,interval,gate){
 }
 function dbArpSchedule(generation){
  const ctx=audioContext;if(!ctx)return;
- const lead=dwBindingClock||currentResonanceSource==='synth'?DB_WALKER_LEAD:0;
+ const lead=dwBindingClock||['synth','guitar','bowed'].includes(currentResonanceSource)?DB_WALKER_LEAD:0;
  arpTimer=setTimeout(()=>{
   if(generation!==arpClockGeneration)return;
   if(!dreamArpEnabled||!arpHeldNotes.size){stopDreamArp();return;}
@@ -20196,6 +20197,12 @@ const dbBindingEditorIds = new Set([
 // 16.9 — Resonant Strings Binding snapshots. No changes to standalone string DSP.
 const dbStringBindingEdits={A:{selection:null,leaves:{}},B:{selection:null,leaves:{}}};
 const dbStringBindingFields=[['rsPluck','Pluck'],['rsHardness','Hardness'],['rsWarmth','Warmth'],['rsBody','Body'],['rsDecay','Decay'],['rsDamping','Damping'],['rsDetail','Detail'],['rsRelease','Release'],["rsFusionEnabled", "Enabled"],["rsFusionTable", "Wavetable"],["rsFusionAmount", "Fusion Blend"],["rsFusionPosition", "Wave Position"],["rsFusionTravel", "Travel Depth"],["rsFusionRate", "Travel Speed"],["rsFusionBrightness", "Brightness"],["rsFusionEdge", "Harmonic Edge"],["rsFusionScan", "Scan Shape"],["rsFusionLag", "Motion Lag"],["rsFusionMotionBrightness", "Motion \u2192 Brightness"],["rsFusionMotionEdge", "Motion \u2192 Edge"]];
+const dbStringScapeFields=['Mode','Distance','Resonance','Fusion','Motion','Expression','Atmosphere'];
+const dbStringScapeNames=['Transformation','Distance','Resonance','Dream Fusion','Motion','Expression','Atmosphere'];
+for(const prefix of ['rs','bow']){for(let i=0;i<dbStringScapeFields.length;i++)dbStringBindingFields.push([prefix+'Scape'+dbStringScapeFields[i],'Stringscapes · '+dbStringScapeNames[i]]);['Distance','Resonance','Atmosphere'].forEach((f,i)=>dbStringBindingFields.push([prefix+'ScapeRoute'+f,'Nexus Matrix '+'XYZ'[i]+' → '+f]));}
+dbStringBindingFields.push(['bowFamily','Instrument'],['bowArticulation','Articulation'],['bowPressure','Bow Pressure'],['bowSpeed','Bow Speed'],['bowPosition','Contact Position'],['bowBody','Wooden Body'],['bowVibrato','Vibrato'],['bowRelease','Release'],['bowAstralMix','Astral Fusion'],['bowAstralCharacter','Spectral Character'],['bowAstralMotion','Harmonic Motion']);
+function dbStringLeafAPI(patch){return patch?.engine==='guitar'?globalThis.dbResonantStrings:patch?.engine==='bowed'?globalThis.dbBowedStrings:null;}
+function dbStringLeafOverrides(patch,raw){const api=dbStringLeafAPI(patch);if(!api||!raw||typeof raw!=='object'||Array.isArray(raw))return {};const valid={};for(const [id] of dbStringBindingFields){if(!Object.hasOwn(api.defaults,id)||!Object.hasOwn(raw,id))continue;const v=raw[id];if(id==='rsFusionTable'?typeof v==='string':typeof v==='number'&&Number.isFinite(v))valid[id]=v;}const normalized=api.normalize({...patch.settings,...valid});return Object.fromEntries(Object.keys(valid).map(id=>[id,normalized[id]]));}
 let dbStringBindingUI=null;
 function dbStringBindingBank(side){
  const selection=dbUI[side]?.value||'';let bank=dbStringBindingEdits[side];
@@ -20203,16 +20210,16 @@ function dbStringBindingBank(side){
  return bank;
 }
 function dbStringBindingPatch(patch,side,index=0){
- if(patch?.engine!=='guitar')return patch;
- const overrides=dbStringBindingBank(side).leaves[index]||{};
- return {...patch,settings:{...patch.settings,...globalThis.dbResonantStrings.normalize({...patch.settings,...overrides})}};
+ const api=dbStringLeafAPI(patch);if(!api)return patch;
+ const overrides=dbStringLeafOverrides(patch,dbStringBindingBank(side).leaves[index]);
+ return {...patch,settings:{...patch.settings,...api.normalize({...patch.settings,...overrides})}};
 }
 function dbStringBindingTargets(){
  if(dbGetMode()==='off')return [];
  return ['A','B'].flatMap(side=>{
   const patch=dbSettingsForLayer(dbUI[side]?.value);if(!patch)return [];
   const leaves=patch.engine==='evolution'?patch.evolution?.leaves||[]:[{patch}];
-  return leaves.map((l,index)=>({side,index,patch:l.patch,key:`${side}:${index}`})).filter(l=>l.patch?.engine==='guitar');
+  return leaves.map((l,index)=>({side,index,patch:l.patch,key:`${side}:${index}`})).filter(l=>dbStringLeafAPI(l.patch));
  });
 }
 function dbStringBindingPaint(){
@@ -20226,28 +20233,31 @@ function dbStringBindingPaint(){
 function dbStringBindingReadout(){
  const ui=dbStringBindingUI,t=ui?.targets.find(t=>t.key===ui.select.value);if(!t)return;
  const settings=dbStringBindingPatch(t.patch,t.side,t.index).settings;
- if(settings.rsFusionEnabled&&settings.rsFusionAmount)globalThis.dbPrepareStringFusion(!!navigator.userActivation?.isActive);
- for(const [id,control] of Object.entries(ui.controls)){control.input.value=settings[id];control.output.textContent=id.startsWith('rsFusion')?globalThis.dbResonantStrings.fusionValue(id,settings[id]):settings[id]+'%';}
+ if(t.patch.engine==='guitar'&&settings.rsFusionEnabled&&settings.rsFusionAmount)globalThis.dbPrepareStringFusion(!!navigator.userActivation?.isActive);
+ for(const [id,control] of Object.entries(ui.controls)){const enabled=Object.hasOwn(dbStringLeafAPI(t.patch).defaults,id);control.label.hidden=!enabled;control.label.style.display=enabled?'':'none';control.input.disabled=!enabled;if(!enabled)continue;control.input.value=settings[id];control.output.textContent=control.input.tagName==='SELECT'?control.input.selectedOptions[0]?.textContent||'':id.startsWith('rsFusion')?globalThis.dbResonantStrings.fusionValue(id,settings[id]):Math.round(settings[id])+'%';}
 }
 function dbStringBindingInit(){
  const host=document.querySelector('#dbBindingStudio .db-bind-middle');if(!host||dbStringBindingUI)return;
  const details=document.createElement('details');details.className='db169-string-editor';details.hidden=true;
- const summary=document.createElement('summary');summary.textContent='RESONANT STRINGS · LEAF EDITOR';details.append(summary);
+ const summary=document.createElement('summary');summary.textContent='RESONANT & BOWED STRINGS · LEAF EDITOR';details.append(summary);
  const select=document.createElement('select');select.setAttribute('aria-label','Select independent string source');details.append(select);
  const fields=document.createElement('div');fields.className='db169-string-controls';details.append(fields);
  const controls={};dbStringBindingUI={details,select,controls,targets:[]};
  for(const [id,name] of dbStringBindingFields){
-  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),isSelect=['rsFusionEnabled','rsFusionTable','rsFusionScan'].includes(id),input=document.createElement(isSelect?'select':'input');
+  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),isSelect=['rsFusionEnabled','rsFusionTable','rsFusionScan','rsScapeMode','bowScapeMode','bowFamily','bowArticulation'].includes(id),input=document.createElement(isSelect?'select':'input');
   caption.textContent=name+' ';caption.append(output);input.setAttribute('aria-label',name);
   if(id==='rsFusionTable'){input.dataset.waveformNavigator='table';globalThis.dbResonantStrings.fusionTableOptions(input);}
   else if(id==='rsFusionEnabled'){input.add(new Option('Off','0'));input.add(new Option('On','100'));}
   else if(id==='rsFusionScan'){globalThis.dbResonantStrings.fusionModes.forEach((m,i)=>input.add(new Option(m,i)));}
-  else {input.type='range';input.min=id.startsWith('rsFusionMotion')?'-100':'0';input.max='100';input.step='1';}
-  label.append(caption,input);fields.append(label);controls[id]={input,output};
-  input.addEventListener('input',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t)return;const bank=dbStringBindingBank(t.side);const leaf=bank.leaves[t.index]||(bank.leaves[t.index]={});leaf[id]=id==='rsFusionTable'?input.value:Number(input.value);output.textContent=id.startsWith('rsFusion')?globalThis.dbResonantStrings.fusionValue(id,leaf[id]):input.value+'%';if(id.startsWith('rsFusion')&&dbStringBindingPatch(t.patch,t.side,t.index).settings.rsFusionEnabled)globalThis.dbPrepareStringFusion(true);dbRefreshLoadedSound();});
+  else if(id.endsWith('ScapeMode')){['Authentic','Cinematic','Interdimensional'].forEach((m,i)=>input.add(new Option(m,i*50)));}
+  else if(id==='bowFamily'){globalThis.dbBowedStrings.families.forEach((m,i)=>input.add(new Option(m.name,i)));}
+  else if(id==='bowArticulation'){['Sustain','Spiccato','Tremolo','Pizzicato','Legato (independent in Binding)','Sul Ponticello','Sul Tasto','Marcato','Détaché','Col Legno'].forEach((m,i)=>input.add(new Option(m,i)));}
+  else {input.type='range';input.min=id.startsWith('rsFusionMotion')||id.includes('ScapeRoute')?'-100':'0';input.max='100';input.step='1';}
+  label.append(caption,input);fields.append(label);controls[id]={input,output,label};
+  input.addEventListener('input',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t||!Object.hasOwn(dbStringLeafAPI(t.patch).defaults,id))return;const bank=dbStringBindingBank(t.side);const leaf=bank.leaves[t.index]||(bank.leaves[t.index]={});leaf[id]=id==='rsFusionTable'?input.value:Number(input.value);output.textContent=input.tagName==='SELECT'?input.selectedOptions[0]?.textContent||'':id.startsWith('rsFusion')?globalThis.dbResonantStrings.fusionValue(id,leaf[id]):input.value+'%';if(id.startsWith('rsFusion')&&dbStringBindingPatch(t.patch,t.side,t.index).settings.rsFusionEnabled)globalThis.dbPrepareStringFusion(true);dbStoreBinding();dbRefreshLoadedSound();});
  }
- const reset=document.createElement('button');reset.type='button';reset.textContent='RESET THIS LEAF';reset.addEventListener('click',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t)return;delete dbStringBindingBank(t.side).leaves[t.index];dbStringBindingReadout();dbRefreshLoadedSound();});details.append(reset);
- const note=document.createElement('small');note.textContent='Independent string tone. Edits apply to newly played notes and are included when saving an Evolution; held notes keep ringing.';details.append(note);
+ const reset=document.createElement('button');reset.type='button';reset.textContent='RESET THIS LEAF';reset.addEventListener('click',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t)return;delete dbStringBindingBank(t.side).leaves[t.index];dbStringBindingReadout();dbStoreBinding();dbRefreshLoadedSound();});details.append(reset);
+ const note=document.createElement('small');note.textContent='Independent guitar or bowed-string tone and Stringscapes. Edits are saved locally per source and included in Evolutions; newly played notes use the edits, held notes keep ringing.';details.append(note);
  select.addEventListener('change',dbStringBindingReadout);host.append(details);dbStringBindingPaint();
 }
 function dbStringBindingReset(){for(const side of ['A','B'])dbStringBindingEdits[side]={selection:null,leaves:{}};}
@@ -20653,6 +20663,7 @@ function dbReadSavedBinding() {
         if (data.A && dbUI.A && [...dbUI.A.options].some(o=>o.value===data.A)) dbUI.A.value = data.A;
         if (data.B && dbUI.B && [...dbUI.B.options].some(o=>o.value===data.B)) dbUI.B.value = data.B;
         for(const side of ['A','B']){const saved=data.nexusBanks?.[side];if(saved?.selection===dbUI[side]?.value&&saved.leaves&&typeof saved.leaves==='object'){const bank=dbNexusSideBank(side);for(const l of dbNexusLeaves(side)){if(Array.isArray(saved.leaves[l.index]))bank.leaves[l.index]=dbNexusRoutes.normalize(saved.leaves[l.index]);if(saved.discovery?.[l.index]&&globalThis.dbDiscoveryCore){bank.discovery||(bank.discovery={});bank.discovery[l.index]=dbDiscoveryCore.overrides(saved.discovery[l.index]);}}}}
+        for(const side of ['A','B']){const saved=data.stringBanks?.[side];const selected=dbUI[side]?.value;const patch=dbSettingsForLayer(selected);const bank=dbStringBindingBank(side);if(!patch||saved?.selection!==selected||!saved.leaves||typeof saved.leaves!=='object')continue;const leaves=patch.engine==='evolution'?patch.evolution?.leaves||[]:[{patch}];leaves.forEach((l,i)=>{const edit=dbStringLeafOverrides(l.patch,saved.leaves[i]);if(Object.keys(edit).length)bank.leaves[i]=edit;});}
         // Restore source choices, but never restore an active performance on reload.
         if (dbUI.mode) dbUI.mode.value = 'off';
         if (dbUI.balance && Number.isFinite(Number(data.balance))) dbUI.balance.value = Math.max(0,Math.min(100,data.balance));
@@ -20662,7 +20673,7 @@ function dbReadSavedBinding() {
 function dbStoreBinding() {
     try { localStorage.setItem(DB_BINDING_STORAGE,JSON.stringify({
         A:dbUI.A?.value, B:dbUI.B?.value, mode:dbGetMode(),
-        balance:Number(dbUI.balance?.value || 50), split:Number(dbUI.split?.value || 60),captures:dbCapture,nexusBanks:dbNexusBindingBanks
+        balance:Number(dbUI.balance?.value || 50), split:Number(dbUI.split?.value || 60),captures:dbCapture,nexusBanks:dbNexusBindingBanks,stringBanks:Object.fromEntries(['A','B'].map(side=>[side,dbStringBindingBank(side)]))
     })); } catch (_) { /* Not essential to the instrument. */ }
 }
 // Snapshot a preset into the EXISTING voice factory without loading a global
@@ -20782,12 +20793,13 @@ function dbAttachEcho(ctx, entry, patch) {
 function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null, performanceVelocity=1) {
     if (!patch) return null;
     if(patch.engine==='bowed'){
-        const ctx=getAudioContext(),voice=globalThis.dbBowedStrings.create(ctx,frequency,patch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);
+        const stringPatch=dbStringBindingPatch(patch,side,leafIndex);
+        const ctx=getAudioContext(),voice=globalThis.dbBowedStrings.create(ctx,frequency,stringPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight,false,'binding');
         return voice?{engine:'bowed',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;
     }
     if(patch.engine==='guitar'){
         const stringPatch=dbStringBindingPatch(patch,side,leafIndex);
-        const ctx=getAudioContext(),voice=globalThis.dbResonantStrings.create(ctx,frequency,stringPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,dbGuitarOutputs(ctx),dbLayerWeight(side)*evolutionWeight);
+        const ctx=getAudioContext(),voice=globalThis.dbResonantStrings.create(ctx,frequency,stringPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,dbGuitarOutputs(ctx),dbLayerWeight(side)*evolutionWeight,null,'binding');
         if(!voice)return null;voice.dbStringVoice=true;
         return {engine:'guitar',voice,gain:voice.gain,side,evolutionWeight,leafIndex};
     }
@@ -21251,7 +21263,7 @@ function dbEvolutionFlatten(selection,side){
     // Stage XI: freeze the same per-side overrides used by Binding playback.
     // Copy only recognized editor fields; never mutate a factory or saved leaf.
     const tuned=(patch,index=0)=>{
-        if(patch.engine==='guitar')return structuredClone(dbStringBindingPatch(patch,side,index));
+        if(dbStringLeafAPI(patch))return structuredClone(dbStringBindingPatch(patch,side,index));
         const copy=structuredClone(patch);
         copy.settings={...(copy.settings||{})};
         for(const [id,value] of Object.entries(dbBindingEdits[side]||{})) {
@@ -21411,6 +21423,8 @@ presetBanks.bowed=Object.fromEntries([
 ].map(([key,name,changes,description])=>[key,{key,name,engine:'bowed',category:'bowed',collection:'Resonant Bowed Strings',description,designRole:description,dbFactoryId:'bowed:'+key,dbFactoryBank:'bowed',genre:'Cinematic Soundtrack',settings:dbReleaseCompletePatch({...globalThis.dbBowedStrings.defaults,...changes,masterVolume:.25,reverbMix:.10,delayMix:0,arpEnabled:false},'bowed')} ]));
 // Init at script end after all existing preset constants and note functions.
 dbPopulateSplitNotes();
+// 18.8: register factory sounds before restoring saved Binding IDs.
+globalThis.dbInstallStringFactory187?.(true);
 dbFillLayerSelectors();
 dbReadSavedBinding();
 dbBindingReady = true;
