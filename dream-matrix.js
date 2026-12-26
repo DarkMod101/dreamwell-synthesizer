@@ -9,22 +9,25 @@ const hsMappings=[['hsRatio','Sync Ratio'],['pmDepth','Phase Depth'],['xfmAB','C
 const hsMappingIds=new Set(hsMappings.map(([id])=>id));
 const hsSwitch={hsRatio:'hsEnabled',pmDepth:'pmEnabled',xfmAB:'xfmEnabled',xfmBA:'xfmEnabled'};
 const forceMappingIds=new Set([...sfMappingIds,...rfMappingIds,...hsMappingIds]);
-const available=[['waveFusion', 'Wave Fusion'],['coherence', 'Coherence'],['decoherence', 'Decoherence'],['presence', 'Presence'],['deepDreamOrbit', 'Deep Dream Orbit'],['stereoWidth', 'Stereo Width'],['noiseAmount', 'Noise Amount'],['polynomialRingAmount', 'Polynomial Ring Amount'],['fmAmount', 'FM Amount'],['filterEnvAmount','Genesis · Filter Envelope Amount'],['filterEnvSustain','Genesis · Filter Envelope Sustain'],['filterKeyTrack','Genesis · Filter Key Tracking'],['dbDriveMix','Industrial · Distortion Mix'],['dbDriveTone','Industrial · Distortion Tone'],['oscAFine','Genesis · A Fine'],['oscBDetune','Genesis · B Fine'],['cutoff','Physics · Filter Cutoff'],['resonance','Physics · Filter Resonance'],['reverbMix','Effects Rack · Reverb Mix'],['delayMix','Effects Rack · Delay Mix'],['delayFeedback','Effects Rack · Delay Feedback'],['spectralLevel','Spectral · Spectral Level'],['spectralMorph','Spectral · Spectral Morph'],['spectralDensity','Spectral · Harmonic Density'],['spectralTilt','Spectral · Spectral Tilt'],['spectralStretch','Spectral · Spectral Stretch'],['spectralBlur','Spectral · Spectral Blur'],['spectralShift','Spectral · Spectral Shift'],['spectralDispersion','Spectral · Harmonic Dispersion'],['spectralMotion','Spectral · Spectral Motion'],['spectralChaos','Spectral · Spectral Chaos'],['spectralFocus','Spectral · Spectral Focus'],['spectralStereo','Spectral · Spectral Stereo'],...sfMappings,...rfMappings,...hsMappings,['hdParam_drive','Harmonic Destruction · Drive'],['hdParam_tone','Harmonic Destruction · Tone'],['hdParam_mix','Harmonic Destruction · Mix']].filter(([id])=>{const e=$(id);return e&&e.type==='range'&&Number(e.max)>Number(e.min)});
+const scapeMappings=typeof window.dbResonantStringscapes?.setMatrixRoutes==='function'?['rs','bow'].flatMap(prefix=>['Distance','Resonance','Atmosphere'].map(field=>[prefix+'Scape'+field,(prefix==='rs'?'Guitar':'Bowed')+' Stringscapes · '+field+' (live)'])):[];
+const scapeIds=new Set(scapeMappings.map(([id])=>id));
+const available=[['waveFusion', 'Wave Fusion'],['coherence', 'Coherence'],['decoherence', 'Decoherence'],['presence', 'Presence'],['deepDreamOrbit', 'Deep Dream Orbit'],['stereoWidth', 'Stereo Width'],['noiseAmount', 'Noise Amount'],['polynomialRingAmount', 'Polynomial Ring Amount'],['fmAmount', 'FM Amount'],['filterEnvAmount','Genesis · Filter Envelope Amount'],['filterEnvSustain','Genesis · Filter Envelope Sustain'],['filterKeyTrack','Genesis · Filter Key Tracking'],['dbDriveMix','Industrial · Distortion Mix'],['dbDriveTone','Industrial · Distortion Tone'],['oscAFine','Genesis · A Fine'],['oscBDetune','Genesis · B Fine'],['cutoff','Physics · Filter Cutoff'],['resonance','Physics · Filter Resonance'],['reverbMix','Effects Rack · Reverb Mix'],['delayMix','Effects Rack · Delay Mix'],['delayFeedback','Effects Rack · Delay Feedback'],['spectralLevel','Spectral · Spectral Level'],['spectralMorph','Spectral · Spectral Morph'],['spectralDensity','Spectral · Harmonic Density'],['spectralTilt','Spectral · Spectral Tilt'],['spectralStretch','Spectral · Spectral Stretch'],['spectralBlur','Spectral · Spectral Blur'],['spectralShift','Spectral · Spectral Shift'],['spectralDispersion','Spectral · Harmonic Dispersion'],['spectralMotion','Spectral · Spectral Motion'],['spectralChaos','Spectral · Spectral Chaos'],['spectralFocus','Spectral · Spectral Focus'],['spectralStereo','Spectral · Spectral Stereo'],...sfMappings,...rfMappings,...hsMappings,['hdParam_drive','Harmonic Destruction · Drive'],['hdParam_tone','Harmonic Destruction · Tone'],['hdParam_mix','Harmonic Destruction · Mix'],...scapeMappings].filter(([id])=>{const e=$(id);return scapeIds.has(id)||(e&&e.type==='range'&&Number(e.max)>Number(e.min))});
 const axes=[$('dm-x'),$('dm-y'),$('dm-z')];if(!available.length){$('dm-launch').disabled=true;$('dm-launch').title='No compatible synthesizer parameters';return}
 for(const sel of axes){
  const group=document.createElement('optgroup');group.label='Sonic Foundations';
  const rfGroup=document.createElement('optgroup');rfGroup.label='Resonant Filter';
- const hsGroup=document.createElement('optgroup');hsGroup.label='Advanced Oscillator Modulation';
- for(const [id,label] of available){const o=document.createElement('option');o.value=id;o.textContent=label;(sfMappingIds.has(id)?group:rfMappingIds.has(id)?rfGroup:hsMappingIds.has(id)?hsGroup:sel).append(o)}
- if(group.children.length)sel.append(group);if(rfGroup.children.length)sel.append(rfGroup);if(hsGroup.children.length)sel.append(hsGroup);
+ const hsGroup=document.createElement('optgroup');hsGroup.label='Advanced Oscillator Modulation';const scapeGroup=document.createElement('optgroup');scapeGroup.label='Stringscapes · live (Single mode)';
+ for(const [id,label] of available){const o=document.createElement('option');o.value=id;o.textContent=label;(scapeIds.has(id)?scapeGroup:sfMappingIds.has(id)?group:rfMappingIds.has(id)?rfGroup:hsMappingIds.has(id)?hsGroup:sel).append(o)}
+ if(group.children.length)sel.append(group);if(rfGroup.children.length)sel.append(rfGroup);if(hsGroup.children.length)sel.append(hsGroup);if(scapeGroup.children.length)sel.append(scapeGroup);
 }
 axes.forEach((s,i)=>s.value=available.find(v=>v[0]===(['cutoff','reverbMix','delayMix'][i]))?.[0]||available[Math.min(i,available.length-1)][0]);
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));let v=[.5,.5,.5],angleX=.3,angleY=-.4,run=false,phase=0,raf=0,last=0,lastAudio=0,lastVisual=0,drag=null,priorFocus=null;
 const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)return;
 function apply(id,p,force=false){const e=$(id);if(!e||e.type!=='range')return;const min=Number(e.min),max=Number(e.max),step=Number(e.step);let val=min+(max-min)*clamp(p);if(Number.isFinite(step)&&step>0)val=min+Math.round((val-min)/step)*step;val=clamp(val,min,max);writeValue(id,val,force)}
 let hdRandomRecall=false;
-function writeValue(id,val,force=false){if(hdRandomRecall&&id.startsWith("hdParam_")&&window.dbHarmonicDestruction?.isLocked())return;const e=$(id);if(!e||e.type!=='range'||!Number.isFinite(val))return;val=clamp(val,Number(e.min),Number(e.max));if(!force&&Math.abs(Number(e.value)-val)<1e-8)return;e.value=String(val);const ev=new Event('input',{bubbles:true});ev.dbDreamMatrix=true;e.dispatchEvent(ev)}
-function update(n,send=true,forceId=null){v=n.map(q=>clamp(q));window.dbNexusRoutes?.setMatrix(v);window.dbHarmonicDestruction?.setMatrix(v);$('dm-values').textContent=v.map((q,i)=>'XYZ'[i]+' '+Math.round(q*100)+'%').join(' · ');$('dm-z-depth').value=Math.round(v[2]*100);$('dm-z-value').textContent=Math.round(v[2]*100)+'%';$('dm-orb').style.left=$('dm-trace').style.left=v[0]*100+'%';$('dm-orb').style.top=$('dm-trace').style.top=(1-v[1])*100+'%';pad.setAttribute('aria-valuenow',Math.round(v[0]*100));if(send){const used=new Set();axes.forEach((s,i)=>{if(!used.has(s.value)){apply(s.value,v[i],(forceId instanceof Set?forceId.has(s.value):s.value===forceId));used.add(s.value)}})}}
+function writeValue(id,val,force=false){if(scapeIds.has(id))return;if(hdRandomRecall&&id.startsWith("hdParam_")&&window.dbHarmonicDestruction?.isLocked())return;const e=$(id);if(!e||e.type!=='range'||!Number.isFinite(val))return;val=clamp(val,Number(e.min),Number(e.max));if(!force&&Math.abs(Number(e.value)-val)<1e-8)return;e.value=String(val);const ev=new Event('input',{bubbles:true});ev.dbDreamMatrix=true;e.dispatchEvent(ev)}
+function syncScapeMatrix(){let prefix=null;try{if(!modal.hidden&&!document.hidden&&dbGetMode()==='off')prefix=currentResonanceSource==='guitar'?'rs':currentResonanceSource==='bowed'?'bow':null;}catch(_){}const values={};if(prefix)axes.forEach((axis,i)=>{const id=axis.value;if(scapeIds.has(id)&&id.startsWith(prefix)){const field=id.slice((prefix+'Scape').length);if(!Object.hasOwn(values,field))values[field]=v[i]*100;}});window.dbResonantStringscapes?.setMatrixRoutes?.(prefix,values,v);}
+function update(n,send=true,forceId=null){v=n.map(q=>clamp(q));syncScapeMatrix();window.dbNexusRoutes?.setMatrix(v);window.dbHarmonicDestruction?.setMatrix(v);$('dm-values').textContent=v.map((q,i)=>'XYZ'[i]+' '+Math.round(q*100)+'%').join(' · ');$('dm-z-depth').value=Math.round(v[2]*100);$('dm-z-value').textContent=Math.round(v[2]*100)+'%';$('dm-orb').style.left=$('dm-trace').style.left=v[0]*100+'%';$('dm-orb').style.top=$('dm-trace').style.top=(1-v[1])*100+'%';pad.setAttribute('aria-valuenow',Math.round(v[0]*100));if(send){const used=new Set();axes.forEach((s,i)=>{if(!used.has(s.value)){apply(s.value,v[i],(forceId instanceof Set?forceId.has(s.value):s.value===forceId));used.add(s.value)}})}}
 function path(t,type){const a=t*2*Math.PI;let x=0,y=0,z=0;switch(type){case 'orbit':x=Math.cos(a);y=Math.sin(a);z=Math.sin(a);break;case 'ellipse':x=Math.cos(a);y=.55*Math.sin(a);z=Math.sin(a+.8);break;case 'eight':x=Math.sin(a);y=Math.sin(2*a)/2;z=Math.cos(a);break;case 'spiral':{let r=.15+.85*(.5+.5*Math.sin(a/3));x=r*Math.cos(a);y=r*Math.sin(a);z=Math.sin(a/2);break}case 'helix':x=Math.cos(a);y=Math.sin(a);z=(2*((t%1+1)%1)-1);break;case 'trefoil':x=(Math.sin(a)+2*Math.sin(2*a))/3;y=(Math.cos(a)-2*Math.cos(2*a))/3;z=-Math.sin(3*a);break;case 'lorenz':{const f=lorenz[Math.floor(((t%1+1)%1)*(lorenz.length-1))];return f}default:x=Math.sin(3*a+.2);y=Math.sin(2*a);z=Math.sin(5*a+.5)}return [x,y,z]}
 // Precomputed, bounded Lorenz trajectory; normalized independently to [-1,1].
 const lorenz=[];{let x=.1,y=0,z=0;for(let i=0;i<3400;i++){const dt=.006,dx=10*(y-x),dy=x*(28-z)-y,dz=x*y-(8/3)*z;x+=dt*dx;y+=dt*dy;z+=dt*dz;if(i>400&&i%2===0)lorenz.push([x/25,y/30,(z-25)/27].map(q=>clamp(q,-1,1)))}}
@@ -51,8 +54,8 @@ function tick(now){raf=0;if(modal.hidden||document.hidden){stop();return}if(!las
 function ensure(){if(!raf&&!modal.hidden&&!document.hidden&&(run||(visible&&dirty)))raf=requestAnimationFrame(tick)}
 function requestPaint(){dirty=true;history=[];ensure()}
 function setRunning(b){run=b;requestPaint();$('dm-run').textContent=b?'Ⅱ PAUSE PATH':'▶ START PATH';$('dm-run').setAttribute('aria-pressed',String(b));ensure()}
-function open(){priorFocus=document.activeElement;modal.hidden=false;modal.setAttribute('aria-hidden','false');$('dm-close').focus();requestPaint()}
-function close(){stop();modal.hidden=true;modal.setAttribute('aria-hidden','true');priorFocus?.focus?.()}
+function open(){priorFocus=document.activeElement;modal.hidden=false;modal.setAttribute('aria-hidden','false');syncScapeMatrix();$('dm-close').focus();requestPaint()}
+function close(){stop();modal.hidden=true;syncScapeMatrix();modal.setAttribute('aria-hidden','true');priorFocus?.focus?.()}
 function xy(e,el){let r=el.getBoundingClientRect();return [clamp((e.clientX-r.left)/r.width),clamp(1-(e.clientY-r.top)/r.height)]}
 function down(e,kind){if(drag)return;drag={id:e.pointerId,kind,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);if(kind==='pad'||$('dm-interaction').value==='perform'){setRunning(false);let p=xy(e,e.currentTarget);update([p[0],p[1],v[2]]);requestPaint()}}
 function moving(e){if(!drag||e.pointerId!==drag.id)return;if(drag.kind==='geometry'&&$('dm-interaction').value==='rotate'){angleY+=(e.clientX-drag.x)*.009;angleX+=(e.clientY-drag.y)*.009;angleX=clamp(angleX,-1.5,1.5);requestPaint()}else{let p=xy(e,e.currentTarget);update([p[0],p[1],v[2]]);requestPaint()}drag.x=e.clientX;drag.y=e.clientY}
@@ -75,7 +78,7 @@ const contextKey=()=>JSON.stringify([
  typeof currentResonanceSource!=='undefined'?currentResonanceSource:null,
  ...['dbPerformanceMode','dbLayerA','dbLayerB','dbBindingEditTarget'].map(id=>$(id)?.value??null)
 ]);
-function snapshot(ids){return {axes:readAxes(),coords:[...v],values:Object.fromEntries(ids.map(id=>[id,Number($(id).value)]))}}
+function snapshot(ids){return {axes:readAxes(),coords:[...v],values:Object.fromEntries(ids.map(id=>[id,Number($(id)?.value??0)]))}}
 function refreshRecall(){
  if(!previousButton||!currentButton)return;
  previousButton.disabled=!recall||recall.active==='previous';
@@ -104,7 +107,7 @@ if(randomizeButton){
  randomizeButton.addEventListener('click',()=>{
   if(available.length<axes.length)return;
   checkRecallContext();
-  const previous=readAxes(),oldSet=new Set(previous),pool=available.map(([id])=>id).filter(id=>(!id.startsWith('hdParam_')||!window.dbHarmonicDestruction?.isLocked())&&(!rfMappingIds.has(id)||!$(id).disabled)&&(!hsMappingIds.has(id)||!!$(hsSwitch[id])?.checked));
+  const previous=readAxes(),oldSet=new Set(previous),pool=available.map(([id])=>id).filter(id=>!scapeIds.has(id)&&(!id.startsWith('hdParam_')||!window.dbHarmonicDestruction?.isLocked())&&(!rfMappingIds.has(id)||!$(id).disabled)&&(!hsMappingIds.has(id)||!!$(hsSwitch[id])?.checked));
   if(pool.length<axes.length)return;
   for(let i=0;i<axes.length;i++){const k=i+Math.floor(Math.random()*(pool.length-i));[pool[i],pool[k]]=[pool[k],pool[i]]}
   const next=pool.slice(0,axes.length);
@@ -124,12 +127,12 @@ previousButton?.addEventListener('click',()=>recallSlot('previous'));
 currentButton?.addEventListener('click',()=>recallSlot('current'));
 // Manual destination changes start a new comparison; no stale sound/source recall.
 for(const s of axes)s.addEventListener('change',()=>{clearRecall();update(v,true,forceMappingIds.has(s.value)?s.value:null)});
-for(const id of ['dbPerformanceMode','dbLayerA','dbLayerB','dbBindingEditTarget'])$(id)?.addEventListener('change',clearRecall);
+for(const id of ['dbPerformanceMode','dbLayerA','dbLayerB','dbBindingEditTarget'])$(id)?.addEventListener('change',()=>{clearRecall();syncScapeMatrix();});document.addEventListener('click',e=>{if(e.target.closest?.('[data-db-nav],#dbBindingToggle,[data-library-load]'))queueMicrotask(syncScapeMatrix);});
 for(const id of ['dbInitializeSound','openPresetBrowser','dbAtlasHero'])$(id)?.addEventListener('click',clearRecall);
 $('dm-launch').addEventListener('click',checkRecallContext);
 refreshRecall();
 window.dbVisualQuality.observeVisible(canvas,v=>{visible=v;requestPaint()});
  document.addEventListener(window.dbVisualQuality.event,()=>{cache=null;requestPaint()});
  if(typeof ResizeObserver==='function')new ResizeObserver(requestPaint).observe(canvas);
- document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else requestPaint()});window.addEventListener('resize',()=>{if(!modal.hidden)requestPaint()});
+ document.addEventListener('visibilitychange',()=>{syncScapeMatrix();if(document.hidden)stop();else requestPaint()});window.addEventListener('resize',()=>{if(!modal.hidden)requestPaint()});
 })();
