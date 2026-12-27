@@ -1,4 +1,4 @@
-// 18.11a — Resonant Guzheng: seamless articulation and natural tremolo.
+// 18.11b — Resonant Guzheng: straight, audio-clock tremolo timing.
 // No samples, no external dependencies, no changes to existing string engines.
 (()=>{
 'use strict';
@@ -43,14 +43,15 @@ function render(freq,raw,sr=48000){
 const voices=new Set(),contexts=new WeakMap(),MAX=24,CACHE=24;
 // One acoustic buffer per pitch/timbre, shared by all five articulations.
 function getBuffer(ctx,f,s){let cache=contexts.get(ctx);if(!cache){cache=new Map();contexts.set(ctx,cache);}const key=[f.toFixed(4),...ids.filter(k=>!['gzStrength','gzBend'].includes(k)).map(k=>s[k])].join(':');if(cache.has(key)){const b=cache.get(key);cache.delete(key);cache.set(key,b);return b;}const data=render(f,s,ctx.sampleRate),b=ctx.createBuffer(1,data.length,ctx.sampleRate);b.getChannelData(0).set(data);cache.set(key,b);while(cache.size>CACHE)cache.delete(cache.keys().next().value);return b;}
-// A single lookahead clock for all live tremolo voices. No looped audio or catch-up bursts.
-const repeaters=new Set();let repeatTimer=0;
+// Schedule individual plucks on the Web Audio clock, ahead of UI work.
+// A bounded horizon tolerates ordinary mobile main-thread stalls.
+const repeaters=new Set(), REPEAT_LOOKAHEAD=.55, REPEAT_LEAD=.008;let repeatTimer=0;
 function removeRepeater(v){repeaters.delete(v);if(!repeaters.size&&repeatTimer){clearInterval(repeatTimer);repeatTimer=0;}}
 function addRepeater(v){repeaters.add(v);if(!repeatTimer)repeatTimer=setInterval(()=>{for(const r of [...repeaters])r.pump();},18);}
 let warmToken=0,warmKey='';
-function warm(ctx,raw){if(!ctx||ctx.state==='closed'||document.hidden)return;const s=normalize(raw),key=ids.filter(k=>!['gzStrength','gzBend'].includes(k)).map(k=>s[k]).join(':');if(key===warmKey)return;warmKey=key;const token=++warmToken;let i=0;const run=()=>{if(token!==warmToken||document.hidden||ctx.state==='closed'){if(token===warmToken)warmKey='';return;}getBuffer(ctx,hz(notes[i++]),s);if(i<notes.length)queue();};const queue=()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(run);else setTimeout(run,35);};queue();}
+function warm(ctx,raw){if(!ctx||ctx.state==='closed'||document.hidden)return;const s=normalize(raw),key=ids.filter(k=>!['gzStrength','gzBend'].includes(k)).map(k=>s[k]).join(':');if(key===warmKey)return;warmKey=key;const token=++warmToken;let i=0;const run=()=>{if(token!==warmToken||document.hidden||ctx.state==='closed'){if(token===warmToken)warmKey='';return;}if(repeaters.size){setTimeout(run,160);return;}getBuffer(ctx,hz(notes[i++]),s);if(i<notes.length)queue();};const queue=()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(run);else setTimeout(run,35);};queue();}
 function create(ctx,f,raw,velocity=1,onset=null,outputs=[],weight=1){
- if(!ctx||!Number.isFinite(f)||f<30||f>5000)return null;const s=normalize(raw),art=artValue(raw),when=Math.max(ctx.currentTime,Number.isFinite(onset)?onset:0),vel=clamp(Number.isFinite(Number(velocity))?Number(velocity):.75,.01,1);
+ if(!ctx||!Number.isFinite(f)||f<30||f>5000)return null;const s=normalize(raw),art=artValue(raw);let when=Math.max(ctx.currentTime,Number.isFinite(onset)?onset:0);const vel=clamp(Number.isFinite(Number(velocity))?Number(velocity):.75,.01,1);
  const sounding=art===2?Math.min(5000,f*2):f, ratio=sounding/f,buffer=getBuffer(ctx,f,s);
  while(voices.size>=MAX)voices.values().next().value.steal();
  const tone=ctx.createBiquadFilter(),expression=ctx.createGain(),gain=ctx.createGain(),hits=new Set();
@@ -59,22 +60,29 @@ function create(ctx,f,raw,velocity=1,onset=null,outputs=[],weight=1){
  tone.connect(expression);expression.connect(gain);for(const o of new Set(outputs.filter(Boolean)))gain.connect(o);
  const level=(.10+.24*s.gzStrength/100)*Math.pow(vel,.8)*(art===2?.72:art===3?.86:1);
  expression.gain.value=level;gain.gain.value=clamp(weight,0,1);
- let done=false,stopping=false,bend=0,next=when,count=0,repeatUntil=Infinity,releaseAt=Infinity;
  const rate=8+8*s.gzOrnament/100,period=1/rate,offline=typeof ctx.startRendering==='function';
+ // Start the grid AFTER a potentially expensive first-note buffer render and graph setup.
+ // Preserve a future scheduled onset; direct notes get a small audio-quantum lead.
+ if(art===3)when=Math.max(when,ctx.currentTime+(offline?0:REPEAT_LEAD));
+ let done=false,stopping=false,bend=0,next=when,count=0,repeatUntil=Infinity;
  const pitch=()=>ratio*Math.pow(2,bend/12);
  const finish=()=>{if(done)return;done=true;removeRepeater(v);voices.delete(v);for(const h of hits){try{h.src.disconnect();h.env.disconnect();}catch(_){}}hits.clear();for(const node of [tone,expression,gain])try{node.disconnect();}catch(_){};v.onDone?.();};
  function attack(t){if(done||t>=repeatUntil)return;const src=ctx.createBufferSource(),env=ctx.createGain();src.buffer=buffer;src.playbackRate.value=pitch();src.connect(env);env.connect(tone);const h={src,env,t};hits.add(h);let stopAt=null;
-  if(art===3){const a=(count%2?.64:.76)*(1+.035*Math.sin(count*2.31));const tail=Math.min(.34,period*3.2);env.gain.setValueAtTime(a,t);env.gain.exponentialRampToValueAtTime(a*.48,t+period);env.gain.exponentialRampToValueAtTime(.0001,t+tail);stopAt=t+tail+.006;}
+  if(art===3){const a=.72;const tail=Math.min(.34,period*3.2);env.gain.setValueAtTime(a,t);env.gain.exponentialRampToValueAtTime(a*.48,t+period);env.gain.exponentialRampToValueAtTime(.0001,t+tail);stopAt=t+tail+.006;}
   else if(art===1){const tail=.16+.14*(1-s.gzDamping/100);env.gain.setValueAtTime(1,t);env.gain.exponentialRampToValueAtTime(.0001,t+tail);stopAt=t+tail+.008;}
   else if(art===4){const amount=(.25+1.55*s.gzOrnament/100)*s.gzBend/100;src.playbackRate.setValueAtTime(pitch()*Math.pow(2,-amount/12),t);src.playbackRate.setTargetAtTime(pitch(),t+.018,.045+s.gzOrnament*.0009);}
   src.onended=()=>{hits.delete(h);try{src.disconnect();env.disconnect();}catch(_){}if(!hits.size&&(art!==3||stopping))finish();};try{src.start(t);if(stopAt!==null)src.stop(stopAt);}catch(_){hits.delete(h);try{src.disconnect();env.disconnect();}catch(_){}if(!hits.size)finish();}
  }
- function advance(){count++;next+=period*(1+.032*Math.sin(count*2.399));}
- function pump(){if(done)return;if(ctx.state==='closed'){finish();return;}if(ctx.state==='suspended'||ctx.state==='interrupted')return;const now=ctx.currentTime;if(next<now-.02)next=now;const limit=Math.min(now+.075,repeatUntil);while(next<limit){attack(Math.max(now,next));advance();}if(next>=repeatUntil){removeRepeater(v);if(!hits.size&&stopping)finish();}}
- function endRepeat(at){if(done||stopping)return;stopping=true;repeatUntil=at;for(const h of hits)if(h.t>=at)try{h.src.stop(at);}catch(_){};if(!offline&&next<at&&at>ctx.currentTime+.075)return;removeRepeater(v);if(!hits.size)finish();}
+ function advance(){count++;next=when+count*period;}
+ function pump(){if(done)return;if(ctx.state==='closed'){finish();return;}const now=ctx.currentTime;
+  // Never compress overdue plucks or reset the phase. Only a stall exceeding the
+  // entire lookahead can miss a beat; in that case resume at the original grid.
+  if(next<now){count=Math.max(count,Math.ceil((now-when)/period));next=when+count*period;}
+  const limit=Math.min(now+REPEAT_LOOKAHEAD,repeatUntil);while(next<limit){attack(next);advance();}if(next>=repeatUntil){removeRepeater(v);if(!hits.size&&stopping)finish();}}
+ function endRepeat(at){if(done||stopping)return;stopping=true;repeatUntil=at;for(const h of hits)if(h.t>=at)try{h.src.stop(at);}catch(_){};if(!offline&&next<at){pump();if(next<at)return;}removeRepeater(v);if(!hits.size)finish();}
  function stop(at,fast){if(done||(!fast&&stopping))return;const t=fast?ctx.currentTime:Math.max(when+.065,ctx.currentTime,Number.isFinite(at)?at:0);if(art===3&&!fast){endRepeat(Math.max(when+.001,ctx.currentTime,Number.isFinite(at)?at:0));return;}stopping=true;repeatUntil=t;removeRepeater(v);const dur=fast?.018:art===1?.055:.07+(1-s.gzDamping/100)*(.22+s.gzDecay*.003);const p=expression.gain;try{if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);}p.linearRampToValueAtTime(0,t+dur);for(const h of hits)h.src.stop(t+dur+.015);}catch(_){finish();}if(fast)voices.delete(v);if(!hits.size)finish();}
  const v={gain,dbStringVoice:true,gzArt:art,pump,release:at=>stop(at,false),steal:()=>stop(null,true),endRepeat:()=>{if(art===3)endRepeat(ctx.currentTime);},bend:semitones=>{if(!done&&!stopping){bend=clamp(semitones,-.25,2.5);for(const h of hits){const t=Math.max(h.t,ctx.currentTime),p=h.src.playbackRate;p.cancelScheduledValues(t);p.setTargetAtTime(pitch(),t,.012);}}},onDone:null};
- voices.add(v);attack(when);if(done)return null;if(art===3){advance();if(offline){const end=Math.min(ctx.length/ctx.sampleRate,when+30);while(next<end){attack(next);advance();}}else addRepeater(v);}return v;
+ voices.add(v);attack(when);if(done)return null;if(art===3){advance();if(offline){const end=Math.min(ctx.length/ctx.sampleRate,when+30);while(next<end){attack(next);advance();}}else {pump();if(!done&&!stopping)addRepeater(v);}}return v;
 }
 function panic(){warmToken++;warmKey='';for(const v of [...voices])v.steal();}
 function read(){return {...settings,gzArticulation:articulation};}
