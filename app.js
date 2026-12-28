@@ -216,6 +216,18 @@ function mount(){if(document.getElementById('gzPanel'))return;const bow=document
 @media(orientation:landscape) and (min-width:650px){#gzCosmic .wxYin{left:46.27604167%;top:50.11568718%;width:7.50000000%;height:13.32716335%;background-size:1333.33333333% 750.34722222%;background-position:50.02815315% 57.82167645%;}}
 
 #gzCosmic .gzCosmicStatePlaque{box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;max-width:720px;min-height:94px;margin:0 auto 8px;padding:0 6px;border:solid transparent;border-width:clamp(18px,5.5vw,27px) clamp(32px,10vw,56px);border-image:var(--block) 120 145 fill stretch;background-color:#665640;background-clip:padding-box;box-shadow:0 3px 5px #0008;text-align:center}#gzCosmic .gzCosmicStatePlaque .gzCosmicReadout,#gzCosmic .gzCosmicStatePlaque .gzCosmicDesc{box-sizing:border-box;width:100%;margin:0;padding:0;border:0;background:none;box-shadow:none;overflow-wrap:anywhere;text-align:center;font-family:Georgia,serif;color:#fff0cf;text-shadow:0 -1px 1px #1f180f,0 1px 2px #17110b,1px 0 1px #21180f,-1px 0 1px #21180f;line-height:1.25}#gzCosmic .gzCosmicStatePlaque .gzCosmicReadout{font-size:clamp(16px,3.7vw,20px);font-weight:700;letter-spacing:.04em}#gzCosmic .gzCosmicStatePlaque .gzCosmicDesc{font-size:clamp(12px,3vw,14px);font-weight:400;color:#f0dfbd}
+/* 18.14g unified stone flow: remove the last floating feel around the Wu Xing/Bagua/Harmony transition. */
+#gzCosmic{margin-top:8px;}
+#gzCosmic details{display:block;}
+#gzCosmic .gzCosmicBody{padding:10px 10px 12px;margin-top:6px;background:#3a2f25 var(--stone) center/340px 226px repeat;border:3px ridge #6f5a47;box-shadow:inset 0 0 0 2px #231c16,0 2px 6px #0008;}
+#gzCosmic .wxFace{margin-bottom:10px;}
+#gzCosmic h3{display:flex;align-items:center;justify-content:center;gap:6px;max-width:720px;min-height:40px;margin:12px auto 8px;padding:8px 16px;background:#6a5a46 var(--block) center/100% 100%;box-shadow:0 2px 5px #0009;border:0;border-radius:0;color:#32271b;text-shadow:0 -1px 0 #17120d,0 1px 1px #c5b08c;letter-spacing:.08em;}
+#gzCosmic h3 small{color:#473728;font-size:11px;text-shadow:0 -1px 0 #17120d,0 1px 1px #b49d78;}
+#gzCosmic .gzCosmicTrigrams,#gzCosmic .gzCosmicHarmony{background:#3c3026 var(--stone) center/320px 220px repeat;border:2px ridge #715c48;box-shadow:inset 0 0 0 2px #241d16,0 2px 5px #0007;padding:8px;}
+#gzCosmic button.gzCosmicClear{display:flex;align-items:center;justify-content:center;min-height:36px;margin:8px auto 0;padding:7px 18px;background:#6a5a46 var(--block) center/100% 100%;border:0;border-radius:0;color:#2d2318;text-shadow:0 -1px 0 #17120d,0 1px 1px #c5b08c;box-shadow:0 2px 5px #0009;}
+#gzCosmic .gzCosmicStatePlaque{margin-bottom:10px;}
+@media(orientation:landscape) and (min-width:650px){#gzCosmic .gzCosmicBody{padding:10px 12px 14px;}#gzCosmic .gzCosmicTrigrams,#gzCosmic .gzCosmicHarmony{padding:9px 10px;}}
+
 `;document.head.append(style);
  mountCosmic(panel);
  const traceChassis=panel.querySelector('.gzChassis');let traceTimer=0,traceRaf=0,traceVisible=false;
