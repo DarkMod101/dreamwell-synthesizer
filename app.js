@@ -1,4 +1,4 @@
-// 18.16a — Tempo-synced Guzheng sixteenth-note tremolo. Approved chassis preserved.
+// 18.17 — Guzheng optimization: bounded note cache, idle prewarm and voice lifecycle. Approved chassis preserved.
 // No samples, no external dependencies, no changes to existing string engines.
 (()=>{
 'use strict';
@@ -74,18 +74,40 @@ function render(freq,raw,sr=48000){
  return out;
 }
 const scapeKey=s=>s.gzScapeMode?scapeIds.map(k=>s[k]).join(':'):'acoustic';
-const voices=new Set(),contexts=new WeakMap(),MAX=24,CACHE=24;
-// One acoustic buffer per pitch/timbre, shared by all five articulations.
-function getBuffer(ctx,f,s){let cache=contexts.get(ctx);if(!cache){cache=new Map();contexts.set(ctx,cache);}const key=[f.toFixed(4),...ids.filter(k=>!['gzStrength','gzBend'].includes(k)).map(k=>s[k]),scapeKey(s)].join(':');if(cache.has(key)){const b=cache.get(key);cache.delete(key);cache.set(key,b);return b;}const data=render(f,s,ctx.sampleRate),b=ctx.createBuffer(1,data.length,ctx.sampleRate);b.getChannelData(0).set(data);cache.set(key,b);while(cache.size>CACHE)cache.delete(cache.keys().next().value);return b;}
+const voices=new Set(),retiring=new Set(),contexts=new WeakMap(),MAX=24,CACHE=24,CACHE_BYTES=16*1024*1024,MAX_RETIRING=8;
+const timbreIds=ids.filter(k=>k!=='gzStrength'&&k!=='gzBend');
+const timbreKey=s=>[...timbreIds.map(k=>s[k]),scapeKey(s)].join(':');
+const bufferKey=(f,key)=>f.toFixed(4)+':'+key;
+const wallNow=()=>typeof performance!=='undefined'?performance.now():Date.now();
+function cacheFor(ctx){let c=contexts.get(ctx);if(c)return c;c={entries:new Map(),bytes:0,hits:0,misses:0,warmed:0,evictions:0,lastUse:-Infinity,lastPitch:220};contexts.set(ctx,c);if(typeof ctx.addEventListener==='function')ctx.addEventListener('statechange',()=>{if(ctx.state==='closed'){if(warmJob?.ctx===ctx)cancelWarm();for(const v of [...voices,...retiring])if(v.context===ctx)v.dispose();c.entries.clear();c.bytes=0;} });return c;}
+function evict(c,key){const old=c.entries.get(key);if(!old)return;c.entries.delete(key);c.bytes-=old.bytes;c.evictions++;}
+// Foreground requests retain LRU priority. Speculative prewarming may only
+// displace a different timbre, never a currently cached note of its own timbre.
+function getBuffer(ctx,f,s,speculative=false){const c=cacheFor(ctx),timbre=timbreKey(s),key=bufferKey(f,timbre);if(!speculative){c.lastUse=wallNow();c.lastPitch=f;}const existing=c.entries.get(key);if(existing){if(!speculative){c.hits++;c.entries.delete(key);c.entries.set(key,existing);}return existing.buffer;}
+ if(speculative){const same=[...c.entries.values()].filter(e=>e.timbre===timbre);const ceiling=Math.ceil(ctx.sampleRate*(s.gzScapeMode?6.3:4.8))*4;if(same.length>=CACHE||same.reduce((sum,e)=>sum+e.bytes,0)+ceiling>CACHE_BYTES)return null;}else c.misses++;
+ const data=render(f,s,ctx.sampleRate),bytes=data.byteLength;if(speculative&&bytes>CACHE_BYTES)return null;
+ while(c.entries.size>=CACHE||c.bytes+bytes>CACHE_BYTES){const victim=speculative?[...c.entries].find(([,e])=>e.timbre!==timbre)?.[0]:c.entries.keys().next().value;if(victim===undefined)break;evict(c,victim);}
+ if(speculative&&(c.entries.size>=CACHE||c.bytes+bytes>CACHE_BYTES))return null;
+ const buffer=ctx.createBuffer(1,data.length,ctx.sampleRate);buffer.getChannelData(0).set(data);
+ if(bytes<=CACHE_BYTES&&c.entries.size<CACHE&&c.bytes+bytes<=CACHE_BYTES){c.entries.set(key,{buffer,bytes,timbre});c.bytes+=bytes;if(speculative)c.warmed++;}return buffer;
+}
 // Schedule individual plucks on the Web Audio clock, ahead of UI work.
-// A bounded horizon tolerates ordinary mobile main-thread stalls.
 const repeaters=new Set(), REPEAT_LOOKAHEAD=.55, REPEAT_LEAD=.008;let repeatTimer=0;
 function removeRepeater(v){repeaters.delete(v);if(!repeaters.size&&repeatTimer){clearInterval(repeatTimer);repeatTimer=0;}}
 function addRepeater(v){repeaters.add(v);if(!repeatTimer)repeatTimer=setInterval(()=>{for(const r of [...repeaters])r.pump();},18);}
-let warmToken=0,warmKey='';
-function warm(ctx,raw){if(!ctx||ctx.state==='closed'||document.hidden)return;const s=normalizeLeaf(raw),key=[...ids.filter(k=>!['gzStrength','gzBend'].includes(k)).map(k=>s[k]),scapeKey(s)].join(':');if(key===warmKey)return;warmKey=key;const token=++warmToken;let i=0;const run=()=>{if(token!==warmToken||document.hidden||ctx.state==='closed'){if(token===warmToken)warmKey='';return;}if(repeaters.size){setTimeout(run,160);return;}getBuffer(ctx,hz(notes[i++]),s);if(i<notes.length)queue();};const queue=()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(run);else setTimeout(run,35);};queue();}
+let warmJob=null,warmHandle=0,warmKind='';
+function cancelWarm(){if(warmHandle){if(warmKind==='idle'&&typeof cancelIdleCallback==='function')cancelIdleCallback(warmHandle);else if(warmKind==='timer')clearTimeout(warmHandle);}warmHandle=0;warmKind='';warmJob=null;}
+function warm(ctx,raw){if(!ctx||ctx.state==='closed'||document.hidden||typeof ctx.startRendering==='function')return;const s=normalizeLeaf(raw),key=timbreKey(s),c=cacheFor(ctx);if(warmJob?.ctx===ctx&&warmJob.key===key)return;cancelWarm();
+ const pitches=notes.map(hz).sort((a,b)=>Math.abs(Math.log(a/c.lastPitch))-Math.abs(Math.log(b/c.lastPitch)));const job={ctx,key,index:0};warmJob=job;
+ const valid=()=>warmJob===job&&!document.hidden&&ctx.state!=='closed';
+ const later=(ms)=>{warmKind='timer';warmHandle=setTimeout(()=>{warmHandle=0;queue();},ms);};
+ const queue=()=>{if(!valid()){if(warmJob===job)cancelWarm();return;}if(typeof requestIdleCallback==='function'){warmKind='idle';warmHandle=requestIdleCallback(run);}else laterRun();};
+ const laterRun=()=>{warmKind='timer';warmHandle=setTimeout(()=>run(null),70);};
+ function run(deadline){warmHandle=0;if(!valid()){if(warmJob===job)cancelWarm();return;}if(ctx.state!=='running'||repeaters.size||wallNow()-c.lastUse<180||(deadline&&deadline.timeRemaining()<8)){later(180);return;}while(job.index<pitches.length&&c.entries.has(bufferKey(pitches[job.index],key)))job.index++;if(job.index>=pitches.length)return;const f=pitches[job.index++];if(!getBuffer(ctx,f,s,true))return;if(job.index<pitches.length)later(40);}
+ later(180);
+}
 function create(ctx,f,raw,velocity=1,onset=null,outputs=[],weight=1){
- if(!ctx||!Number.isFinite(f)||f<30||f>5000)return null;const s=normalizeLeaf(raw),art=artValue(raw);let when=Math.max(ctx.currentTime,Number.isFinite(onset)?onset:0);const vel=clamp(Number.isFinite(Number(velocity))?Number(velocity):.75,.01,1);
+ if(!ctx||ctx.state==='closed'||!Number.isFinite(f)||f<30||f>5000)return null;const s=normalizeLeaf(raw),art=artValue(raw);let when=Math.max(ctx.currentTime,Number.isFinite(onset)?onset:0);const vel=clamp(Number.isFinite(Number(velocity))?Number(velocity):.75,.01,1);
  const sounding=art===2?Math.min(5000,f*2):f, ratio=sounding/f,buffer=getBuffer(ctx,f,s);
  while(voices.size>=MAX)voices.values().next().value.steal();
  const tone=ctx.createBiquadFilter(),expression=ctx.createGain(),gain=ctx.createGain(),hits=new Set();
@@ -98,9 +120,9 @@ function create(ctx,f,raw,velocity=1,onset=null,outputs=[],weight=1){
  // Start the grid AFTER a potentially expensive first-note buffer render and graph setup.
  // Preserve a future scheduled onset; direct notes get a small audio-quantum lead.
  if(art===3)when=Math.max(when,ctx.currentTime+(offline?0:REPEAT_LEAD));
- let done=false,stopping=false,bend=0,next=when,count=0,repeatUntil=Infinity;
+ let done=false,stopping=false,stealing=false,bend=0,next=when,count=0,repeatUntil=Infinity;
  const pitch=()=>ratio*Math.pow(2,bend/12);
- const finish=()=>{if(done)return;done=true;removeRepeater(v);voices.delete(v);for(const h of hits){try{h.src.disconnect();h.env.disconnect();}catch(_){}}hits.clear();for(const node of [tone,expression,gain])try{node.disconnect();}catch(_){};v.onDone?.();};
+ const finish=()=>{if(done)return;done=true;removeRepeater(v);voices.delete(v);retiring.delete(v);for(const h of hits){try{h.src.disconnect();h.env.disconnect();}catch(_){}}hits.clear();for(const node of [tone,expression,gain])try{node.disconnect();}catch(_){};v.onDone?.();};
  function attack(t){if(done||t>=repeatUntil)return;const src=ctx.createBufferSource(),env=ctx.createGain();src.buffer=buffer;src.playbackRate.value=pitch();src.connect(env);env.connect(tone);const h={src,env,t};hits.add(h);let stopAt=null;
   if(art===3){const a=.72;const tail=Math.min(.34,period*3.2);env.gain.setValueAtTime(a,t);env.gain.exponentialRampToValueAtTime(a*.48,t+Math.min(period,tail*.95));env.gain.exponentialRampToValueAtTime(.0001,t+tail);stopAt=t+tail+.006;}
   else if(art===1){const tail=.16+.14*(1-s.gzDamping/100);env.gain.setValueAtTime(1,t);env.gain.exponentialRampToValueAtTime(.0001,t+tail);stopAt=t+tail+.008;}
@@ -108,14 +130,14 @@ function create(ctx,f,raw,velocity=1,onset=null,outputs=[],weight=1){
   src.onended=()=>{hits.delete(h);try{src.disconnect();env.disconnect();}catch(_){}if(!hits.size&&(art!==3||stopping))finish();};try{src.start(t);if(stopAt!==null)src.stop(stopAt);}catch(_){hits.delete(h);try{src.disconnect();env.disconnect();}catch(_){}if(!hits.size)finish();}
  }
  function advance(){count++;next=when+count*period;}
- function pump(){if(done)return;if(ctx.state==='closed'){finish();return;}const now=ctx.currentTime;
+ function pump(){if(done)return;if(ctx.state==='closed'){finish();return;}if(ctx.state!=='running'&&!offline)return;const now=ctx.currentTime;
   // Never compress overdue plucks or reset the phase. Only a stall exceeding the
   // entire lookahead can miss a beat; in that case resume at the original grid.
   if(next<now){count=Math.max(count,Math.ceil((now-when)/period));next=when+count*period;}
   const limit=Math.min(now+REPEAT_LOOKAHEAD,repeatUntil);while(next<limit){attack(next);advance();}if(next>=repeatUntil){removeRepeater(v);if(!hits.size&&stopping)finish();}}
  function endRepeat(at){if(done||stopping)return;stopping=true;repeatUntil=at;for(const h of hits)if(h.t>=at)try{h.src.stop(at);}catch(_){};if(!offline&&next<at){pump();if(next<at)return;}removeRepeater(v);if(!hits.size)finish();}
- function stop(at,fast){if(done||(!fast&&stopping))return;const t=fast?ctx.currentTime:Math.max(when+.065,ctx.currentTime,Number.isFinite(at)?at:0);if(art===3&&!fast){endRepeat(Math.max(when+.001,ctx.currentTime,Number.isFinite(at)?at:0));return;}stopping=true;repeatUntil=t;removeRepeater(v);const dur=fast?.018:art===1?.055:.07+(1-s.gzDamping/100)*(.22+s.gzDecay*.003);const p=expression.gain;try{if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);}p.linearRampToValueAtTime(0,t+dur);for(const h of hits)h.src.stop(t+dur+.015);}catch(_){finish();}if(fast)voices.delete(v);if(!hits.size)finish();}
- const v={gain,dbStringVoice:true,gzArt:art,pump,release:at=>stop(at,false),steal:()=>stop(null,true),endRepeat:()=>{if(art===3)endRepeat(ctx.currentTime);},bend:semitones=>{if(!done&&!stopping){bend=clamp(semitones,-.25,2.5);for(const h of hits){const t=Math.max(h.t,ctx.currentTime),p=h.src.playbackRate;p.cancelScheduledValues(t);p.setTargetAtTime(pitch(),t,.012);}}},onDone:null};
+ function stop(at,fast){if(done||stealing||(!fast&&stopping))return;if(fast)stealing=true;const t=fast?ctx.currentTime:Math.max(when+.065,ctx.currentTime,Number.isFinite(at)?at:0);if(art===3&&!fast){endRepeat(Math.max(when+.001,ctx.currentTime,Number.isFinite(at)?at:0));return;}stopping=true;repeatUntil=t;removeRepeater(v);const dur=fast?.018:art===1?.055:.07+(1-s.gzDamping/100)*(.22+s.gzDecay*.003);const p=expression.gain;try{if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);}p.linearRampToValueAtTime(0,t+dur);for(const h of hits)h.src.stop(h.t>=t?t:t+dur+.015);}catch(_){finish();}if(fast&&!done){voices.delete(v);retiring.add(v);while(retiring.size>MAX_RETIRING)retiring.values().next().value.dispose();}if(!hits.size)finish();}
+ const v={gain,dbStringVoice:true,gzArt:art,context:ctx,dispose:finish,pump,release:at=>stop(at,false),steal:()=>stop(null,true),endRepeat:()=>{if(art===3)endRepeat(ctx.currentTime);},bend:semitones=>{if(!done&&!stopping){bend=clamp(semitones,-.25,2.5);for(const h of hits){const t=Math.max(h.t,ctx.currentTime),p=h.src.playbackRate;p.cancelScheduledValues(t);p.setTargetAtTime(pitch(),t,.012);}}},onDone:null};
  voices.add(v);attack(when);if(done)return null;if(art===3){advance();if(offline){const end=Math.min(ctx.length/ctx.sampleRate,when+30);while(next<end){attack(next);advance();}}else {pump();if(!done&&!stopping)addRepeater(v);}}return v;
 }
 
@@ -163,7 +185,7 @@ function mountScapes(panel){const el=document.createElement('section');el.id='gz
  for(const b of el.querySelectorAll('[data-scape-key]')){const k=b.dataset.scapeKey;let drag=null;b.addEventListener('pointerdown',e=>{if(e.button>0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,v:scape[k]};b.setPointerCapture(e.pointerId);e.preventDefault();});b.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)scapeChange(k,drag.v+(drag.y-e.clientY+e.clientX-drag.x)*.65);});for(const evt of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(evt,()=>drag=null);b.addEventListener('keydown',e=>{if(!['Home','End','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();scapeChange(k,e.key==='Home'?0:e.key==='End'?100:scape[k]+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1));});b.addEventListener('dblclick',()=>scapeChange(k,scapeDefaults[k]));}scapeSync();}
 function tremoloSync(){const panel=document.getElementById('gzTremoloPanel');if(!panel)return;panel.hidden=articulation!==3;for(const b of panel.querySelectorAll('[data-gz-tremolo]'))b.setAttribute('aria-pressed',String(Number(b.dataset.gzTremolo)===tremolo));const input=panel.querySelector('#gzTremoloTempo');input.value=String(tremoloTempo());input.disabled=tremolo!==16;panel.querySelector('.gztRate').textContent=tremolo===16?'1/16 · '+(tremoloTempo()/15).toFixed(2)+' strokes/sec':'Free · '+(8+8*settings.gzOrnament/100).toFixed(2)+' strokes/sec';}
 function mountTremolo(panel){const el=document.createElement('section');el.id='gzTremoloPanel';el.hidden=true;el.innerHTML='<h3>TREMOLO · RHYTHM</h3><div class="gztModes" role="group" aria-label="Tremolo rate"><button type="button" data-gz-tremolo="0" aria-pressed="false">FREE</button><button type="button" data-gz-tremolo="16" aria-pressed="false">1/16 SYNC</button></div><div class="gztClock"><label>SHARED BPM <input id="gzTremoloTempo" type="number" min="40" max="220" step="1" inputmode="numeric" aria-label="Shared Dream Arpeggiator tempo"></label><span class="gztRate" role="status"></span></div>';panel.append(el);for(const b of el.querySelectorAll('[data-gz-tremolo]'))b.addEventListener('click',()=>{const next=tremoloDivision({gzTremoloDivision:b.dataset.gzTremolo});if(next===tremolo)return;tremolo=next;currentPreset='';sync();document.getElementById('gzPosition')?.dispatchEvent(new Event('input',{bubbles:true}));});el.querySelector('#gzTremoloTempo').addEventListener('change',e=>{const n=Number(e.target.value);if(e.target.value!==''&&Number.isFinite(n))root.dbGuzhengSetTempo?.(clamp(Math.round(n),40,220));tremoloSync();});tremoloSync();}
-function panic(){warmToken++;warmKey='';for(const v of [...voices])v.steal();}
+function panic(){cancelWarm();for(const v of [...voices])v.steal();}
 function read(){return {...settings,gzArticulation:articulation,...scape,gzTremoloDivision:tremolo};}
 function load(p){clearDesign();settings=normalize(p);articulation=artValue(p);scape=normalizeScape(p);tremolo=tremoloDivision(p);const match=recipes.find(r=>ids.every(k=>r.settings[k]===settings[k])&&r.settings.gzArticulation===articulation&&scapeIds.every(k=>r.settings[k]===scape[k])&&r.settings.gzTremoloDivision===tremolo);currentPreset=match?.id||'';sync();}
 function sync(){wxSync();scapeSync();tremoloSync();for(const k of ids){const el=document.getElementById(k);if(el){el.value=settings[k];el.parentElement.querySelector('output').textContent=Math.round(settings[k])+'%';el.parentElement.style.setProperty('--gz-angle',(-135+settings[k]*2.7)+'deg');el.parentElement.querySelector('.gzDial').setAttribute('aria-valuenow',settings[k]);}}const sel=document.getElementById('gzPreset');if(sel)sel.value=currentPreset;const field=document.getElementById('gzArticulation');if(field)field.value=articulation;for(const btn of document.querySelectorAll('[data-gz-art]')){const on=Number(btn.dataset.gzArt)===articulation;btn.setAttribute('aria-pressed',String(on));}const live=document.getElementById('gzLiveArt');if(live)live.hidden=!document.querySelector('#gzPanel:not([hidden])');}
@@ -356,7 +378,7 @@ function mount(){if(document.getElementById('gzPanel'))return;const bow=document
  for(const id of ['dbLibraryEngine','dreamAtlasInstrument']){const el=document.getElementById(id);if(el&&!Array.from(el.options).some(o=>o.value==='guzheng'))el.add(new Option('Guzheng','guzheng'));}
  sync();
 }
-root.dbGuzheng={defaults,ids,notes,recipes,normalize,leafDefaults,normalizeLeaf,scapeIds,render,create,read,load,panic,mount,articulations,sync,warm,createDirect,companionMidi,wuXing,bagua,tremoloSync,diagnostics:()=>({voices:voices.size,max:MAX,cacheEntries:CACHE,repeaters:repeaters.size})};
+root.dbGuzheng={defaults,ids,notes,recipes,normalize,leafDefaults,normalizeLeaf,scapeIds,render,create,read,load,panic,mount,articulations,sync,warm,createDirect,companionMidi,wuXing,bagua,tremoloSync,diagnostics:(ctx)=>{const c=ctx&&contexts.get(ctx);return {voices:voices.size,max:MAX,retiring:retiring.size,repeaters:repeaters.size,cacheEntries:CACHE,cacheBudgetBytes:CACHE_BYTES,cachedEntries:c?.entries.size??null,cachedBytes:c?.bytes??null,cacheHits:c?.hits??null,cacheMisses:c?.misses??null,warmed:c?.warmed??null,evictions:c?.evictions??null,warmPending:!!warmHandle};}};
 })();
 
 var dbBindingReady = false;
