@@ -1,9 +1,14 @@
-// 19.4a Resonant Bells — dedicated Sacred Resonance faceplate; 19.4 tuning and acoustics retained.
+// 19.5 Resonant Bells — Bellscapes and independent Binding/Evolution leaves.
 (()=>{
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const defaults=Object.freeze({bellModel:0,bellHardness:48,bellStrike:40,bellDecay:58,bellBrightness:55,bellInharmonic:15,bellDamping:18,bellThird:3,bellGate:0,bellMallet:0,bellArt:0,bellPressure:50,bellBloom:50,bellDynamics:50});
 const ids=Object.keys(defaults);
+const scapeDefaults=Object.freeze({bellScapeMode:0,bellScapeDistance:35,bellScapeResonance:48,bellScapeShimmer:42,bellScapeMotion:30});
+const scapeIds=Object.keys(scapeDefaults), leafDefaults=Object.freeze({...defaults,...scapeDefaults});
+const scapeLabels={bellScapeMode:'Transformation',bellScapeDistance:'Distance',bellScapeResonance:'Resonance',bellScapeShimmer:'Shimmer',bellScapeMotion:'Motion'};
+const scapeNames=['Authentic','Celestial','Astral'];
+function normalizeScape(raw={}){return Object.fromEntries(scapeIds.map(k=>{const v=raw[k]!=null&&Number.isFinite(Number(raw[k]))?Number(raw[k]):scapeDefaults[k];return [k,k==='bellScapeMode'?clamp(Math.round(v/50)*50,0,100):clamp(Math.round(v),0,100)];}));}
 // [frequency ratio, relative strike amplitude, relative decay time]. Illustrative acoustic models, not measured instruments.
 const models=[
  ['Bianzhong',2.0,[[1,1,1],[2.03,.36,.48],[2.71,.22,.33],[3.96,.13,.23],[5.14,.10,.14],[6.72,.06,.08]]],
@@ -16,7 +21,7 @@ const models=[
  ['Crystal bell',5.4,[[1,1,1],[1.004,.28,.9],[2.32,.25,.61],[3.91,.17,.4],[6.16,.09,.22],[9.29,.04,.10]]]
 ];
 const labels={bellModel:'Bell family',bellHardness:'Mallet hardness',bellStrike:'Strike position',bellDecay:'Ring duration',bellBrightness:'Brilliance',bellInharmonic:'Metal irregularity',bellDamping:'Damping',bellThird:'Bianzhong side interval',bellGate:'Release behavior',bellMallet:'Mallet material',bellArt:'Articulation',bellPressure:'Rubbing pressure',bellBloom:'Gong bloom',bellDynamics:'Strike dynamics'};
-function normalize(p={}){const n={};for(const k of ids){const raw=p[k],v=raw==null?defaults[k]:Number(raw);n[k]=Number.isFinite(v)?v:defaults[k];}for(const k of ids)n[k]=clamp(Math.round(n[k]),0,100);n.bellModel=clamp(n.bellModel,0,models.length-1);n.bellThird=n.bellThird===4?4:3;n.bellGate=n.bellGate?1:0;n.bellMallet=clamp(n.bellMallet,0,4);n.bellArt=clamp(n.bellArt,0,2);if(n.bellArt===1&&n.bellModel!==3||n.bellArt===2&&n.bellModel!==5)n.bellArt=0;return n;}
+function normalize(p={}){const n={};for(const k of ids){const raw=p[k],v=raw==null?defaults[k]:Number(raw);n[k]=Number.isFinite(v)?v:defaults[k];}for(const k of ids)n[k]=clamp(Math.round(n[k]),0,100);n.bellModel=clamp(n.bellModel,0,models.length-1);n.bellThird=n.bellThird===4?4:3;n.bellGate=n.bellGate?1:0;n.bellMallet=clamp(n.bellMallet,0,4);n.bellArt=clamp(n.bellArt,0,2);if(n.bellArt===1&&n.bellModel!==3||n.bellArt===2&&n.bellModel!==5)n.bellArt=0;return {...n,...normalizeScape(p)};}
 let settings=normalize(), active=new Set(), studioStop=()=>{}, studioSync=()=>{};
 // Each material changes the contact time, spectral excitation and energy transfer.
 // Native reproduces the exact 19.0 modal strike. Felt, wood, leather and metal are approximations.
@@ -30,7 +35,27 @@ function plan(frequency,raw,velocity=1,sampleRate=48000,side=false){const s=norm
  if(rub){amplitude=a*(i<2?1:Math.pow(.32+.42*pressure,high)*Math.pow(.65+.70*bright,high)*(.65+.35*Math.abs(Math.cos((i+1)*Math.PI*pos*.72))));attack=(.38+1.15*(1-pressure))*(1+i*.12);}
  if(bloom){attack=(.018+.075*bloomAmount)+(i/Math.max(1,partials.length-1))**1.5*(.20+1.8*bloomAmount);amplitude*=1+high*.26*bloomAmount;}
  modes.push({f,amplitude,t60,attack});}
- const sum=modes.reduce((a,m)=>a+m.amplitude,0)||1;for(const m of modes)m.amplitude=m.amplitude/sum*.22*Math.pow(vel,.72+(dynamics-.5)*1.1)*(rub?.46+.54*pressure:mat[3]);return {name,modes,base,rub,bloom};}
+ const sum=modes.reduce((a,m)=>a+m.amplitude,0)||1;for(const m of modes)m.amplitude=m.amplitude/sum*.22*Math.pow(vel,.72+(dynamics-.5)*1.1)*(rub?.46+.54*pressure:mat[3]);const result={name,modes,base,rub,bloom};return s.bellScapeMode?scapePlan(result,s,sampleRate):result;}
+// Bell-specific modal transformation. The fundamental stays fixed; upper modes stretch,
+// bloom and beat against nearby partials. The same plan feeds native rolls and single strikes.
+function scapePlan(q,s,rate){
+ const astral=s.bellScapeMode===100,d=s.bellScapeDistance/100,r=s.bellScapeResonance/100,h=s.bellScapeShimmer/100,m=s.bellScapeMotion/100;
+ const original=q.modes,energy=original.reduce((a,x)=>a+x.amplitude,0),modes=original.map((x,i)=>{
+  const high=Math.max(0,Math.log2(x.f/q.base));
+  return {...x,amplitude:x.amplitude*Math.exp(-d*high*.46),attack:Math.min(q.rub?4:2.5,x.attack+(q.rub?.15:.012)*d+(astral?.11:.035)*d*i),t60:clamp(x.t60*(1+r*(astral?1.5:.8)),.08,18)};
+ });
+ const anchor=original.find(x=>Math.abs(x.f/q.base-1)<.02)||original[0];
+ if(anchor&&energy>0){
+  const add=(f,a,attack,t60)=>{if(a>1e-8&&f>=14&&f<rate*.45)modes.push({f,amplitude:a,attack,t60:clamp(t60,.08,18)});};
+  // Slow beating is genuine frequency interference, not a JS animation or repeated notes.
+  add(anchor.f*(1+(astral?.008:.003)*m),energy*m*.12,Math.max(anchor.attack,q.rub?.8:.045+d*.12),anchor.t60*(1+r));
+  add(anchor.f*(astral?2.618:2),energy*h*(astral?.22:.13),Math.max(anchor.attack,q.rub?1.3:.09+d*.25),anchor.t60*(.55+r*1.25));
+  if(astral)add(anchor.f*3.14159*(1-.003*m),energy*h*.10,Math.max(anchor.attack,q.rub?1.8:.18+d*.35),anchor.t60*(.4+r));
+ }
+ const sum=modes.reduce((a,x)=>a+x.amplitude,0)||1;
+ const level=energy*(1-d*.18);for(const x of modes)x.amplitude*=level/sum;
+ return {...q,modes};
+}
 function create(ctx,frequency,raw,velocity=1,when=null,outputs=[],weight=1,side=false){if(!Number.isFinite(frequency)||frequency<15||frequency>12000||ctx.state==='closed'||!outputs.some(Boolean))return null;const p=normalize(raw),q=plan(frequency,p,velocity,ctx.sampleRate,side);if(!q.modes.length||q.modes.every(m=>m.amplitude<=0))return null;
  // Immediately retire the oldest voice at the cap. No cached buffers, JS audio timers, or per-sample JS.
  while(active.size>=voiceLimit){const old=[...active].find(v=>!v.dbBellRoll)||[...active][0];if(!old)return null;if(old.steal)old.steal();else old.dispose?.();active.delete(old);}
@@ -47,7 +72,7 @@ const rollCaches=new WeakMap(), rollCacheLimit=6*1024*1024;
 const rollWeights=[1,.96,1.025,.98];
 function prepareRoll(ctx,frequency,raw,velocity,side,period){
  const p=normalize(raw),rate=ctx.sampleRate,step=Math.max(1,Math.round(period*rate));
- const key=JSON.stringify([frequency,p,velocity,!!side,step]);let cache=rollCaches.get(ctx);
+ const key=JSON.stringify([frequency,p.bellScapeMode?p:{...p,...scapeDefaults},velocity,!!side,step]);let cache=rollCaches.get(ctx);
  if(!cache){cache={items:new Map(),bytes:0};rollCaches.set(ctx,cache);}
  if(cache.items.has(key)){const a=cache.items.get(key);cache.items.delete(key);cache.items.set(key,a);return a;}
  const q=plan(frequency,p,velocity,rate,side);if(!q.modes.length||q.rub)return null;
@@ -103,7 +128,7 @@ recipes.push(...[
  ['bellMetalChimes','Chimes · Silver Sparks',6,{bellMallet:4,bellHardness:75,bellBrightness:72,bellDecay:39},'Bright metallic attack for clear melodic accents']
 ].map(([id,name,bellModel,patch,description])=>({id,name,settings:normalize({bellModel,...patch}),description})));
 const selectorIds=['bellModel','bellThird','bellGate','bellMallet','bellArt'];
-function sync(){const panel=document.getElementById('bellPanel');if(!panel)return;for(const k of ids){const el=panel.querySelector('#'+k);if(el){el.value=settings[k];const output=el.parentElement.querySelector('output');if(output)output.textContent=settings[k]+'%';const dial=el.parentElement.querySelector('.bellDial');if(dial){dial.style.setProperty('--bell-progress',settings[k]*2.7+'deg');dial.style.setProperty('--bell-angle',(-135+settings[k]*2.7)+'deg');dial.setAttribute('aria-valuenow',settings[k]);dial.querySelector('span').textContent=settings[k]+'%';}}}const side=panel.querySelector('[data-bell-side]');if(side)side.hidden=settings.bellModel!==0;panel.querySelector('#bellThird').parentElement.hidden=settings.bellModel!==0;const art=panel.querySelector('#bellArt');for(const o of art.options)o.disabled=Number(o.value)===1&&settings.bellModel!==3||Number(o.value)===2&&settings.bellModel!==5;panel.querySelector('#bellPressure').parentElement.hidden=settings.bellArt!==1;panel.querySelector('#bellBloom').parentElement.hidden=settings.bellArt!==2;panel.querySelector('#bellMallet').parentElement.hidden=settings.bellArt===1;panel.querySelector('#bellHardness').parentElement.hidden=settings.bellArt===1;panel.querySelector('[data-bell-center]').textContent=settings.bellArt===1?'HOLD TO RUB · C4':settings.bellArt===2?'STRIKE GONG · C4':'STRIKE CENTER · C4';studioSync();}
+function sync(){const panel=document.getElementById('bellPanel');if(!panel)return;for(const k of ids){const el=panel.querySelector('#'+k);if(el){el.value=settings[k];const output=el.parentElement.querySelector('output');if(output)output.textContent=settings[k]+'%';const dial=el.parentElement.querySelector('.bellDial');if(dial){dial.style.setProperty('--bell-progress',settings[k]*2.7+'deg');dial.style.setProperty('--bell-angle',(-135+settings[k]*2.7)+'deg');dial.setAttribute('aria-valuenow',settings[k]);dial.querySelector('span').textContent=settings[k]+'%';}}}syncScapes(panel);const side=panel.querySelector('[data-bell-side]');if(side)side.hidden=settings.bellModel!==0;panel.querySelector('#bellThird').parentElement.hidden=settings.bellModel!==0;const art=panel.querySelector('#bellArt');for(const o of art.options)o.disabled=Number(o.value)===1&&settings.bellModel!==3||Number(o.value)===2&&settings.bellModel!==5;panel.querySelector('#bellPressure').parentElement.hidden=settings.bellArt!==1;panel.querySelector('#bellBloom').parentElement.hidden=settings.bellArt!==2;panel.querySelector('#bellMallet').parentElement.hidden=settings.bellArt===1;panel.querySelector('#bellHardness').parentElement.hidden=settings.bellArt===1;panel.querySelector('[data-bell-center]').textContent=settings.bellArt===1?'HOLD TO RUB · C4':settings.bellArt===2?'STRIKE GONG · C4':'STRIKE CENTER · C4';studioSync();}
 function read(){return {...settings};}function load(p){studioStop();settings=normalize(p);sync();}
 function mount(){if(document.getElementById('bellPanel'))return;const anchor=document.getElementById('gzPanel'),nav=document.querySelector('[data-db-nav="guzheng"]');if(!anchor||!nav)return;
  const n=document.createElement('button');n.type='button';n.className=nav.className;n.dataset.dbNav='bells';n.textContent='♬  BELLS';nav.after(n);
@@ -213,8 +238,30 @@ function mount(){if(document.getElementById('bellPanel'))return;const anchor=doc
  center.addEventListener('click',e=>{if(settings.bellArt!==1){globalThis.dbBellTouch?.(false);return;}if(e.detail===0&&!rubbing){const v=globalThis.dbBellTouch?.(false);v?.release(v.context.currentTime+1.6);}});
  new MutationObserver(()=>{if(panel.hidden)stopRub();}).observe(panel,{attributes:true,attributeFilter:['hidden']});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRub();});
  panel.querySelector('#bellArt').addEventListener('input',stopRub);panel.querySelector('#bellModel').addEventListener('input',stopRub);
- panel.querySelector('[data-bell-side]').addEventListener('click',()=>globalThis.dbBellTouch?.(true));panel.querySelector('[data-bell-damp]').addEventListener('click',()=>{studioStop();stopRub();for(const v of [...active])v.steal();});panel.querySelector('[data-bell-library]').addEventListener('click',()=>globalThis.dbBellOpenLibrary?.());panel.querySelector('[data-bell-reset]').addEventListener('click',()=>{stopRub();load(defaults);panel.querySelector('#bellModel').dispatchEvent(new Event('input',{bubbles:true}));});mountStudio(panel);sync();}
+ panel.querySelector('[data-bell-side]').addEventListener('click',()=>globalThis.dbBellTouch?.(true));panel.querySelector('[data-bell-damp]').addEventListener('click',()=>{studioStop();stopRub();for(const v of [...active])v.steal();});panel.querySelector('[data-bell-library]').addEventListener('click',()=>globalThis.dbBellOpenLibrary?.());panel.querySelector('[data-bell-reset]').addEventListener('click',()=>{stopRub();load(defaults);panel.querySelector('#bellModel').dispatchEvent(new Event('input',{bubbles:true}));});mountStudio(panel);mountScapes(panel);sync();}
  
+
+function syncScapes(panel){const root=panel.querySelector('.bellScapes');if(!root)return;for(const b of root.querySelectorAll('[data-bscape-mode]'))b.setAttribute('aria-pressed',String(Number(b.dataset.bscapeMode)===settings.bellScapeMode));for(const b of root.querySelectorAll('[data-bscape-key]')){const k=b.dataset.bscapeKey,v=settings[k];b.style.setProperty('--bell-progress',v*2.7+'deg');b.style.setProperty('--bell-angle',(-135+v*2.7)+'deg');b.setAttribute('aria-valuenow',String(v));b.querySelector('span').textContent=v+'%';}root.querySelector('.bscapeState').textContent=['Original acoustic resonance · processing bypassed','Luminous harmonic bloom · distant metallic resonance','Inharmonic shimmer · slowly beating spectral modes'][settings.bellScapeMode/50];}
+function mountScapes(panel){const root=document.createElement('details');root.className='bellScapes';root.open=true;root.innerHTML=`<summary><span class="bscapeOrb" aria-hidden="true"><i></i></span><strong>BELLSCAPES</strong><small>CELESTIAL · ASTRAL RESONANCE</small></summary><div class="bscapeBody"><div class="bscapeModes" role="group" aria-label="Bellscape transformation">${scapeNames.map((n,i)=>`<button type="button" data-bscape-mode="${i*50}" aria-pressed="false">${n}</button>`).join('')}</div><div class="bscapeState" role="status"></div><div class="bscapeGrid">${scapeIds.slice(1).map(k=>`<label>${scapeLabels[k]}<button type="button" class="bellDial" role="slider" data-bscape-key="${k}" aria-label="Bellscape ${scapeLabels[k]}" aria-valuemin="0" aria-valuemax="100"><span></span></button></label>`).join('')}</div><button type="button" class="bscapeReset">RESTORE ACOUSTIC</button></div>`;
+ const sacred=panel.querySelector('.bellSacred');(sacred||panel.querySelector('.bellStudioMount')).after(root);
+ const change=(k,v)=>{settings=normalize({...settings,[k]:v});syncScapes(panel);const marker=panel.querySelector('#bellModel');marker?.dispatchEvent(new Event('change',{bubbles:true}));};
+ for(const b of root.querySelectorAll('[data-bscape-mode]'))b.addEventListener('click',()=>change('bellScapeMode',Number(b.dataset.bscapeMode)));
+ for(const b of root.querySelectorAll('[data-bscape-key]')){const k=b.dataset.bscapeKey;let drag=null;b.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,v:settings[k]};});b.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)change(k,drag.v+(drag.y-e.clientY+e.clientX-drag.x)*.65);});for(const t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,()=>drag=null);b.addEventListener('keydown',e=>{if(!['Home','End','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();change(k,e.key==='Home'?0:e.key==='End'?100:settings[k]+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1));});b.addEventListener('dblclick',()=>change(k,scapeDefaults[k]));}
+ root.querySelector('.bscapeReset').addEventListener('click',()=>{settings=normalize({...settings,...scapeDefaults});syncScapes(panel);panel.querySelector('#bellModel')?.dispatchEvent(new Event('change',{bubbles:true}));});
+ const css=document.createElement('style');css.textContent=`
+ #bellPanel#bellPanel .bellScapes{margin:14px 0 16px;padding:8px;border:3px ridge #9075a5;border-radius:18px;background:radial-gradient(ellipse at 50% 0,#34223e 0,#17111e 38%,#100f15 76%);box-shadow:inset 0 0 0 2px #1b1422,0 5px 12px #000a;color:#f4e0bd;overflow:hidden}
+ #bellPanel#bellPanel .bellScapes summary{list-style:none;cursor:pointer;display:flex;align-items:center;flex-direction:column;gap:4px;padding:16px 6px 14px;border:1px solid #ae8a62;border-radius:12px;background:radial-gradient(ellipse at 50% 30%,#67408b55,transparent 60%),repeating-linear-gradient(115deg,#aaa0 0 8px,#ae90d00a 9px 10px),#15121a;box-shadow:inset 0 0 0 2px #292131;text-align:center;position:relative}
+ #bellPanel#bellPanel .bellScapes summary::-webkit-details-marker{display:none}#bellPanel#bellPanel .bellScapes summary::after{content:'⌄';position:absolute;right:12px;bottom:10px;color:#e0c49a}#bellPanel#bellPanel .bellScapes[open] summary::after{content:'⌃'}
+ #bellPanel#bellPanel .bellScapes summary strong{font:700 clamp(19px,5.4cqw,30px) Georgia,serif;letter-spacing:.13em;color:#f1d4a5;text-shadow:0 2px 2px #000}#bellPanel#bellPanel .bellScapes summary small{font:600 clamp(9px,2.7cqw,12px) Georgia,serif;letter-spacing:.13em;margin:0;color:#c4a9d7}
+ #bellPanel#bellPanel .bscapeOrb{display:block;width:64px;aspect-ratio:1;border-radius:50%;border:2px solid #bda0d5;background:radial-gradient(circle,#f6e6ff 0 4%,#a05dde 6%,#59358c 15%,#241536 35%,#0d0b16 58%,#6c4a91 60%,#100e18 65%);box-shadow:0 0 14px #bc71ee66,inset 0 0 10px #000;position:relative}#bellPanel#bellPanel .bscapeOrb i{position:absolute;inset:9%;border:1px solid #cba6f6;border-radius:50%;transform:rotate(-32deg) scaleY(.45);box-shadow:0 0 6px #c385ff}
+ #bellPanel#bellPanel .bscapeBody{padding:10px 0 2px}#bellPanel#bellPanel .bscapeModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#bellPanel#bellPanel .bscapeModes button,#bellPanel#bellPanel .bscapeReset{min-width:0;min-height:42px;margin:0;padding:6px 3px;border:1px solid #9b815e;border-radius:7px;background:linear-gradient(#34313b,#121117 55%,#27232f)!important;color:#eedbbd;font:700 clamp(10px,3cqw,14px) Georgia,serif;box-shadow:inset 0 0 0 1px #100e12;overflow-wrap:anywhere}#bellPanel#bellPanel .bscapeModes button[aria-pressed=true]{border-color:#e4bcff;box-shadow:inset 0 0 10px #ad5ef277,0 0 5px #bd7ae8;color:#fff3ff}
+ #bellPanel#bellPanel .bscapeState{padding:10px 4px;text-align:center;color:#cbb4d9;font:italic 12px Georgia,serif;min-height:36px}#bellPanel#bellPanel .bscapeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:8px 3px;background:repeating-radial-gradient(ellipse at center,#977da112 0 1px,transparent 2px 13px);border:1px solid #766080;border-radius:12px}
+ #bellPanel#bellPanel .bscapeGrid label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;margin:0;padding:10px 3px 18px;border:0;background:transparent!important;box-shadow:none;font:700 clamp(12px,3cqw,16px) Georgia,serif;text-transform:uppercase;color:#e8d3ba}
+ #bellPanel#bellPanel .bscapeGrid .bellDial{margin:0 auto 12px;touch-action:none;width:clamp(56px,19cqw,92px);height:auto;aspect-ratio:1}#bellPanel#bellPanel .bscapeGrid .bellDial span{color:#e6cfae}#bellPanel#bellPanel .bscapeReset{display:block;width:100%;margin:9px auto 0}#bellPanel#bellPanel .bellScapes :focus-visible{outline:2px solid #e9b8ff;outline-offset:2px}
+ @media(orientation:landscape) and (min-width:650px){#bellPanel#bellPanel .bellScapes{max-width:760px;margin:16px auto}#bellPanel#bellPanel .bscapeGrid{grid-template-columns:repeat(4,minmax(0,1fr))}#bellPanel#bellPanel .bscapeGrid .bellDial{width:clamp(54px,10cqw,92px)}}
+ `;document.head.append(css);syncScapes(panel);
+}
+
 // 19.2 — local performance preferences, never overwrite sound presets.
 const rackScales={pentatonic:[0,2,4,7,9,12,14,16,19,21],chromatic:Array.from({length:12},(_,i)=>i),minor:[0,3,5,7,10,12,15,17,19,22],in:[0,1,5,7,8,12,13,17,19,20],yo:[0,2,5,7,9,12,14,17,19,21]};
 // 19.4: rack-only pitch mapping. Root stays at its equal-tempered frequency (A4=440 reference grid).
@@ -265,7 +312,7 @@ function mountStudio(panel){
  root.querySelector('[data-bs-stop]').addEventListener('click',()=>{stopAll(true);for(const v of [...active])v.steal();});new MutationObserver(()=>{if(panel.hidden)stopAll(true);}).observe(panel,{attributes:true,attributeFilter:['hidden']});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll(true);});window.addEventListener('blur',()=>stopAll(true));syncStudio();
 }
 
- globalThis.dbBells={defaults,ids,labels,models,recipes,mallets,articulations,normalize,plan,create,panic,read,load,mount,rollPeriod,rackScales,sacredPitch,sacredCompanion,sacredRatios,prepareRoll,createRoll,diagnostics:()=>({voices:active.size,limit:voiceLimit})};
+ globalThis.dbBells={defaults:leafDefaults,ids:[...ids,...scapeIds],labels:{...labels,...scapeLabels},scapeIds,scapeNames,models,recipes,mallets,articulations,normalize,plan,create,panic,read,load,mount,rollPeriod,rackScales,sacredPitch,sacredCompanion,sacredRatios,prepareRoll,createRoll,diagnostics:()=>({voices:active.size,limit:voiceLimit})};
 })();
 
 // 18.17 — Guzheng optimization: bounded note cache, idle prewarm and voice lifecycle. Approved chassis preserved.
@@ -20883,8 +20930,9 @@ const dbStringScapeNames=['Transformation','Distance','Resonance','Dream Fusion'
 for(const prefix of ['rs','bow']){for(let i=0;i<dbStringScapeFields.length;i++)dbStringBindingFields.push([prefix+'Scape'+dbStringScapeFields[i],'Stringscapes · '+dbStringScapeNames[i]]);['Distance','Resonance','Atmosphere'].forEach((f,i)=>dbStringBindingFields.push([prefix+'ScapeRoute'+f,'Nexus Matrix '+'XYZ'[i]+' → '+f]));}
 dbStringBindingFields.push(['bowFamily','Instrument'],['bowArticulation','Articulation'],['bowPressure','Bow Pressure'],['bowSpeed','Bow Speed'],['bowPosition','Contact Position'],['bowBody','Wooden Body'],['bowVibrato','Vibrato'],['bowRelease','Release'],['bowAstralMix','Astral Fusion'],['bowAstralCharacter','Spectral Character'],['bowAstralMotion','Harmonic Motion']);
 dbStringBindingFields.push(...globalThis.dbGuzheng.ids.map((id,i)=>[id,'Guzheng · '+['Pluck position','Pluck strength','Brightness','Body resonance','Sympathetic resonance','Decay','Damping','Pitch bend','Ornament response'][i]]),['gzArticulation','Guzheng · Articulation'],['gzTremoloDivision','Guzheng · Tremolo rate'],...globalThis.dbGuzheng.scapeIds.map((id,i)=>[id,'Guzheng Stringscapes · '+['Transformation','Distance','Resonance','Atmosphere','Motion'][i]]));
+dbStringBindingFields.push(...globalThis.dbBells.ids.map(id=>[id,'Bells · '+globalThis.dbBells.labels[id]]));
 const dbGuzhengLeafAPI={defaults:globalThis.dbGuzheng.leafDefaults,normalize:globalThis.dbGuzheng.normalizeLeaf};
-function dbStringLeafAPI(patch){return patch?.engine==='guitar'?globalThis.dbResonantStrings:patch?.engine==='bowed'?globalThis.dbBowedStrings:patch?.engine==='guzheng'?dbGuzhengLeafAPI:null;}
+function dbStringLeafAPI(patch){return patch?.engine==='guitar'?globalThis.dbResonantStrings:patch?.engine==='bowed'?globalThis.dbBowedStrings:patch?.engine==='guzheng'?dbGuzhengLeafAPI:patch?.engine==='bells'?globalThis.dbBells:null;}
 function dbStringLeafOverrides(patch,raw){const api=dbStringLeafAPI(patch);if(!api||!raw||typeof raw!=='object'||Array.isArray(raw))return {};const valid={};for(const [id] of dbStringBindingFields){if(!Object.hasOwn(api.defaults,id)||!Object.hasOwn(raw,id))continue;const v=raw[id];if(id==='rsFusionTable'?typeof v==='string':typeof v==='number'&&Number.isFinite(v))valid[id]=v;}const normalized=api.normalize({...patch.settings,...valid});return Object.fromEntries(Object.keys(valid).map(id=>[id,normalized[id]]));}
 let dbStringBindingUI=null;
 function dbStringBindingBank(side){
@@ -20922,16 +20970,22 @@ function dbStringBindingReadout(){
 function dbStringBindingInit(){
  const host=document.querySelector('#dbBindingStudio .db-bind-middle');if(!host||dbStringBindingUI)return;
  const details=document.createElement('details');details.className='db169-string-editor';details.hidden=true;
- const summary=document.createElement('summary');summary.textContent='RESONANT STRINGS · BOWED · GUZHENG · LEAF EDITOR';details.append(summary);
+ const summary=document.createElement('summary');summary.textContent='RESONANT INSTRUMENTS · LEAF EDITOR';details.append(summary);
  const select=document.createElement('select');select.setAttribute('aria-label','Select independent string source');details.append(select);
  const fields=document.createElement('div');fields.className='db169-string-controls';details.append(fields);
  const controls={};dbStringBindingUI={details,select,controls,targets:[]};
  for(const [id,name] of dbStringBindingFields){
-  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),isSelect=['rsFusionEnabled','rsFusionTable','rsFusionScan','rsScapeMode','bowScapeMode','bowFamily','bowArticulation','gzScapeMode','gzArticulation','gzTremoloDivision'].includes(id),input=document.createElement(isSelect?'select':'input');
+  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),isSelect=['rsFusionEnabled','rsFusionTable','rsFusionScan','rsScapeMode','bowScapeMode','bowFamily','bowArticulation','gzScapeMode','gzArticulation','gzTremoloDivision','bellScapeMode','bellModel','bellThird','bellGate','bellMallet','bellArt'].includes(id),input=document.createElement(isSelect?'select':'input');
   caption.textContent=name+' ';caption.append(output);input.setAttribute('aria-label',name);
   if(id==='rsFusionTable'){input.dataset.waveformNavigator='table';globalThis.dbResonantStrings.fusionTableOptions(input);}
   else if(id==='rsFusionEnabled'){input.add(new Option('Off','0'));input.add(new Option('On','100'));}
   else if(id==='rsFusionScan'){globalThis.dbResonantStrings.fusionModes.forEach((m,i)=>input.add(new Option(m,i)));}
+  else if(id==='bellScapeMode'){globalThis.dbBells.scapeNames.forEach((m,i)=>input.add(new Option(m,i*50)));}
+  else if(id==='bellModel'){globalThis.dbBells.models.forEach((m,i)=>input.add(new Option(m[0],i)));}
+  else if(id==='bellMallet'){globalThis.dbBells.mallets.forEach((m,i)=>input.add(new Option(m[0],i)));}
+  else if(id==='bellArt'){globalThis.dbBells.articulations.forEach((m,i)=>input.add(new Option(m,i)));}
+  else if(id==='bellThird'){input.add(new Option('Minor third',3));input.add(new Option('Major third',4));}
+  else if(id==='bellGate'){input.add(new Option('Natural ring',0));input.add(new Option('Damp on release',1));}
   else if(id.endsWith('ScapeMode')){['Authentic','Cinematic','Interdimensional'].forEach((m,i)=>input.add(new Option(m,i*50)));}
   else if(id==='gzArticulation'){globalThis.dbGuzheng.articulations.forEach((m,i)=>input.add(new Option(m,i)));}
   else if(id==='gzTremoloDivision'){input.add(new Option('Free',0));input.add(new Option('1/16 Sync',16));}
@@ -20942,7 +20996,7 @@ function dbStringBindingInit(){
   input.addEventListener('input',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t||!Object.hasOwn(dbStringLeafAPI(t.patch).defaults,id))return;const bank=dbStringBindingBank(t.side);const leaf=bank.leaves[t.index]||(bank.leaves[t.index]={});leaf[id]=id==='rsFusionTable'?input.value:Number(input.value);output.textContent=input.tagName==='SELECT'?input.selectedOptions[0]?.textContent||'':id.startsWith('rsFusion')?globalThis.dbResonantStrings.fusionValue(id,leaf[id]):input.value+'%';if(id.startsWith('rsFusion')&&dbStringBindingPatch(t.patch,t.side,t.index).settings.rsFusionEnabled)globalThis.dbPrepareStringFusion(true);dbStoreBinding();dbRefreshLoadedSound();});
  }
  const reset=document.createElement('button');reset.type='button';reset.textContent='RESET THIS LEAF';reset.addEventListener('click',()=>{const t=dbStringBindingUI.targets.find(t=>t.key===select.value);if(!t)return;delete dbStringBindingBank(t.side).leaves[t.index];dbStringBindingReadout();dbStoreBinding();dbRefreshLoadedSound();});details.append(reset);
- const note=document.createElement('small');note.textContent='Independent guitar, bowed-string or Guzheng tone and Stringscapes. Edits are saved locally per source and included in Evolutions; newly played notes use the edits, held notes keep ringing.';details.append(note);
+ const note=document.createElement('small');note.textContent='Independent strings, Guzheng and Bells tone and soundscapes. Edits are saved locally per source and included in Evolutions; newly played notes use the edits, held notes keep ringing.';details.append(note);
  select.addEventListener('change',dbStringBindingReadout);host.append(details);dbStringBindingPaint();
 }
 function dbStringBindingReset(){for(const side of ['A','B'])dbStringBindingEdits[side]={selection:null,leaves:{}};}
@@ -21480,7 +21534,7 @@ function dbAttachEcho(ctx, entry, patch) {
 }
 function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null, performanceVelocity=1) {
     if (!patch) return null;
-    if(patch.engine==='bells'){const ctx=getAudioContext(),voice=globalThis.dbBells.create(ctx,frequency,patch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);return voice?{engine:'bells',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
+    if(patch.engine==='bells'){const bellPatch=dbStringBindingPatch(patch,side,leafIndex);const ctx=getAudioContext(),voice=globalThis.dbBells.create(ctx,frequency,bellPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);return voice?{engine:'bells',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
 
     if(patch.engine==='guzheng'){
         const stringPatch=dbStringBindingPatch(patch,side,leafIndex);
