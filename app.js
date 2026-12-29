@@ -1,4 +1,5 @@
-// 19.6a Resonant Bells — 16 DreamWalker sequence variants; unchanged acoustic engine and chassis.
+// 19.7 Resonant Bells — bounded retiring voices, zero-end fades, context cleanup and roll cache reuse.
+// Acoustic modal models, roll rendering, 78 presets and approved chassis unchanged.
 (()=>{
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -28,6 +29,27 @@ let settings=normalize(), active=new Set(), studioStop=()=>{}, studioSync=()=>{}
 const mallets=[['Native',1,1,1],['Felt',.63,2.8,.92],['Wood',1.13,.68,1.02],['Leather',.83,1.6,.97],['Metal',1.42,.40,1.06]];
 const articulations=['Natural strike','Sustained bowl rub','Gong bloom'];
 const voiceLimit=/Android/i.test(globalThis.navigator?.userAgent||'')?14:18;
+// Retiring voices remain tracked until their audio nodes actually finish. Never hard-cut a
+// sounding voice simply to make space; under exceptional overload, decline a new strike.
+const retiring=new Set(),retireLimit=4,watchedContexts=new WeakSet();
+function reserveModal(){
+ if(active.size<voiceLimit)return true;
+ if(retiring.size>=retireLimit)return false;
+ let old=null;for(const v of active){if(!v.dbBellRoll){old=v;break;}}if(!old)old=active.values().next().value;
+ if(!old)return false;
+ active.delete(old);retiring.add(old);old.steal();return true;
+}
+function watchContext(ctx){
+ if(watchedContexts.has(ctx))return;watchedContexts.add(ctx);
+ if(typeof ctx.addEventListener!=='function')return;
+ const onState=()=>{if(ctx.state!=='closed')return;for(const set of [active,retiring])for(const v of [...set])if(v.context===ctx)v.hardCleanup();rollCaches.delete(ctx);ctx.removeEventListener?.('statechange',onState);};
+ ctx.addEventListener('statechange',onState);
+}
+// A finite ramp reaches digital silence before disconnection. No residual gain at stop.
+function fadeGate(param,t,d){
+ if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(t);else{param.cancelScheduledValues(t);param.setValueAtTime(1,t);}
+ param.linearRampToValueAtTime(0,t+d);
+}
 function plan(frequency,raw,velocity=1,sampleRate=48000,side=false){const s=normalize(raw);const [name,decay,partials]=models[s.bellModel];const hard=s.bellHardness/100,bright=s.bellBrightness/100,pos=s.bellStrike/100,vel=clamp(Number.isFinite(velocity)?velocity:1,0,1);const base=frequency*(s.bellModel===0&&side?2**(s.bellThird/12):1);const scale=(.30+1.45*s.bellDecay/100)*(1-.82*s.bellDamping/100)*Math.pow(clamp(261.626/base,.25,4),.24);const modes=[],rub=s.bellArt===1,bloom=s.bellArt===2,pressure=s.bellPressure/100,bloomAmount=s.bellBloom/100,dynamics=s.bellDynamics/100,mat=mallets[s.bellMallet];
  for(let i=0;i<partials.length;i++){const [r,a,d]=partials[i];const f=base*r*(r>1.01?1+(s.bellInharmonic-15)/1000*Math.log2(r):1);if(f<14||f>sampleRate*.45)continue;const high=Math.max(0,Math.log2(r));const excitation=(.45+.55*Math.abs(Math.cos((i+1)*Math.PI*pos*.72)))*Math.pow(.55+hard*.7+bright*.45+vel*.18,high);let amplitude=a*excitation*(side&&s.bellModel===0&&i>0?1.13:1);let t60=clamp(decay*d*scale,.08,18);let attack=s.bellModel===5?.012+i*.003:(.0008+.008*(1-hard))*(1+high*.12);
  if(s.bellMallet&&!rub){amplitude*=Math.pow(mat[1],high);attack*=mat[2];}
@@ -58,23 +80,28 @@ function scapePlan(q,s,rate){
 }
 function create(ctx,frequency,raw,velocity=1,when=null,outputs=[],weight=1,side=false){if(!Number.isFinite(frequency)||frequency<15||frequency>12000||ctx.state==='closed'||!outputs.some(Boolean))return null;const p=normalize(raw),q=plan(frequency,p,velocity,ctx.sampleRate,side);if(!q.modes.length||q.modes.every(m=>m.amplitude<=0))return null;
  // Immediately retire the oldest voice at the cap. No cached buffers, JS audio timers, or per-sample JS.
- while(active.size>=voiceLimit){const old=[...active].find(v=>!v.dbBellRoll)||[...active][0];if(!old)return null;if(old.steal)old.steal();else old.dispose?.();active.delete(old);}
+ if(!reserveModal())return null;watchContext(ctx);
  const start=Math.max(ctx.currentTime+.001,Number.isFinite(when)?when:0),gate=ctx.createGain(),gain=ctx.createGain();gate.gain.value=1;gain.gain.value=clamp(Number.isFinite(weight)?weight:1,0,1);gate.connect(gain);for(const out of new Set(outputs.filter(Boolean)))gain.connect(out);
  const nodes=[];let done=false,remaining=q.modes.length,stopAt=Infinity;const friction=q.rub?ctx.createGain():null;if(friction)friction.gain.value=1;
- const v={gain,dbStringVoice:true,dbBellVoice:true,context:ctx,frequency,onDone:null,setRubMotion(amount){if(!friction||done||stopAt!==Infinity)return;const t=ctx.currentTime;friction.gain.setTargetAtTime(clamp(Number.isFinite(amount)?amount:1,.18,1.65),t,.045);},release(at){const t=Math.max(ctx.currentTime,Number.isFinite(at)?at:0);if(t<start&&Number.isFinite(at)){finish(true);return;}if(q.rub)choke(at,p.bellGate?.095:.62+1.75*p.bellDecay/100*(1-.72*p.bellDamping/100));else if(p.bellGate)choke(at,.09);},steal(){choke(null,.045);},dispose(){choke(null,.06);}};
- function finish(force=false){if(done)return;done=true;active.delete(v);for(const {o,g} of nodes){o.onended=null;if(force)try{o.stop(ctx.currentTime+.04);}catch(_){}try{o.disconnect();g.disconnect();}catch(_){}}try{friction?.disconnect();gate.disconnect();gain.disconnect();}catch(_){}v.onDone?.();}
- function choke(at,fade){if(done)return;const t=Math.max(ctx.currentTime,Number.isFinite(at)?at:0);if(t>=stopAt)return;stopAt=t;const end=t+fade;if(typeof gate.gain.cancelAndHoldAtTime==='function')gate.gain.cancelAndHoldAtTime(t);else{gate.gain.cancelScheduledValues(t);gate.gain.setValueAtTime(1,t);}gate.gain.setTargetAtTime(0,t,Math.max(.01,fade*.28));for(const {o} of nodes)try{o.stop(Math.min(end+.02,o.dbEnd));}catch(_){} }
+ const v={gain,dbStringVoice:true,dbBellVoice:true,context:ctx,frequency,onDone:null,setRubMotion(amount){if(!friction||done||stopAt!==Infinity)return;const t=ctx.currentTime;friction.gain.setTargetAtTime(clamp(Number.isFinite(amount)?amount:1,.18,1.65),t,.045);},release(at){const t=Math.max(ctx.currentTime,Number.isFinite(at)?at:0);if(t<start&&Number.isFinite(at)){finish(true);return;}if(q.rub)choke(at,p.bellGate?.095:.62+1.75*p.bellDecay/100*(1-.72*p.bellDamping/100));else if(p.bellGate)choke(at,.09);},steal(){choke(null,.045);},dispose(){choke(null,.06);},hardCleanup(){finish(true);}};
+ function finish(force=false){if(done)return;done=true;active.delete(v);retiring.delete(v);for(const {o,g} of nodes){o.onended=null;if(force)try{o.stop(ctx.currentTime);}catch(_){}try{o.disconnect();g.disconnect();}catch(_){}}try{friction?.disconnect();gate.disconnect();gain.disconnect();}catch(_){}v.onDone?.();}
+ function choke(at,fade){if(done)return;const t=Math.max(ctx.currentTime,Number.isFinite(at)?at:0);if(t>=stopAt)return;if(t<start){finish(true);return;}stopAt=t;const end=t+fade;fadeGate(gate.gain,t,fade);for(const {o} of nodes)try{o.stop(Math.min(end+.012,o.dbEnd));}catch(_){} }
  active.add(v);try{if(friction)friction.connect(gate);for(const m of q.modes){const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=m.f;g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(m.amplitude,start+m.attack);if(q.rub){g.gain.setValueAtTime(m.amplitude,start+30);g.gain.linearRampToValueAtTime(0,start+30.15);}else{g.gain.exponentialRampToValueAtTime(Math.max(1e-8,m.amplitude*.001),start+m.attack+m.t60);g.gain.linearRampToValueAtTime(0,start+m.attack+m.t60+.008);}o.connect(g);g.connect(friction||gate);nodes.push({o,g});o.onended=()=>{try{o.disconnect();g.disconnect();}catch(_){}if(--remaining===0)finish();};o.dbEnd=q.rub?start+30.16:start+m.attack+m.t60+.01;o.start(start);o.stop(o.dbEnd);}}catch(e){finish(true);throw e;}return v;}
 
 // 19.2a — render short modal strikes once per roll configuration, then let Web Audio
 // repeat a seamless four-strike cycle. No JS repeat timers or oscillator churn.
-const rollCaches=new WeakMap(), rollCacheLimit=6*1024*1024;
+const rollCaches=new WeakMap(), rollCacheLimit=6*1024*1024,rollEntryLimit=64;
 const rollWeights=[1,.96,1.025,.98];
 function prepareRoll(ctx,frequency,raw,velocity,side,period){
  const p=normalize(raw),rate=ctx.sampleRate,step=Math.max(1,Math.round(period*rate));
- const key=JSON.stringify([frequency,p.bellScapeMode?p:{...p,...scapeDefaults},velocity,!!side,step]);let cache=rollCaches.get(ctx);
- if(!cache){cache={items:new Map(),bytes:0};rollCaches.set(ctx,cache);}
- if(cache.items.has(key)){const a=cache.items.get(key);cache.items.delete(key);cache.items.set(key,a);return a;}
+ if(ctx.state==='closed'||!Number.isFinite(frequency)||frequency<15||frequency>12000||!Number.isFinite(period)||period<.03||period>.76||p.bellArt===1)return null;
+ // Gate controls release, not the rendered strike. Pressure is rub-only; bloom is gong-only.
+ // A side/third setting matters only for dual-tone Bianzhong. Preserve exact velocity and pitch.
+ const keyPatch={...p,...(!p.bellScapeMode?scapeDefaults:{}),bellGate:0,bellPressure:defaults.bellPressure,bellBloom:p.bellArt===2?p.bellBloom:defaults.bellBloom,bellThird:p.bellModel===0&&side?p.bellThird:defaults.bellThird};
+ const key=JSON.stringify([frequency,keyPatch,velocity,p.bellModel===0&&!!side,step]);let cache=rollCaches.get(ctx);
+ if(!cache){cache={items:new Map(),bytes:0,hits:0,misses:0,evictions:0};rollCaches.set(ctx,cache);watchContext(ctx);}
+ if(cache.items.has(key)){const a=cache.items.get(key);cache.items.delete(key);cache.items.set(key,a);cache.hits++;return a;}
+ cache.misses++;
  const q=plan(frequency,p,velocity,rate,side);if(!q.modes.length||q.rub)return null;
  // Keep about three overlapping strikes, as in 19.2, but taper all partials before their end.
  const frames=Math.min(step*3,Math.max(2,Math.ceil((Math.max(...q.modes.map(m=>m.attack+m.t60))+.01)*rate)));
@@ -96,7 +123,7 @@ function prepareRoll(ctx,frequency,raw,velocity,side,period){
  // Bound peak for overlapping tails, leaving headroom for simultaneous touches and effects.
  let peak=0;for(let i=0;i<data.length;i++)peak=Math.max(peak,Math.abs(data[i]));const scale=Math.min(.74,.15/Math.max(peak,1e-9));for(let i=0;i<data.length;i++)data[i]*=scale;
  const item={buffer,step,intro,count,loopStart,loopEnd,bankSize,period,rate,scale,peak:peak*scale,bytes:data.byteLength};
- while(cache.items.size&&cache.bytes+item.bytes>rollCacheLimit){const first=cache.items.keys().next().value;cache.bytes-=cache.items.get(first).bytes;cache.items.delete(first);}
+ while(cache.items.size&&(cache.bytes+item.bytes>rollCacheLimit||cache.items.size>=rollEntryLimit)){const first=cache.items.keys().next().value;cache.bytes-=cache.items.get(first).bytes;cache.items.delete(first);cache.evictions++;}
  if(item.bytes<=rollCacheLimit){cache.items.set(key,item);cache.bytes+=item.bytes;}return item;
 }
 function balanceRolls(ctx,newVoice=null){const rolls=[...active].filter(v=>v.dbBellRoll&&v.context===ctx);const level=Math.min(1,4/Math.max(1,rolls.length));for(const v of rolls){if(v===newVoice)v.gain.gain.value=level;else v.gain.gain.setTargetAtTime(level,ctx.currentTime,.025);}}
@@ -111,13 +138,13 @@ function createRoll(ctx,frequency,raw,velocity,period,outputs,side=false){
   const when=t+.004;let frame=(when-start)*speed*rate;if(frame>=loopEnd)frame=loopStart+(frame-loopStart)%(loopEnd-loopStart);const j=Math.min(count-1,Math.max(0,Math.floor(frame/step))),phase=frame-j*step;
   const left=Math.max(0,bankSize-phase);if(left<rate*.004){fadeOut(t,.008);return;}
   released=true;tail=ctx.createBufferSource();tail.buffer=buffer;tail.playbackRate.value=speed;tailGain=ctx.createGain();tailGain.gain.setValueAtTime(0,when);const cross=Math.min(.012,left/(rate*speed)*.5);tailGain.gain.linearRampToValueAtTime(1,when+cross);main.gain.setValueAtTime(1,when);main.gain.linearRampToValueAtTime(0,when+cross);tail.connect(tailGain);tailGain.connect(gate);tail.onended=finish;tail.start(when,(loopEnd+j*bankSize+phase)/rate,left/rate);src.stop(when+cross+.02);stopAt=when+left/(rate*speed);
- },steal(){fadeOut(ctx.currentTime,.05);},dispose(){fadeOut(ctx.currentTime,.07);}};
- function fadeOut(t,d){if(done||t>=stopAt)return;if(t<start){finish();return;}released=true;stopAt=t+Math.max(.045,d);try{if(gate.gain.cancelAndHoldAtTime)gate.gain.cancelAndHoldAtTime(t);else{gate.gain.cancelScheduledValues(t);gate.gain.setValueAtTime(1,t);}gate.gain.setTargetAtTime(0,t,Math.max(.012,d*.28));src.stop(stopAt+.02);tail?.stop(stopAt+.02);}catch(_){finish();}}
- function finish(){if(done)return;done=true;active.delete(v);if(ctx.state!=='closed')balanceRolls(ctx);src.onended=null;if(tail)tail.onended=null;for(const n of [src,tail])if(n)try{n.stop();}catch(_){}for(const n of [src,tail,main,tailGain,gate,gain])try{n?.disconnect();}catch(_){}v.onDone?.();}
+ },steal(){fadeOut(ctx.currentTime,.05);},dispose(){fadeOut(ctx.currentTime,.07);},hardCleanup(){finish();}};
+ function fadeOut(t,d){if(done||t>=stopAt)return;if(t<start){finish();return;}released=true;stopAt=t+Math.max(.045,d);try{fadeGate(gate.gain,t,stopAt-t);src.stop(stopAt+.012);tail?.stop(stopAt+.012);}catch(_){finish();}}
+ function finish(){if(done)return;done=true;active.delete(v);retiring.delete(v);if(ctx.state!=='closed')balanceRolls(ctx);src.onended=null;if(tail)tail.onended=null;for(const n of [src,tail])if(n)try{n.stop();}catch(_){}for(const n of [src,tail,main,tailGain,gate,gain])try{n?.disconnect();}catch(_){}v.onDone?.();}
  src.onended=()=>{if(!tail)finish();};active.add(v);balanceRolls(ctx,v);try{src.start(start);}catch(e){finish();throw e;}return v;
 }
 
-function panic(){studioStop();for(const v of [...active])v.dispose();}
+function panic(){studioStop();for(const v of [...active,...retiring])v.dispose();}
 const recipes=models.map(([name],i)=>({id:'bellFoundation'+i,name:name+' · Foundation',settings:normalize({bellModel:i,...[{bellDecay:42},{bellHardness:34,bellDecay:72},{bellHardness:18,bellDecay:80},{bellHardness:24,bellDecay:75},{bellDecay:65},{bellHardness:64,bellStrike:62},{bellHardness:66,bellDecay:45},{bellHardness:48,bellBrightness:78}][i]}),description:['Focused dual-tone bronze','Deep rounded ceremonial ring','Low prolonged temple resonance','Struck bowl with slow beating','Hum, prime, tierce, quint and nominal','Expanding inharmonic metallic strike','Bright melodic tube-like chimes','Clear glasslike ringing'][i]}));
 recipes.push(...[
  ['bellFeltCathedral','Cathedral · Velvet Toll',4,{bellMallet:1,bellHardness:26,bellDecay:78,bellBrightness:42},'Soft felt toll with dark, long resonance'],
@@ -242,7 +269,7 @@ function mount(){if(document.getElementById('bellPanel'))return;const anchor=doc
  center.addEventListener('click',e=>{if(settings.bellArt!==1){globalThis.dbBellTouch?.(false);return;}if(e.detail===0&&!rubbing){const v=globalThis.dbBellTouch?.(false);v?.release(v.context.currentTime+1.6);}});
  new MutationObserver(()=>{if(panel.hidden)stopRub();}).observe(panel,{attributes:true,attributeFilter:['hidden']});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRub();});
  panel.querySelector('#bellArt').addEventListener('input',stopRub);panel.querySelector('#bellModel').addEventListener('input',stopRub);
- panel.querySelector('[data-bell-side]').addEventListener('click',()=>globalThis.dbBellTouch?.(true));panel.querySelector('[data-bell-damp]').addEventListener('click',()=>{studioStop();stopRub();for(const v of [...active])v.steal();});panel.querySelector('[data-bell-library]').addEventListener('click',()=>globalThis.dbBellOpenLibrary?.());panel.querySelector('[data-bell-reset]').addEventListener('click',()=>{stopRub();load(defaults);panel.querySelector('#bellModel').dispatchEvent(new Event('input',{bubbles:true}));});mountStudio(panel);mountScapes(panel);sync();}
+ panel.querySelector('[data-bell-side]').addEventListener('click',()=>globalThis.dbBellTouch?.(true));panel.querySelector('[data-bell-damp]').addEventListener('click',()=>{studioStop();stopRub();for(const v of [...active,...retiring])v.steal();});panel.querySelector('[data-bell-library]').addEventListener('click',()=>globalThis.dbBellOpenLibrary?.());panel.querySelector('[data-bell-reset]').addEventListener('click',()=>{stopRub();load(defaults);panel.querySelector('#bellModel').dispatchEvent(new Event('input',{bubbles:true}));});mountStudio(panel);mountScapes(panel);sync();}
  
 
 function syncScapes(panel){const root=panel.querySelector('.bellScapes');if(!root)return;for(const b of root.querySelectorAll('[data-bscape-mode]'))b.setAttribute('aria-pressed',String(Number(b.dataset.bscapeMode)===settings.bellScapeMode));for(const b of root.querySelectorAll('[data-bscape-key]')){const k=b.dataset.bscapeKey,v=settings[k];b.style.setProperty('--bell-progress',v*2.7+'deg');b.style.setProperty('--bell-angle',(-135+v*2.7)+'deg');b.setAttribute('aria-valuenow',String(v));b.querySelector('span').textContent=v+'%';}root.querySelector('.bscapeState').textContent=['Original acoustic resonance · processing bypassed','Luminous harmonic bloom · distant metallic resonance','Inharmonic shimmer · slowly beating spectral modes'][settings.bellScapeMode/50];}
@@ -330,10 +357,10 @@ function mountStudio(panel){
  harmonySelect.addEventListener('change',e=>{stopAll();harmony=e.target.value;syncSacred();});
  root.querySelector('[data-bs-sacred-reset]').addEventListener('click',()=>{stopAll();tonic=0;tuning='equal';harmony='solo';scale='pentatonic';scaleSelect.value=scale;draw();syncSacred();});root.querySelector('[data-bs-octave]').addEventListener('change',e=>{octave=Number(e.target.value);draw();});roll.addEventListener('change',e=>{stopAll();division=Number(e.target.value);syncSacred();});const tempo=root.querySelector('[data-bs-tempo]');tempo.addEventListener('change',()=>{bpm=clamp(Math.round(Number(tempo.value)||120),40,220);tempo.value=bpm;stopAll();});
  const shared=Number(globalThis.dbGuzhengTempo?.());if(Number.isFinite(shared)&&shared>=40&&shared<=220){bpm=Math.round(shared);tempo.value=bpm;}
- root.querySelector('[data-bs-stop]').addEventListener('click',()=>{stopAll(true);for(const v of [...active])v.steal();});new MutationObserver(()=>{if(panel.hidden)stopAll(true);}).observe(panel,{attributes:true,attributeFilter:['hidden']});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll(true);});window.addEventListener('blur',()=>stopAll(true));syncStudio();
+ root.querySelector('[data-bs-stop]').addEventListener('click',()=>{stopAll(true);for(const v of [...active,...retiring])v.steal();});new MutationObserver(()=>{if(panel.hidden)stopAll(true);}).observe(panel,{attributes:true,attributeFilter:['hidden']});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll(true);});window.addEventListener('blur',()=>stopAll(true));syncStudio();
 }
 
- globalThis.dbBells={defaults:leafDefaults,ids:[...ids,...scapeIds],labels:{...labels,...scapeLabels},scapeIds,scapeNames,models,recipes,mallets,articulations,normalize,plan,create,panic,read,load,mount,rollPeriod,rackScales,sacredPitch,sacredCompanion,sacredRatios,prepareRoll,createRoll,diagnostics:()=>({voices:active.size,limit:voiceLimit})};
+ globalThis.dbBells={defaults:leafDefaults,ids:[...ids,...scapeIds],labels:{...labels,...scapeLabels},scapeIds,scapeNames,models,recipes,mallets,articulations,normalize,plan,create,panic,read,load,mount,rollPeriod,rackScales,sacredPitch,sacredCompanion,sacredRatios,prepareRoll,createRoll,diagnostics:(ctx)=>{const c=ctx&&rollCaches.get(ctx);return {voices:active.size,retiring:retiring.size,limit:voiceLimit,retireLimit,rollCache:c?{entries:c.items.size,bytes:c.bytes,hits:c.hits,misses:c.misses,evictions:c.evictions}:null,rollCacheLimit,rollEntryLimit};}};
 })();
 
 // 18.17 — Guzheng optimization: bounded note cache, idle prewarm and voice lifecycle. Approved chassis preserved.
