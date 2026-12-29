@@ -1,3 +1,44 @@
+// 20.0 Resonant Egypt — independent acoustic-inspired string, wind and rattle voices.
+(()=>{
+'use strict';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const models=['Arched harp','Lyre','Long-necked lute','Reed flute','Ceremonial trumpet','Sistrum'];
+const defaults=Object.freeze({egyptModel:0,egyptBrightness:50,egyptBody:55,egyptDecay:50,egyptPosition:38,egyptBreath:40,egyptDamping:18,egyptExpression:40});
+const ids=Object.keys(defaults),labels={egyptModel:'Instrument',egyptBrightness:'Brilliance',egyptBody:'Body resonance',egyptDecay:'Decay / release',egyptPosition:'Contact position',egyptBreath:'Breath / rattle',egyptDamping:'Damping',egyptExpression:'Expression'};
+function normalize(p={}){return Object.fromEntries(ids.map(k=>[k,clamp(Math.round(p[k]!=null&&Number.isFinite(Number(p[k]))?Number(p[k]):defaults[k]),0,k==='egyptModel'?5:100)]));}
+let settings=normalize();const active=new Set(),retiring=new Set(),noiseCache=new WeakMap(),watched=new WeakSet();const limit=/Android/i.test(globalThis.navigator?.userAgent||'')?12:16;
+// Mode amplitudes are acoustic design approximations, not measurements of ancient instruments.
+function plan(f,raw={},velocity=1,rate=48000){const s=normalize(raw),m=s.egyptModel,b=s.egyptBrightness/100,body=s.egyptBody/100,d=s.egyptDamping/100,dec=s.egyptDecay/100,pos=.075+s.egyptPosition*.0039,breath=s.egyptBreath/100,expr=s.egyptExpression/100,v=clamp(Number.isFinite(velocity)?velocity:1,0,1);let modes=[],noise=0,noiseFreq=1400,noiseQ=.8,sustain=m===3||m===4,attack=.012,release=.12,duration=1;
+const add=(freq,amp,life,a=attack)=>{if(freq>=18&&freq<rate*.44&&Math.abs(amp)>.0001)modes.push({f:freq,amp:Math.abs(amp),life,attack:a});};
+if(m<=2){const length=[3.2,1.9,1.15][m]*(.38+dec*1.25)*(1-.73*d)*Math.pow(clamp(220/f,.3,3),.18);duration=length;attack=[.005,.003,.002][m];release=.10+dec*.14;const count=[10,9,12][m];for(let h=1;h<=count;h++){const node=Math.sin(Math.PI*h*pos)/Math.sin(Math.PI*pos);const shape=Math.pow(h,-([1.65,1.30,.97][m]-.6*b))*Math.exp(-h*(.055+.16*d));const loss=1+Math.pow(h-1,1.14)*(.18+.32*(1-b)+d*.4);const resonance=1+body*.48*Math.exp(-Math.pow(Math.log2(f*h/[420,620,850][m]),2)*1.6);add(f*h*Math.sqrt(1+[.000008,.000025,.000045][m]*(h*h-1)),node*shape*resonance,length/loss);}
+if(m===1)add(f*1.004,body*.16,length*.7,.014);if(m===2)add(f*2.006,expr*.13,length*.53,.009);noise=[.012,.025,.055][m]*(.5+b);noiseFreq=[2400,3100,3800][m];}
+else if(sustain){attack=(m===3?.052:.032)*(1.45-expr*.7);release=.045+dec*.29;duration=40;const harmonics=m===3?[1,.24,.42,.08,.15,.045,.06,.02]:[1,.76,.65,.48,.36,.25,.16,.10,.06,.035];harmonics.forEach((a,i)=>{const h=i+1;add(f*h,a*Math.pow(.62+.62*b+v*.14,h-1)*(1+body*.27*Math.exp(-Math.pow(Math.log2(f*h/(m===3?1100:1750)),2))),duration,attack*(1+i*.14));});noise=(m===3?.045:.019)*(.3+breath*1.3);noiseFreq=clamp(f*(m===3?3.2:5),350,4500);noiseQ=m===3?1.0:1.8;}
+else{duration=(.24+dec*.85)*(1-.62*d);attack=.0025;release=.06;[1,1.37,2.24,3.17,4.85,6.34,8.12].forEach((r,i)=>add(clamp(f*2.4,280,2600)*r,[.36,.23,.43,.31,.19,.12,.07][i]*Math.pow(.7+b*.65,i*.42),duration/(1+i*.28),.002+i*.0015));noise=.14*(.3+breath*1.1);noiseFreq=1800+b*4400;noiseQ=.65;}
+const sum=modes.reduce((a,x)=>a+x.amp,0)||1,level=(m===5?.14:.21)*Math.pow(v,.7);for(const x of modes)x.amp=x.amp/sum*level;noise*=Math.pow(v,.8)*(m<=2?.45:1);return {m,modes,noise,noiseFreq,noiseQ,sustain,attack,release,duration,expr,velocity:v};}
+function noiseBuffer(ctx){let buf=noiseCache.get(ctx);if(buf)return buf;buf=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*1.3),ctx.sampleRate);const a=buf.getChannelData(0);let seed=0x5d31b243;for(let i=0;i<a.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;a[i]=(seed/4294967296*2-1);}noiseCache.set(ctx,buf);return buf;}
+function create(ctx,f,raw,velocity=1,when=null,outputs=[],weight=1){if(!ctx||ctx.state==='closed'||!Number.isFinite(f)||f<20||f>8000||!outputs.some(Boolean))return null;const q=plan(f,raw,velocity,ctx.sampleRate);if(!q.modes.length||q.velocity<=0)return null;if(active.size>=limit){if(retiring.size>=3)return null;const oldest=active.values().next().value;active.delete(oldest);retiring.add(oldest);oldest.steal();}if(!watched.has(ctx)){watched.add(ctx);ctx.addEventListener?.('statechange',()=>{if(ctx.state==='closed'){for(const v of [...active,...retiring])if(v.context===ctx)v.dispose();noiseCache.delete(ctx);}});}
+const t=Math.max(ctx.currentTime+.002,Number.isFinite(when)?when:0),gate=ctx.createGain(),gain=ctx.createGain(),nodes=[],sources=[];let finished=false,stopAt=t+(q.sustain?40:q.duration)+.10,remaining=0,released=false;gain.gain.value=clamp(Number.isFinite(weight)?weight:1,0,1);gate.gain.setValueAtTime(1,t);gate.connect(gain);for(const o of new Set(outputs.filter(Boolean)))gain.connect(o);const voice={gain,dbStringVoice:true,dbEgyptVoice:true,context:ctx,onDone:null,release(at){if(q.sustain)fade(at,q.release);else if(Number.isFinite(at)&&at<t)fade(at,.015);},steal(){fade(null,.025);},dispose:finish};
+function finish(){if(finished)return;finished=true;for(const src of sources){src.onended=null;try{src.stop();}catch(_){}}for(const n of [...nodes,gate,gain])try{n.disconnect();}catch(_){}active.delete(voice);retiring.delete(voice);voice.onDone?.();}
+function start(src){sources.push(src);remaining++;src.onended=()=>{if(--remaining===0)finish();};src.start(t);src.stop(stopAt);}
+function fade(at,d){if(finished||released)return;released=true;const now=Math.max(ctx.currentTime,Number.isFinite(at)?at:0);if(now<t){finish();return;}if(now>=stopAt)return;const end=Math.min(stopAt,now+d);const p=gate.gain;p.cancelScheduledValues(now);p.setValueAtTime(1,now);p.linearRampToValueAtTime(0,end);stopAt=end+.006;for(const src of sources)try{src.stop(stopAt);}catch(_){} }
+for(const x of q.modes){const o=ctx.createOscillator(),a=ctx.createGain();nodes.push(o,a);o.frequency.value=x.f;o.type='sine';a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(x.amp,t+x.attack);if(!q.sustain){const end=t+Math.max(x.attack+.012,x.life);a.gain.exponentialRampToValueAtTime(.000001,end);a.gain.linearRampToValueAtTime(0,end+.004);}else{a.gain.setValueAtTime(x.amp,t+39.8);a.gain.linearRampToValueAtTime(0,t+40);}o.connect(a);a.connect(gate);start(o);}
+if(q.noise>.0001){const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),a=ctx.createGain();nodes.push(src,filter,a);src.buffer=noiseBuffer(ctx);src.loop=true;filter.type='bandpass';filter.frequency.value=Math.min(ctx.sampleRate*.42,q.noiseFreq);filter.Q.value=q.noiseQ;a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(q.noise,t+q.attack);if(!q.sustain){const end=t+(q.m===5?q.duration*.65:.055);a.gain.exponentialRampToValueAtTime(.000001,Math.max(end,t+q.attack+.005));}else{a.gain.setValueAtTime(q.noise,t+39.8);a.gain.linearRampToValueAtTime(0,t+40);}src.connect(filter);filter.connect(a);a.connect(gate);start(src);}
+active.add(voice);return voice;}
+function panic(){for(const v of [...active,...retiring])v.steal();}
+const recipes=[
+ ['nileHarp','Nile at First Light',0,'ancientWorlds','Soft rounded harp plucks',{egyptBrightness:35,egyptDecay:73,egyptBody:75}],['lotusHarp','Lotus Garden',0,'neverEndingFields','Bright delicate cascading harp',{egyptBrightness:80,egyptPosition:22,egyptDecay:54}],
+ ['thebesLyre','Lyre of Thebes',1,'ancientWorlds','Open resonant lyre melody',{egyptBody:77,egyptExpression:63}],['caravanLyre','Caravan at Dusk',1,'ancientWorlds','Short rhythmic lyre plucks',{egyptDamping:58,egyptBrightness:69,egyptDecay:28}],
+ ['riverLute','Riverbank Lute',2,'ancientWorlds','Warm articulate lute lead',{egyptBrightness:39,egyptPosition:66}],['desertLute','Across the Red Land',2,'ancientWorlds','Dry bright picked ostinato',{egyptBrightness:84,egyptDamping:55,egyptPosition:18}],
+ ['reedFlute','Breath of the Nile',3,'ancientWorlds','Soft airy sustained reed tone',{egyptBreath:74,egyptBrightness:25,egyptExpression:30}],['twilightReed','Reeds at Twilight',3,'houseOfMemories','Focused plaintive wind lead',{egyptBreath:25,egyptBrightness:64,egyptDecay:72}],
+ ['royalTrumpet','Royal Procession',4,'ancientWorlds','Bright sustained ceremonial brass',{egyptBrightness:74,egyptExpression:75,egyptBreath:31}],['distantTrumpet','Call Across the Desert',4,'ancientWorlds','Rounded distant brass calls',{egyptBrightness:24,egyptBody:70,egyptDecay:72}],
+ ['sacredSistrum','Festival Sistrum',5,'ancientWorlds','Bright metallic rhythmic accents',{egyptBreath:83,egyptBrightness:81,egyptDecay:36}],['sandSistrum','Starlit Ceremony',5,'celestialDreams','Soft shimmering rattle',{egyptBreath:50,egyptBrightness:34,egyptDecay:82}]
+].map(([id,name,egyptModel,realm,description,p])=>({id,name,realm,description,settings:normalize({egyptModel,...p})}));
+function sync(){const root=document.getElementById('egyptPanel');if(!root)return;for(const k of ids){const el=root.querySelector('#'+k);el.value=settings[k];const o=el.parentElement.querySelector('output');if(o)o.textContent=settings[k]+'%';}root.querySelector('.egyptHint').textContent=settings.egyptModel<=2?'Plucked string · natural decay':settings.egyptModel<=4?'Sustained wind · hold a key to play':'Metallic rattle · strike or sequence';}
+function read(){return {...settings};}function load(p){settings=normalize(p);sync();}
+function mount(){if(document.getElementById('egyptPanel'))return;const anchor=document.getElementById('bellPanel'),nav=document.querySelector('[data-db-nav="bells"]');if(!anchor||!nav)return;const b=document.createElement('button');b.type='button';b.className=nav.className;b.dataset.dbNav='egypt';b.textContent='♬ EGYPT';nav.after(b);const va=document.querySelector('button[data-voice="bells"]');if(va){const v=document.createElement('button');v.type='button';v.className=va.className;v.dataset.voice='egypt';v.textContent='EGYPT';v.addEventListener('click',()=>globalThis.dbEgyptSelect?.());va.after(v);}for(const id of ['dbLibraryEngine','dreamAtlasInstrument']){const e=document.getElementById(id);if(e)e.add(new Option('Resonant Egypt','egypt'));}const p=document.createElement('section');p.id='egyptPanel';p.hidden=true;p.innerHTML=`<header><strong>RESONANT EGYPT</strong><small>RESONANCE OF THE NILE · ACOUSTIC FOUNDATION</small></header><label>Instrument<select id="egyptModel">${models.map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></label><p class="egyptHint"></p><div class="egyptFields">${ids.slice(1).map(k=>`<label>${labels[k]} <output></output><input id="${k}" type="range" min="0" max="100" step="1"></label>`).join('')}</div><div class="egyptActions"><button type="button" data-eg-reset>RESTORE FOUNDATION</button><button type="button" data-eg-library>LIBRARY</button></div>`;anchor.after(p);const css=document.createElement('style');css.textContent=`#egyptPanel[hidden]{display:none!important}#egyptPanel{box-sizing:border-box;margin:10px 0;padding:15px;border:2px solid #aa8750;border-radius:12px;color:#f1ddad;background:linear-gradient(145deg,#182b45,#151412 48%,#14283b);box-shadow:inset 0 0 0 3px #25231d,inset 0 0 0 4px #6b573a}#egyptPanel *{box-sizing:border-box;min-width:0}#egyptPanel header{text-align:center;border-bottom:1px solid #a88955;padding:9px 0 15px;margin-bottom:12px}#egyptPanel header strong,#egyptPanel header small{display:block;letter-spacing:.10em}#egyptPanel header strong{font:700 22px Georgia,serif}#egyptPanel header small{font:11px Georgia,serif;margin-top:7px}#egyptPanel label{display:block;font-size:13px;padding:7px}#egyptPanel output{float:right;color:#e9cf93}#egyptPanel input,#egyptPanel select{display:block;width:100%;accent-color:#c7a261;margin-top:7px}#egyptPanel select,#egyptPanel button{background:#151c27;color:#f5dfaf;border:1px solid #9c7a48;border-radius:6px;padding:9px}#egyptPanel .egyptHint{font-size:12px;text-align:center;color:#cbbd9f}#egyptPanel .egyptFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#egyptPanel .egyptActions{display:flex;gap:8px;margin-top:12px}#egyptPanel .egyptActions button{flex:1}@media(min-width:700px){#egyptPanel .egyptFields{grid-template-columns:repeat(4,minmax(0,1fr))}}`;document.head.append(css);for(const k of ids)p.querySelector('#'+k).addEventListener('input',e=>{settings=normalize({...settings,[k]:Number(e.target.value)});sync();});p.querySelector('[data-eg-reset]').onclick=()=>load({...defaults,egyptModel:settings.egyptModel});p.querySelector('[data-eg-library]').onclick=()=>globalThis.dbEgyptOpenLibrary?.();sync();}
+globalThis.dbEgypt={models,defaults,ids,labels,normalize,plan,create,panic,read,load,mount,recipes};
+})();
+
 // 19.7 Resonant Bells — bounded retiring voices, zero-end fades, context cleanup and roll cache reuse.
 // Acoustic modal models, roll rendering, 78 presets and approved chassis unchanged.
 (()=>{
@@ -1621,6 +1662,8 @@ const presetBrowserOverlay =
 const gzBankAnchor=document.querySelector('.preset-browser-tab[data-bank="bowed"]')||document.querySelector('.preset-browser-tab[data-bank="guitar"]');
 if(gzBankAnchor){const b=document.createElement('button');b.type='button';b.className=gzBankAnchor.className.replace(/\bactive-bank\b/g,'');b.dataset.bank='guzheng';b.textContent='Guzheng';gzBankAnchor.after(b);}
 if(gzBankAnchor){const b=document.createElement("button");b.type="button";b.className=gzBankAnchor.className.replace(/\bactive-bank\b/g,"");b.dataset.bank="bells";b.textContent="Bells";document.querySelector('.preset-browser-tab[data-bank="guzheng"]').after(b);}
+const egyptBankAnchor=document.querySelector('.preset-browser-tab[data-bank="bells"]');
+if(egyptBankAnchor){const b=document.createElement("button");b.type="button";b.className=egyptBankAnchor.className.replace(/\bactive-bank\b/g,"");b.dataset.bank="egypt";b.textContent="Egypt";egyptBankAnchor.after(b);}
 const presetBrowserTabs =
   document.querySelectorAll(".preset-browser-tab");
 
@@ -5116,6 +5159,7 @@ globalThis.dbBellTouch=(side=false)=>{if(currentResonanceSource!=='bells'||dbGet
 // 19.2 direct rack routing uses the existing bell engine and effects buses.
 globalThis.dbBellStudioSession=()=>{const valid=()=>currentResonanceSource==='bells'&&dbGetMode()==='off';if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});return {ctx,valid,play:(midi,side,velocity,when,weight)=>valid()?engine.create(ctx,440*2**((midi-69)/12),engine.read(),velocity,when,[dryGain,reverbNode,delayDryGain,delayNode],weight,side):null,roll:(midi,side,velocity,period)=>valid()?engine.createRoll(ctx,440*2**((midi-69)/12),engine.read(),velocity,period,[dryGain,reverbNode,delayDryGain,delayNode],side):null};};
 function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
+  if(currentResonanceSource==='egypt'){const key=String(frequency),old=activeNotes.get(key);if(old?.dbEgyptVoice)old.steal();else if(old)stopNote(frequency);const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});const engine=globalThis.dbEgypt,v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode]);if(v){activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
   if(currentResonanceSource==='bells'){const key=String(frequency),old=activeNotes.get(key);if(old?.dbBellVoice)old.steal();else if(old)stopNote(frequency);const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode]);if(v){activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
 
   if(currentResonanceSource==='guzheng'){
@@ -5469,6 +5513,7 @@ if (note.unisonOscillators) {
 }
 
 function stopAllNotes() {
+  globalThis.dbEgypt.panic();
   globalThis.dbBells.panic();
   globalThis.dbGuzhengClear?.();globalThis.dbGuzheng?.panic();
   globalThis.dbBowedStrings?.panic();
@@ -5507,7 +5552,7 @@ function playArpStep(deadline=getAudioContext().currentTime) {
  const notes=getArpNotes(),ctx=getAudioContext();
  if(!dreamArpEnabled||!notes.length){stopDreamArp();return;}
  const index=arpStepIndex++;let note;
- const native=dwBindingClock||['synth','guitar','bowed','guzheng','bells'].includes(currentResonanceSource),pattern=arpMode==='pattern';
+ const native=dwBindingClock||['synth','guitar','bowed','guzheng','bells','egypt'].includes(currentResonanceSource),pattern=arpMode==='pattern';
  const continuing=pattern&&native&&index<=arpTieUntil&&(dwBindingClock?dwBindingActiveEntry&&dbHeldLayers.get(String(arpActiveNote))===dwBindingActiveEntry:arpActiveVoice&&activeNotes.get(String(arpActiveNote))===arpActiveVoice);
  if(!continuing){if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}if(arpActiveNote!==null)dbArpReleaseActive(arpActiveGateAt);}
  if(arpMode==='pattern')note=dbWalkerStep(index,notes);
@@ -5560,7 +5605,7 @@ function dbArpClockPlan(now,deadline,interval,gate){
 }
 function dbArpSchedule(generation){
  const ctx=audioContext;if(!ctx)return;
- const lead=dwBindingClock||['synth','guitar','bowed','guzheng','bells'].includes(currentResonanceSource)?DB_WALKER_LEAD:0;
+ const lead=dwBindingClock||['synth','guitar','bowed','guzheng','bells','egypt'].includes(currentResonanceSource)?DB_WALKER_LEAD:0;
  arpTimer=setTimeout(()=>{
   if(generation!==arpClockGeneration)return;
   if(!dreamArpEnabled||!arpHeldNotes.size){stopDreamArp();return;}
@@ -19869,6 +19914,7 @@ if (fmReleaseDisplay) {
     if(currentResonanceSource==='guitar')globalThis.dbResonantStrings.load(preset);
     if(currentResonanceSource==='guzheng')globalThis.dbGuzheng.load(preset);
     if(currentResonanceSource==='bells')globalThis.dbBells.load(preset);
+    if(currentResonanceSource==='egypt')globalThis.dbEgypt.load(preset);
     if(currentResonanceSource==='bowed'){globalThis.dbBowedStrings.load(preset);if(audioContext)globalThis.dbBowedStrings.ensure(audioContext);}
 
     currentEngine =
@@ -20266,6 +20312,7 @@ function getCurrentPresetSettings() {
     ...(currentResonanceSource==='bowed'?globalThis.dbBowedStrings.read():{}),
     ...(currentResonanceSource==='guzheng'?globalThis.dbGuzheng.read():{}),
     ...(currentResonanceSource==='bells'?globalThis.dbBells.read():{}),
+    ...(currentResonanceSource==='egypt'?globalThis.dbEgypt.read():{}),
     mechanicalKeyClick: toyPianoKeyClickEnabled,
     mechanicalKeyDownGain: toyPianoKeyDownGain,
     mechanicalKeyDownFrequency: toyPianoKeyDownFrequency,
@@ -20979,8 +21026,9 @@ for(const prefix of ['rs','bow']){for(let i=0;i<dbStringScapeFields.length;i++)d
 dbStringBindingFields.push(['bowFamily','Instrument'],['bowArticulation','Articulation'],['bowPressure','Bow Pressure'],['bowSpeed','Bow Speed'],['bowPosition','Contact Position'],['bowBody','Wooden Body'],['bowVibrato','Vibrato'],['bowRelease','Release'],['bowAstralMix','Astral Fusion'],['bowAstralCharacter','Spectral Character'],['bowAstralMotion','Harmonic Motion']);
 dbStringBindingFields.push(...globalThis.dbGuzheng.ids.map((id,i)=>[id,'Guzheng · '+['Pluck position','Pluck strength','Brightness','Body resonance','Sympathetic resonance','Decay','Damping','Pitch bend','Ornament response'][i]]),['gzArticulation','Guzheng · Articulation'],['gzTremoloDivision','Guzheng · Tremolo rate'],...globalThis.dbGuzheng.scapeIds.map((id,i)=>[id,'Guzheng Stringscapes · '+['Transformation','Distance','Resonance','Atmosphere','Motion'][i]]));
 dbStringBindingFields.push(...globalThis.dbBells.ids.map(id=>[id,'Bells · '+globalThis.dbBells.labels[id]]));
+dbStringBindingFields.push(...globalThis.dbEgypt.ids.map(id=>[id,'Egypt · '+globalThis.dbEgypt.labels[id]]));
 const dbGuzhengLeafAPI={defaults:globalThis.dbGuzheng.leafDefaults,normalize:globalThis.dbGuzheng.normalizeLeaf};
-function dbStringLeafAPI(patch){return patch?.engine==='guitar'?globalThis.dbResonantStrings:patch?.engine==='bowed'?globalThis.dbBowedStrings:patch?.engine==='guzheng'?dbGuzhengLeafAPI:patch?.engine==='bells'?globalThis.dbBells:null;}
+function dbStringLeafAPI(patch){return patch?.engine==='guitar'?globalThis.dbResonantStrings:patch?.engine==='bowed'?globalThis.dbBowedStrings:patch?.engine==='guzheng'?dbGuzhengLeafAPI:patch?.engine==='bells'?globalThis.dbBells:patch?.engine==='egypt'?globalThis.dbEgypt:null;}
 function dbStringLeafOverrides(patch,raw){const api=dbStringLeafAPI(patch);if(!api||!raw||typeof raw!=='object'||Array.isArray(raw))return {};const valid={};for(const [id] of dbStringBindingFields){if(!Object.hasOwn(api.defaults,id)||!Object.hasOwn(raw,id))continue;const v=raw[id];if(id==='rsFusionTable'?typeof v==='string':typeof v==='number'&&Number.isFinite(v))valid[id]=v;}const normalized=api.normalize({...patch.settings,...valid});return Object.fromEntries(Object.keys(valid).map(id=>[id,normalized[id]]));}
 let dbStringBindingUI=null;
 function dbStringBindingBank(side){
@@ -21023,11 +21071,12 @@ function dbStringBindingInit(){
  const fields=document.createElement('div');fields.className='db169-string-controls';details.append(fields);
  const controls={};dbStringBindingUI={details,select,controls,targets:[]};
  for(const [id,name] of dbStringBindingFields){
-  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),isSelect=['rsFusionEnabled','rsFusionTable','rsFusionScan','rsScapeMode','bowScapeMode','bowFamily','bowArticulation','gzScapeMode','gzArticulation','gzTremoloDivision','bellScapeMode','bellModel','bellThird','bellGate','bellMallet','bellArt'].includes(id),input=document.createElement(isSelect?'select':'input');
+  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),isSelect=['rsFusionEnabled','rsFusionTable','rsFusionScan','rsScapeMode','bowScapeMode','bowFamily','bowArticulation','gzScapeMode','gzArticulation','gzTremoloDivision','bellScapeMode','bellModel','bellThird','bellGate','bellMallet','bellArt','egyptModel'].includes(id),input=document.createElement(isSelect?'select':'input');
   caption.textContent=name+' ';caption.append(output);input.setAttribute('aria-label',name);
   if(id==='rsFusionTable'){input.dataset.waveformNavigator='table';globalThis.dbResonantStrings.fusionTableOptions(input);}
   else if(id==='rsFusionEnabled'){input.add(new Option('Off','0'));input.add(new Option('On','100'));}
   else if(id==='rsFusionScan'){globalThis.dbResonantStrings.fusionModes.forEach((m,i)=>input.add(new Option(m,i)));}
+  else if(id==='egyptModel'){globalThis.dbEgypt.models.forEach((m,i)=>input.add(new Option(m,i)));}
   else if(id==='bellScapeMode'){globalThis.dbBells.scapeNames.forEach((m,i)=>input.add(new Option(m,i*50)));}
   else if(id==='bellModel'){globalThis.dbBells.models.forEach((m,i)=>input.add(new Option(m[0],i)));}
   else if(id==='bellMallet'){globalThis.dbBells.mallets.forEach((m,i)=>input.add(new Option(m[0],i)));}
@@ -21327,6 +21376,7 @@ function dbRefreshLoadedSound(){
  if(engineDisplay)engineDisplay.textContent=mode==='off'?currentResonanceSource.toUpperCase()+' / RESONANCE SOURCE':'RESONANCE / '+mode.toUpperCase();
  const rsPanel=document.getElementById('rsPanel');if(rsPanel)rsPanel.hidden=!(mode==='off'&&currentResonanceSource==='guitar');
  const bowPanel=document.getElementById('bowPanel');if(bowPanel)bowPanel.hidden=!(mode==='off'&&currentResonanceSource==='bowed');
+ const egyptPanel=document.getElementById('egyptPanel');if(egyptPanel)egyptPanel.hidden=!(mode==='off'&&currentResonanceSource==='egypt');
  const bellPanel=document.getElementById('bellPanel');if(bellPanel)bellPanel.hidden=!(mode==='off'&&currentResonanceSource==='bells');
  const gzPanel=document.getElementById('gzPanel');if(gzPanel)gzPanel.hidden=!(mode==='off'&&currentResonanceSource==='guzheng');const gzLiveArt=document.getElementById('gzLiveArt');if(gzLiveArt)gzLiveArt.hidden=!(mode==='off'&&currentResonanceSource==='guzheng');
  for(const el of document.querySelectorAll('button[data-voice]')){const active=mode==='off'&&el.dataset.voice===currentResonanceSource;el.classList.toggle('active',active);el.setAttribute('aria-pressed',String(active));}
@@ -21402,7 +21452,7 @@ function dbFillLayerSelectors() {
     const previousA = dbUI.A?.value, previousB = dbUI.B?.value;
     const groups = [
       ['Signature', 'signature'],['Keys / Piano', 'keys'],['Pads', 'pads'],
-      ['Leads', 'leads'],['Bass', 'bass'],['Choir', 'choir'],['Guitar / Resonant Strings','guitar'],['Bowed Strings','bowed'],['Guzheng','guzheng'],['Bells','bells'],
+      ['Leads', 'leads'],['Bass', 'bass'],['Choir', 'choir'],['Guitar / Resonant Strings','guitar'],['Bowed Strings','bowed'],['Guzheng','guzheng'],['Bells','bells'],['Resonant Egypt','egypt'],
       ['Textures','textures'],['Industrial Electronic','industrial'],['Arpeggiator','arpeggiator'],['Analog Genesis','analog']
     ];
     const applyOptions = select => {
@@ -21582,6 +21632,7 @@ function dbAttachEcho(ctx, entry, patch) {
 }
 function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null, performanceVelocity=1) {
     if (!patch) return null;
+    if(patch.engine==='egypt'){const p=dbStringBindingPatch(patch,side,leafIndex),ctx=getAudioContext(),voice=globalThis.dbEgypt.create(ctx,frequency,p.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);return voice?{engine:'egypt',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
     if(patch.engine==='bells'){const bellPatch=dbStringBindingPatch(patch,side,leafIndex);const ctx=getAudioContext(),voice=globalThis.dbBells.create(ctx,frequency,bellPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);return voice?{engine:'bells',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
 
     if(patch.engine==='guzheng'){
@@ -21647,7 +21698,7 @@ function dbStopBindingEntry(frequency, entry, stolen=false, scheduledRelease=nul
             if(stolen)voice.dbBindingReleaseSeconds=Math.min(.04,voice.dbBindingReleaseSeconds??.04);
             stopNote(frequency,scheduledRelease);
             if (old && old !== voice) activeNotes.set(id,old);
-        } else if (layer.engine === 'guitar'||layer.engine==='bowed'||layer.engine==='guzheng'||layer.engine==='bells') {if(stolen)voice.steal();else voice.release(scheduledRelease);}
+        } else if (layer.engine === 'guitar'||layer.engine==='bowed'||layer.engine==='guzheng'||layer.engine==='bells'||layer.engine==='egypt') {if(stolen)voice.steal();else voice.release(scheduledRelease);}
         else if (layer.engine === 'choir') {if(stolen&&voice.steal)voice.steal();else voice.release?.();}
         // Piano intentionally uses its original natural tail, just like normal
         // Piano playback. Do not turn the piano into a gated synth.
@@ -22053,7 +22104,7 @@ function dbSelectSource(source) {
         el.classList.toggle('active',el.dataset.dbNav===source);
         if(el.dataset.dbNav===source) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current');
     });
-    document.getElementById(source==='guitar'?'rsPanel':source==='bowed'?'bowPanel':source==='guzheng'?'gzPanel':source==='bells'?'bellPanel':'dbSoundArchitecture')?.scrollIntoView({behavior:'smooth',block:'start'});
+    document.getElementById(source==='guitar'?'rsPanel':source==='bowed'?'bowPanel':source==='guzheng'?'gzPanel':source==='bells'?'bellPanel':source==='egypt'?'egyptPanel':'dbSoundArchitecture')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 // Resonance Evolution stores immutable leaf snapshots, not recursive runtime graphs.
 // This prevents cycles and allows strict limits before any audio voice is created.
@@ -22234,6 +22285,12 @@ globalThis.dbBells.mount();
 presetBanks.bells={};
 for(const r of globalThis.dbBells.recipes){const realm=dreamAtlasRealms.find(x=>x.id===(r.realm||['ancientWorlds','ancientWorlds','ancientWorlds','neverEndingFields','houseOfMemories','shadowEncounters','celestialDreams','secretSparkleCaverns'][r.settings.bellModel]));const patch={key:r.id,name:r.name,engine:'bells',category:'bells',genre:'Cinematic Soundtrack',atlasRealm:realm?.id,collection:realm?.title||'Resonant Bells',description:r.description,designRole:r.role||r.description,dbFactoryBank:'bells',dbFactoryId:'bells:'+r.id,recommendedOctave:r.octave??0,...(r.stage?{dreamStage:r.stage}:{}),settings:dbReleaseCompletePatch({...r.settings,masterVolume:r.sequence?.arpEnabled ? .18 : .25,reverbMix:0,delayMix:0,arpEnabled:false,...(r.sequence||{})},'bells')};presetBanks.bells[r.id]=patch;if(realm)dreamAtlasPatches.push(patch);}
 globalThis.dbBellOpenLibrary=()=>{openPresetBrowser();dbLibraryResetFilters();selectPresetBank('bells');};
+// 20.0 — independent Egyptian acoustic foundation.
+globalThis.dbEgypt.mount();
+presetBanks.egypt={};
+for(const r of globalThis.dbEgypt.recipes){const realm=dreamAtlasRealms.find(x=>x.id===r.realm);const patch={key:r.id,name:r.name,engine:'egypt',category:'egypt',genre:'Cinematic Soundtrack',atlasRealm:realm?.id,collection:realm?.title||'Resonant Egypt',description:r.description,designRole:r.description,dbFactoryBank:'egypt',dbFactoryId:'egypt:'+r.id,recommendedOctave:0,settings:dbReleaseCompletePatch({...r.settings,masterVolume:.25,reverbMix:0,delayMix:0,arpEnabled:false},'egypt')};presetBanks.egypt[r.id]=patch;if(realm)dreamAtlasPatches.push(patch);}
+globalThis.dbEgyptSelect=()=>dbSelectSource('egypt');
+globalThis.dbEgyptOpenLibrary=()=>{openPresetBrowser();dbLibraryResetFilters();selectPresetBank('egypt');};
 // Init at script end after all existing preset constants and note functions.
 dbPopulateSplitNotes();
 // 18.8: register factory sounds before restoring saved Binding IDs.
@@ -22357,7 +22414,7 @@ function dbInitializeSound(){
 }
 document.getElementById('dbInitializeSound')?.addEventListener('click',dbInitializeSound);
 document.getElementById('dbGenreSelect')?.addEventListener('change',()=>{if(activePresetBank==='genres'){dbLibraryLimit=40;renderPresetBrowser('genres');}});
-const dbPatchEditIds=new Set([...globalThis.dbBells.ids,...globalThis.dbResonantStrings.ids,...globalThis.dbBowedStrings.ids,...globalThis.dbGuzheng.ids,'gzArticulation',...Object.keys(dbInitialPatch),...dbBindingEditorIds,'g9GainMode','g7-chorus','g7-flanger','g7-phaser','g8-low','g8-mid','g8-high','g8-spread','g8-space']);
+const dbPatchEditIds=new Set([...globalThis.dbEgypt.ids,...globalThis.dbBells.ids,...globalThis.dbResonantStrings.ids,...globalThis.dbBowedStrings.ids,...globalThis.dbGuzheng.ids,'gzArticulation',...Object.keys(dbInitialPatch),...dbBindingEditorIds,'g9GainMode','g7-chorus','g7-flanger','g7-phaser','g8-low','g8-mid','g8-high','g8-spread','g8-space']);
 for(const eventName of ['input','change'])document.addEventListener(eventName,event=>{
  if(!dbPatchEditIds.has(event.target?.id))return;
  // Display only; never invoke a DSP setter, timer or animation.
