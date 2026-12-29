@@ -221,41 +221,46 @@ function mount(){if(document.getElementById('bellPanel'))return;const anchor=doc
  @media(orientation:landscape) and (min-width:650px){#bellPanel header::after{aspect-ratio:1229/302;}}
  `;document.head.append(css);
  const bellsRestyle=document.createElement('style');bellsRestyle.textContent=`
- /* 19.3b: separate artwork, hardware and hit surfaces. */
- #bellPanel{--shrine-red:linear-gradient(180deg,#a63b2a 0%,#641b16 20%,#39110f 65%,#7a251b 92%,#d08c50 100%);--shrine-sky:url('assets/interface/bells/bell-rack-sky.webp');background:linear-gradient(90deg,#37110d 0%,#671d17 2%,#2a1210 5%,#211310 50%,#2a1210 95%,#671d17 98%,#37110d 100%);border-color:#b78d53;}
- #bellPanel header{padding:0;border:0;overflow:hidden;background:#2b100c;}
- #bellPanel header::after{display:block;width:100%;aspect-ratio:941/222;background-image:url('assets/interface/bells/bell-crown-portrait.webp');background-position:center;background-size:contain;background-repeat:no-repeat;border:0;box-shadow:none;}
- #bellPanel .bellStudio,#bellPanel .bellFields{background:linear-gradient(90deg,#411410,#291612 6%,#2b1813 94%,#411410);border-color:#a47b4b;}
- #bellPanel .bellStudio h3,#bellPanel .bellFamilyRail{background:var(--shrine-red);border-color:#c89b5b;}
- #bellPanel .bellStudioSettings label,#bellPanel .bellFields label:not(:has(.bellDial)){background:linear-gradient(180deg,#5d1e17,#27130f);border-color:#9c7247;}
- #bellPanel .bellStudioSettings select,#bellPanel .bellStudioSettings input,#bellPanel .bellFamilyRail select{font-size:clamp(10px,2.8cqw,14px);padding-inline:3px;}
- #bellPanel .bellActions button,#bellPanel .bellStrikes button,#bellPanel .bellStudioFooter button{background:var(--shrine-red);border-color:#c69a58;}
- #bellPanel .bellRack{position:relative;isolation:isolate;overflow:hidden;grid-template-columns:repeat(var(--rack-columns,5),minmax(0,1fr));gap:7px 4px;padding:7px 9px;background:linear-gradient(180deg,#14284215,#10203925),var(--shrine-sky) center/cover no-repeat;border:5px ridge #a34e30;border-left-width:9px;border-right-width:9px;box-shadow:inset 0 0 0 1px #deb374,inset 0 0 10px #37241788;}
- #bellPanel .bellRackItem{background:none;padding-top:15px;isolation:isolate;min-width:0;}
- #bellPanel .bellRackItem::before{content:'';display:block;position:absolute;top:0;left:-3px;right:-3px;width:auto;height:12px;border:1px solid #d3a262;border-radius:2px;background:repeating-linear-gradient(0deg,#fff1 0 1px,transparent 1px 4px),var(--shrine-red);box-shadow:inset 0 1px #f1c889,0 2px 3px #21100b99;pointer-events:none;z-index:1;}
- #bellPanel .bellRackItem::after{content:'';position:absolute;top:0;left:40%;width:20%;height:18px;background:repeating-linear-gradient(100deg,#111017 0 2px,#625c59 3px,#252329 4px,#0e0d10 5px);border-radius:3px;box-shadow:0 1px 2px #0009;pointer-events:none;z-index:2;}
- #bellPanel .bellRackItem:has([data-family='3'])::after{display:none;}
- #bellPanel .bellRackShell{min-height:clamp(100px,27cqw,158px);isolation:isolate;overflow:visible;}
- #bellPanel .bellRackShell::before{top:0;transform:none;width:100%;aspect-ratio:1;filter:drop-shadow(0 2px 2px #271b1c99);}
- #bellPanel .bellRackShell[data-family='0']::before{top:0;}
- #bellPanel .bellRackShell:has(.bellPlaying)::before{filter:drop-shadow(0 0 4px #f8b7ff) drop-shadow(0 0 6px #ba70ff);}
- #bellPanel .bellRackShell:has(.bellPlaying)::after{opacity:0;box-shadow:none;border:none;}
+ /* 19.3c: shrine rebuild — thicker ceremonial crown, visible black rope, sharper sky, darker patterned control surfaces. */
+ #bellPanel{--shrine-header:url('assets/interface/bells/bell-crown-portrait.webp');--shrine-header-land:url('assets/interface/bells/bell-crown-landscape.webp');--shrine-sky:url('assets/interface/bells/bell-rack-sky.webp');--panel-pattern:url('assets/interface/bells/bell-hammered-metal.webp');--shrine-red:linear-gradient(180deg,#8f2b20 0%,#5a1813 26%,#24110f 64%,#7b2419 100%);background:linear-gradient(90deg,#240f0d 0%,#0e0908 4%,#130d0b 50%,#0e0908 96%,#240f0d 100%);border-color:#b48a52;box-shadow:inset 0 0 0 1px #2b1a13,0 6px 18px #000a;color:#f0dbc0;}
+ #bellPanel header{padding:0;border:0;overflow:hidden;background:#130c0a;box-shadow:inset 0 -1px 0 #cb9b5c;}
+ #bellPanel header span,#bellPanel header small{display:none;}
+ #bellPanel header::after{content:'';display:block;width:100%;aspect-ratio:2160/920;background:#140d0a var(--shrine-header) center top/cover no-repeat;border:0;box-shadow:inset 0 -14px 24px #0005;pointer-events:none;}
+ #bellPanel .bellFamilyRail{margin:7px 0 8px;background:linear-gradient(180deg,#34140f 0%,#17100d 55%,#2a110d 100%);border:2px ridge #c39558;box-shadow:inset 0 0 0 1px #4e2d1b;}
+ #bellPanel .bellFamilyRail select{background:#0f0c0b;border-color:#c39558;}
+ #bellPanel .bellStudio,#bellPanel .bellFields{background:linear-gradient(180deg,rgba(24,14,11,.82),rgba(12,9,8,.93)),var(--panel-pattern) center/cover no-repeat;border-color:#a77b47;box-shadow:inset 0 0 0 1px #2c1812;}
+ #bellPanel .bellFields label{background:linear-gradient(180deg,rgba(31,17,13,.76),rgba(11,9,8,.92)),var(--panel-pattern) center/cover no-repeat;border-color:#b08753;}
+ #bellPanel .bellFields label:has(.bellDial){text-align:center;overflow:hidden;}
+ #bellPanel .bellStudio h3{background:linear-gradient(180deg,#5f2319 0%,#2b110f 62%,#4b1a14 100%);border-color:#cc9d5d;box-shadow:inset 0 0 0 1px #7a442a,0 2px 5px #0006;letter-spacing:.11em;padding:11px 5px;color:#f5e0bf;}
+ #bellPanel .bellStudioSettings label,#bellPanel .bellFields label:not(:has(.bellDial)){background:linear-gradient(180deg,#2d1512 0%,#120d0b 68%,#24120f 100%),var(--panel-pattern) center/cover no-repeat;border-color:#a77b47;}
+ #bellPanel .bellStudioSettings select,#bellPanel .bellStudioSettings input,#bellPanel .bellFamilyRail select{background:#0d0a09;color:#f5e3c5;border-color:#b88c53;font-size:clamp(10px,2.8cqw,14px);padding-inline:4px;box-shadow:inset 0 0 0 1px #2d1b10;}
+ #bellPanel .bellActions button,#bellPanel .bellStrikes button,#bellPanel .bellStudioFooter button{background:linear-gradient(180deg,#972f22 0%,#5d1a15 40%,#1a0f0c 100%);border-color:#cf9d5d;color:#fff0d4;box-shadow:inset 0 1px 0 #e0b06a55,0 2px 4px #0007;}
+ #bellPanel .bellRack{position:relative;isolation:isolate;overflow:hidden;grid-template-columns:repeat(var(--rack-columns,5),minmax(0,1fr));gap:8px 6px;padding:18px 14px 12px;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(0,0,0,.05) 24%,rgba(0,0,0,.22) 100%),var(--shrine-sky) center 62%/cover no-repeat;border:4px ridge #b37e4a;border-left-width:8px;border-right-width:8px;box-shadow:inset 0 0 0 1px #eed19c55,inset 0 0 12px #2a171288;}
+ #bellPanel .bellRack::before,#bellPanel .bellRack::after{content:'';position:absolute;left:16px;right:16px;height:18px;border:1px solid #d6a35f;border-radius:4px;background:linear-gradient(180deg,#be432c 0%,#701f18 34%,#3a1412 68%,#a23524 100%);box-shadow:inset 0 1px 0 #ffd9a066,0 2px 4px #0007;pointer-events:none;z-index:0;}
+ #bellPanel .bellRack::before{top:14px;}
+ #bellPanel .bellRack::after{top:calc(50% + 2px);}
+ #bellPanel .bellRackItem{background:none;padding-top:24px;isolation:isolate;min-width:0;z-index:1;}
+ #bellPanel .bellRackItem::before{display:none;}
+ #bellPanel .bellRackItem::after{content:'';position:absolute;top:7px;left:50%;transform:translateX(-50%);width:26px;height:28px;background:repeating-linear-gradient(90deg,#0f0f12 0 3px,#3f3f43 3px 5px,#0a0a0d 5px 7px);border-radius:7px;box-shadow:0 1px 3px #000a;pointer-events:none;z-index:0;}
+ #bellPanel .bellRackShell{min-height:clamp(106px,28cqw,164px);padding:6px 4px 10px;isolation:isolate;overflow:visible;background:none;border:0;box-shadow:none;}
+ #bellPanel .bellRackShell::before{top:8px;transform:none;width:100%;aspect-ratio:1;filter:drop-shadow(0 3px 3px #21131299) drop-shadow(0 0 1px #e6bf8f66);}
+ #bellPanel .bellRackShell:has(.bellPlaying)::before{filter:drop-shadow(0 0 5px #f4c3ff) drop-shadow(0 0 10px #b970ff);}
  #bellPanel .bellRackShell button,#bellPanel .bellRackShell button[data-bs-side='0'],#bellPanel .bellRackShell button[data-bs-side='1'],#bellPanel .bellRackShell button:active,#bellPanel .bellRackShell button.bellPlaying{background:transparent!important;box-shadow:none!important;border:1px solid transparent!important;border-radius:0;opacity:1;touch-action:none;-webkit-tap-highlight-color:transparent;}
  #bellPanel .bellRackShell button:focus-visible{outline:1px dashed #ffe5a9;outline-offset:-1px;}
- #bellPanel .bellRackShell button span,#bellPanel .bellRackShell button small{background:#1a1411e8;border-color:#a9814e;color:#ffedcf;padding:2px 3px;}
+ #bellPanel .bellRackShell button span,#bellPanel .bellRackShell button small{background:#17110ee6;border-color:#af8550;color:#ffefcf;padding:2px 4px;box-shadow:0 1px 2px #0007;}
  #bellPanel .bellRackShell button[data-bs-side='0']:not(:only-child){justify-content:flex-start;padding-top:4px;}
- #bellPanel .bellRackShell button.bellPlaying span,#bellPanel .bellRackShell button.bellPlaying small{background:#5d326a;color:#fff3ff;border-color:#e9bcff;box-shadow:0 0 5px #d09afa;}
- #bellPanel .bellRackNote{display:block;position:relative;margin:2px 0 3px;padding:4px 0;border:2px ridge #d2a265;background:var(--shrine-red);color:#fff1d4;box-shadow:0 2px 3px #38201b80;text-shadow:0 1px 1px #180b08;}
- #bellPanel .bellRubArea{padding:12px 4px;background:linear-gradient(180deg,#201a2910,#27120d44),var(--shrine-sky) center/cover no-repeat;border:5px ridge #a34e30;}
- #bellPanel .bellRubPad,#bellPanel .bellRubPad:active,#bellPanel .bellRubPad.bellPlaying{position:relative;width:min(260px,90%);aspect-ratio:1;border:0!important;border-radius:50%;padding:0;overflow:visible;box-shadow:none;background:radial-gradient(circle,#2c1b16aa,#24150b88 68%,#0f0c08cc 100%)!important;-webkit-tap-highlight-color:transparent;}
- #bellPanel .bellRubPad::before{inset:8%;background:url('assets/interface/bells/bell-families.webp') 100% 0%/400% 200% no-repeat;}
- #bellPanel .bellRubPad::after{content:'';position:absolute;inset:0;box-sizing:border-box;border:3px solid #ffda8e;border-radius:50%;box-shadow:0 0 0 2px #946332,inset 0 0 0 2px #694323,0 0 7px #f5b76099;pointer-events:none;}
- #bellPanel .bellRubPad span{position:absolute;inset:5%;width:auto;height:auto;border:0;box-shadow:none;transform:rotate(calc(var(--rub-angle,0)*1rad));pointer-events:none;}
- #bellPanel .bellRubPad span::after{content:'';position:absolute;top:50%;right:-3px;width:6px;height:6px;border-radius:50%;background:#fff2ad;box-shadow:0 0 9px #ffb64e;opacity:0;}
+ #bellPanel .bellRackShell button.bellPlaying span,#bellPanel .bellRackShell button.bellPlaying small{background:#5e3268;color:#fff6ff;border-color:#efc2ff;box-shadow:0 0 6px #ce98f8;}
+ #bellPanel .bellRackNote{display:block;position:relative;margin:3px 0 4px;padding:4px 0;border:2px ridge #d0a05d;background:linear-gradient(180deg,#8f2b20 0%,#451511 45%,#160e0c 100%);color:#fff0d4;box-shadow:0 2px 3px #38201b80;text-shadow:0 1px 1px #180b08;}
+ #bellPanel .bellRubArea{padding:14px 6px;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(0,0,0,.2) 24%,rgba(0,0,0,.26) 100%),var(--shrine-sky) center 65%/cover no-repeat;border:4px ridge #b07a47;box-shadow:inset 0 0 0 1px #f3d7a266;}
+ #bellPanel .bellRubPad,#bellPanel .bellRubPad:active,#bellPanel .bellRubPad.bellPlaying{position:relative;width:min(280px,92%);aspect-ratio:1;border:0!important;border-radius:50%;padding:0;overflow:visible;box-shadow:none;background:radial-gradient(circle at 50% 42%,rgba(64,39,23,.18) 0%,rgba(26,16,11,.28) 52%,rgba(8,6,5,.78) 100%)!important;-webkit-tap-highlight-color:transparent;}
+ #bellPanel .bellRubPad::before{inset:8%;background:url('assets/interface/bells/bell-families.webp') 100% 0%/400% 200% no-repeat;filter:drop-shadow(0 6px 8px #0008);}
+ #bellPanel .bellRubPad::after{content:'';position:absolute;inset:0;box-sizing:border-box;border:4px solid #ffd993;border-radius:50%;box-shadow:0 0 0 3px #996531,inset 0 0 0 2px #623b1d,0 0 18px #ffbe6480;pointer-events:none;}
+ #bellPanel .bellRubPad span{position:absolute;inset:4.5%;width:auto;height:auto;border:2px dashed #dfc27c99;box-shadow:none;transform:rotate(calc(var(--rub-angle,0)*1rad));pointer-events:none;border-radius:50%;}
+ #bellPanel .bellRubPad span::after{content:'';position:absolute;top:50%;right:-4px;width:8px;height:8px;border-radius:50%;background:#fff1a9;box-shadow:0 0 11px #ffbf5b,0 0 18px #ffe09b;opacity:0;}
  #bellPanel .bellRubPad.bellPlaying span::after{opacity:1;}
- #bellPanel .bellRubPad.bellPlaying::after{box-shadow:0 0 0 2px #946332,inset 0 0 0 2px #694323,0 0 16px #ffc768cc;}
+ #bellPanel .bellRubPad.bellPlaying::after{box-shadow:0 0 0 3px #996531,inset 0 0 0 2px #623b1d,0 0 24px #ffcb72cc;}
  #bellPanel .bellRubPad b,#bellPanel .bellRubPad small{background:#17110edc;z-index:1;border:1px solid #a17c49;}
- @media(orientation:landscape) and (min-width:650px){#bellPanel header::after{aspect-ratio:1672/165;background-image:url('assets/interface/bells/bell-crown-landscape.webp');}#bellPanel .bellRack{grid-template-columns:repeat(var(--rack-columns,5),minmax(0,1fr));gap:8px 6px;}#bellPanel .bellRackShell{min-height:clamp(108px,17cqw,158px);}}
+ @media(orientation:landscape) and (min-width:650px){#bellPanel header::after{aspect-ratio:3840/900;background-image:var(--shrine-header-land);background-position:center top;}#bellPanel .bellRack{grid-template-columns:repeat(var(--rack-columns,5),minmax(0,1fr));gap:8px 7px;}#bellPanel .bellRackShell{min-height:clamp(110px,17cqw,164px);}}
  `;document.head.append(bellsRestyle);
  for(const k of ids)panel.querySelector('#'+k).addEventListener('input',e=>{settings=normalize({...settings,[k]:Number(e.target.value)});sync();});
  for(const dial of panel.querySelectorAll('.bellDial')){const input=dial.parentElement.querySelector('input');let drag=null;const change=n=>{input.value=clamp(Math.round(n),0,100);input.dispatchEvent(new Event('input',{bubbles:true}));};dial.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,value:Number(input.value)};dial.setPointerCapture(e.pointerId);e.preventDefault();});dial.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)change(drag.value+(drag.y-e.clientY+e.clientX-drag.x)*.65);});for(const t of ['pointerup','pointercancel','lostpointercapture'])dial.addEventListener(t,()=>drag=null);dial.addEventListener('keydown',e=>{if(!['Home','End','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();change(e.key==='Home'?0:e.key==='End'?100:Number(input.value)+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1));});dial.addEventListener('dblclick',()=>change(defaults[input.id]));}
