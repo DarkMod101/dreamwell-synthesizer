@@ -232,7 +232,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function wrapRange(input) {
     const label=input.closest('label');
-    if (!label || input.closest('.db-neon-control') || input.closest('#sfPanel, #dbAdvancedFxRack, #bowPanel')) return;
+    if (!label || input.closest('.db-neon-control') || input.closest('#sfPanel, #dbAdvancedFxRack, #bowPanel, #egyptPanel')) return;
     const isFader=faders.has(input.id);
     const wrapper=document.createElement('div');
     wrapper.className='db-neon-control '+(isFader?'db-fader':'db-knob')+' '+(violet.has(input.id)?'db-violet':gold.has(input.id)?'db-gold':'');
