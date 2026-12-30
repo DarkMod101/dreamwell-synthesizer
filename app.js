@@ -1,4 +1,4 @@
-// 20.5 Resonant Egypt — Nile Soundscapes and independent Evolution settings.
+// 20.5a Resonant Egypt — moonlit Nile Soundscapes chassis; synthesis unchanged.
 (()=>{
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -473,22 +473,34 @@ function mountEgyptHardware(panel){
  @media(min-width:360px) and (max-width:699px){#egyptPanel[data-eg-face="0"] .egyptFields:after,#egyptPanel[data-eg-face="1"] .egyptFields:after,#egyptPanel[data-eg-face="2"] .egyptFields:after{content:'';display:block;grid-column:span 2;height:auto;min-height:100px;margin:0;border:1px solid #705026;border-radius:3px;background: url('assets/interface/egypt/nile-cinematic-scarab.webp') center/auto 94% no-repeat,linear-gradient(#1e160f,#0e0d0a);}}
  `;document.head.append(cinema);
  // New independently framed section, reusing the approved high-quality artwork and live gold controls.
- const scape=document.createElement('details');scape.className='egScape';scape.innerHTML='<summary>NILE SOUNDSCAPES</summary><div class="egScapeBody"><div class="egScapeStatus" aria-live="polite"></div><div class="egScapeGrid"></div><button type="button" data-eg-scape-reset>RESTORE ACOUSTIC</button></div>';
+ const scape=document.createElement('details');scape.className='egScape';scape.innerHTML='<summary aria-label="Nile Soundscapes — expand or collapse"><img class="egScapeCrown" src="assets/interface/egypt/nile-scapes-crown-mobile.webp" srcset="assets/interface/egypt/nile-scapes-crown-mobile.webp 1440w, assets/interface/egypt/nile-scapes-crown.webp 3840w" sizes="(min-width: 700px) 460px, 100vw" alt="Nile Soundscapes — celestial barque above the moonlit Nile and pyramids" decoding="async" loading="lazy"><span class="egScapeFold" aria-hidden="true"></span></summary><div class="egScapeBody"><div class="egScapeStatus" aria-live="polite"></div><div class="egScapeGrid"></div><button type="button" data-eg-scape-reset>RESTORE ACOUSTIC</button><img class="egScapeFooter" src="assets/interface/egypt/nile-scapes-footer.webp" alt="" decoding="async" loading="lazy"></div>';
  help.after(scape);const scapeBody=scape.querySelector('.egScapeBody');scapeBody.prepend(panel.querySelector('.egScapeSelector'));
  for(const k of scapeIds)scape.querySelector('.egScapeGrid').append(panel.querySelector('#'+k).closest('label'));
  scape.querySelector('[data-eg-scape-reset]').onclick=()=>{settings=normalize({...settings,...Object.fromEntries(['egyptScapeMode',...scapeIds].map(k=>[k,defaults[k]]))});sync();};
  const scapeCSS=document.createElement('style');scapeCSS.textContent=`
- #egyptPanel .egScape{margin:10px 0 12px;border:3px double #c59a50;border-radius:8px;overflow:hidden;background:linear-gradient(155deg,#102b2bd9,#0c1112e8 55%,#281b10bb),var(--nile-stone);box-shadow:0 4px 10px #000a,inset 0 0 0 2px #5f421d;}
- #egyptPanel .egScape summary{padding:13px 8px;text-align:center;font-weight:700;letter-spacing:.10em;color:#ffe0a0;cursor:pointer;background:linear-gradient(180deg,#16464a88,#080e16bf),var(--nile-teal);border-bottom:2px solid #a67b38;text-shadow:0 2px #000;}
- #egyptPanel .egScapeBody{padding:8px;background-image:var(--nile-glyph),var(--nile-glyph);background-position:left top,right top;background-repeat:repeat-y;background-size:8px auto;}
- #egyptPanel .egScapeSelector{padding:4px 7px 7px;}
- #egyptPanel .egScapeStatus{font-size:11px;font-style:italic;text-align:center;padding:3px 7px 10px;color:#e5d3a2;}
- #egyptPanel .egScapeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:0 5px 8px;}
- #egyptPanel .egScape[data-mode="0"] .egScapeGrid{opacity:.62;}
+ #egyptPanel .egScape{margin:12px 0 14px;border:1px solid #cfa34d;border-radius:5px;overflow:hidden;background:#0a0d16;box-shadow:0 5px 12px #000c,inset 0 0 0 2px #5f421d;}
+ #egyptPanel .egScape summary{display:block;position:relative;list-style:none;margin:0;padding:0;border:0;background:#0a0d16;line-height:0;cursor:pointer;}
+ #egyptPanel .egScape summary::-webkit-details-marker{display:none;}
+ #egyptPanel .egScape summary::marker{content:'';}
+ #egyptPanel .egScapeCrown{display:block;width:100%;height:auto;aspect-ratio:1055/918;object-fit:contain;}
+ #egyptPanel .egScapeFold{position:absolute;right:5%;bottom:3%;width:28px;height:28px;display:grid;place-items:center;line-height:1;border:2px solid #d6aa56;border-radius:50%;background:radial-gradient(circle at 40% 25%,#2b6b91,#07172d 70%);box-shadow:0 2px 6px #000;color:#ffe0a0;}
+ #egyptPanel .egScapeFold::after{content:'▼';font-size:12px;}
+ #egyptPanel .egScape[open] .egScapeFold::after{content:'▲';}
+ #egyptPanel .egScapeBody{--scape-rail:clamp(15px,4.8vw,38px);padding:8px var(--scape-rail) 0;position:relative;background-image:url('assets/interface/egypt/nile-scapes-relief-left.webp'),url('assets/interface/egypt/nile-scapes-relief-right.webp'),radial-gradient(ellipse at 50% 5%,#102b3888,transparent 64%),linear-gradient(145deg,#120e0bd9,#080a11b8),var(--nile-stone);background-position:left bottom,right bottom,center,center,center;background-size:var(--scape-rail) auto,var(--scape-rail) auto,100% 100%,100% 100%,220px 220px;background-repeat:no-repeat,no-repeat,no-repeat,no-repeat,repeat;border-inline:3px ridge #b48638;box-shadow:inset 0 0 0 1px #e7b66066;}
+ #egyptPanel .egScapeSelector{padding:3px 3px 6px;text-align:center;color:#f7d797;font-weight:700;}
+ #egyptPanel .egScapeSelector select{--nile-gem:var(--nile-lapis);font-size:13px;min-height:42px;}
+ #egyptPanel .egScapeStatus{font-size:11px;font-style:italic;text-align:center;line-height:1.45;padding:4px 3px 9px;color:#e5d3a2;}
+ #egyptPanel .egScapeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:0 0 9px;}
+ #egyptPanel .egScapeGrid .egKnob{background-image:var(--nile-glyph),linear-gradient(145deg,#1c2330bb,#100d0af0),var(--nile-stone);background-position:right top,center,center;background-repeat:repeat-y,no-repeat,repeat;background-size:10px auto,100% 100%,180px 180px;border:1px solid #8f6b34;border-radius:6px;min-height:112px;padding:8px 5px;}
+ #egyptPanel .egScapeGrid .egDial{width:clamp(48px,14vw,68px);height:clamp(48px,14vw,68px);}
+ #egyptPanel .egScape[data-mode="0"] .egScapeGrid{opacity:.64;}
  #egyptPanel .egScape[data-mode="0"] .egDial{cursor:default;}
- #egyptPanel .egScape[data-mode="100"] summary{background-image:linear-gradient(135deg,#41215ab8,#080d18d9),var(--nile-lapis);}
- #egyptPanel .egScape button[data-eg-scape-reset]{width:100%;min-height:38px;}
- @media(min-width:700px){#egyptPanel .egScapeGrid{grid-template-columns:repeat(4,minmax(0,1fr));}}
+ #egyptPanel .egScape[data-mode="50"] .egScapeSelector select{--nile-gem:var(--nile-teal);}
+ #egyptPanel .egScape[data-mode="100"] .egScapeGrid .egDial{box-shadow:0 0 0 1px #070502,0 0 0 2px #765021,0 0 10px #56c6e65c,inset 0 0 0 2px #24160a;}
+ #egyptPanel .egScape button[data-eg-scape-reset]{width:100%;min-height:40px;}
+ #egyptPanel .egScapeFooter{display:block;width:calc(100% + 2 * var(--scape-rail) + 6px);max-width:none;height:auto;margin:9px calc(-1 * var(--scape-rail) - 3px) 0;}
+ @media(min-width:700px){#egyptPanel .egScapeGrid{grid-template-columns:repeat(4,minmax(0,1fr));}#egyptPanel .egScapeCrown{max-height:460px;object-fit:contain;}#egyptPanel .egScapeBody{padding-top:12px;}}
+ @supports selector(details::details-content){@media(min-width:700px){#egyptPanel .egScape[open]{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:stretch;}#egyptPanel .egScape[open]::details-content{display:flex;min-width:0;}#egyptPanel .egScape[open] .egScapeBody{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;--scape-rail:16px;padding-top:6px;}#egyptPanel .egScape[open] .egScapeGrid{grid-template-columns:repeat(2,minmax(0,1fr));}#egyptPanel .egScape[open] summary{display:flex;align-items:center;background:linear-gradient(#080d18b0,#101723ba),var(--nile-stone);}#egyptPanel .egScape[open] .egScapeCrown{max-height:none;}#egyptPanel .egScape[open] .egScapeGrid .egKnob{min-height:94px;padding:5px 3px;gap:3px;}#egyptPanel .egScape[open] .egScapeGrid .egDial{width:48px;height:48px;}#egyptPanel .egScape[open] .egScapeStatus{padding-bottom:5px;}#egyptPanel .egScape[open] .egScapeSelector{padding-bottom:3px;}#egyptPanel .egScape[open] .egScapeGrid{padding-bottom:5px;}#egyptPanel .egScape[open] .egScapeFooter{margin-top:5px;}}}
  `;document.head.append(scapeCSS);
 
 }
