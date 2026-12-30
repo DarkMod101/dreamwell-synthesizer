@@ -1,4 +1,4 @@
-// 20.4b Resonant Egypt — temple chassis and rotary controls; all audio and performance logic retained.
+// 20.4c Resonant Egypt — unified engraved stone, separate Nile studio, single rotary controls; all audio and performance logic retained.
 (()=>{
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -60,7 +60,7 @@ const recipes=[
  ['royalTrumpet','Royal Procession',4,'ancientWorlds','Bright sustained ceremonial brass',{egyptBrightness:74,egyptExpression:75,egyptBreath:31}],['distantTrumpet','Call Across the Desert',4,'ancientWorlds','Rounded distant brass calls',{egyptBrightness:24,egyptBody:70,egyptDecay:72}],
  ['sacredSistrum','Festival Sistrum',5,'ancientWorlds','Bright metallic rhythmic accents',{egyptBreath:83,egyptBrightness:81,egyptDecay:36}],['sandSistrum','Starlit Ceremony',5,'celestialDreams','Soft shimmering rattle',{egyptBreath:50,egyptBrightness:34,egyptDecay:82}]
 ].map(([id,name,egyptModel,realm,description,p])=>({id,name,realm,description,settings:normalize({egyptModel,...p})}));
-function sync(){const root=document.getElementById('egyptPanel');if(!root)return;const m=settings.egyptModel,art=settings.egyptArt,names=articulations(m),sel=root.querySelector('#egyptArt');if(sel.dataset.family!==names[1]){sel.replaceChildren(...names.map((name,i)=>new Option(name,i)));sel.dataset.family=names[1];}for(const k of ids){const el=root.querySelector('#'+k);el.value=settings[k];const o=el.parentElement.querySelector('output');if(o)o.textContent=settings[k]+'%';if(k==='egyptVibrato'||k==='egyptMotionRate'){const enabled=k==='egyptVibrato'?(m===3||m===4):((m===3||m===4)?(art===3||settings.egyptVibrato>0):m===5?art>=2:art===3);el.disabled=!enabled;el.parentElement.hidden=!enabled;}}root.querySelector('.egyptHint').textContent=m<=2?(art===3?'Repeated pluck flourish · hold for the full phrase':'Plucked string · natural decay'):m<=4?'Sustained wind · hold a key to play':art===3?'Sustained shake · hold a key to play':'Metallic rattle · strike or sequence';studioSync();hardwareSync(root);}
+function sync(){const root=document.getElementById('egyptPanel');if(!root)return;const m=settings.egyptModel,art=settings.egyptArt,names=articulations(m),sel=root.querySelector('#egyptArt');if(sel.dataset.family!==names[1]){sel.replaceChildren(...names.map((name,i)=>new Option(name,i)));sel.dataset.family=names[1];}for(const k of ids){const el=root.querySelector('#'+k);el.value=settings[k];const label=el.closest('label'),o=label.querySelector('output');if(o)o.textContent=settings[k]+'%';if(k==='egyptVibrato'||k==='egyptMotionRate'){const enabled=k==='egyptVibrato'?(m===3||m===4):((m===3||m===4)?(art===3||settings.egyptVibrato>0):m===5?art>=2:art===3);el.disabled=!enabled;label.hidden=!enabled;}}root.querySelector('.egyptHint').textContent=m<=2?(art===3?'Repeated pluck flourish · hold for the full phrase':'Plucked string · natural decay'):m<=4?'Sustained wind · hold a key to play':art===3?'Sustained shake · hold a key to play':'Metallic rattle · strike or sequence';studioSync();hardwareSync(root);}
 function read(){return {...settings};}function load(p){studioStop();settings=normalize(p);sync();}
 function mount(){if(document.getElementById('egyptPanel'))return;const anchor=document.getElementById('bellPanel'),nav=document.querySelector('[data-db-nav="bells"]');if(!anchor||!nav)return;const b=document.createElement('button');b.type='button';b.className=nav.className;b.dataset.dbNav='egypt';b.textContent='♬ EGYPT';nav.after(b);const va=document.querySelector('button[data-voice="bells"]');if(va){const v=document.createElement('button');v.type='button';v.className=va.className;v.dataset.voice='egypt';v.textContent='EGYPT';v.addEventListener('click',()=>globalThis.dbEgyptSelect?.());va.after(v);}for(const id of ['dbLibraryEngine','dreamAtlasInstrument']){const e=document.getElementById(id);if(e)e.add(new Option('Resonant Egypt','egypt'));}const p=document.createElement('section');p.id='egyptPanel';p.hidden=true;p.innerHTML=`<header><strong>RESONANT EGYPT</strong><small>RESONANCE OF THE NILE · PERFORMANCE STUDIO</small></header><label>Instrument<select id="egyptModel">${models.map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></label><label>Articulation<select id="egyptArt"></select></label><p class="egyptHint"></p><div class="egyptFields">${ids.filter(k=>k!=='egyptModel'&&k!=='egyptArt').map(k=>`<label>${labels[k]} <output></output><input id="${k}" type="range" min="0" max="100" step="1"></label>`).join('')}</div><div class="egyptActions"><button type="button" data-eg-reset>RESTORE FOUNDATION</button><button type="button" data-eg-library>LIBRARY</button></div>`;anchor.after(p);const css=document.createElement('style');css.textContent=`#egyptPanel[hidden]{display:none!important}#egyptPanel{box-sizing:border-box;margin:10px 0;padding:15px;border:2px solid #aa8750;border-radius:12px;color:#f1ddad;background:linear-gradient(145deg,#182b45,#151412 48%,#14283b);box-shadow:inset 0 0 0 3px #25231d,inset 0 0 0 4px #6b573a}#egyptPanel *{box-sizing:border-box;min-width:0}#egyptPanel label[hidden]{display:none!important}#egyptPanel header{text-align:center;border-bottom:1px solid #a88955;padding:9px 0 15px;margin-bottom:12px}#egyptPanel header strong,#egyptPanel header small{display:block;letter-spacing:.10em}#egyptPanel header strong{font:700 22px Georgia,serif}#egyptPanel header small{font:11px Georgia,serif;margin-top:7px}#egyptPanel label{display:block;font-size:13px;padding:7px}#egyptPanel output{float:right;color:#e9cf93}#egyptPanel input,#egyptPanel select{display:block;width:100%;accent-color:#c7a261;margin-top:7px}#egyptPanel select,#egyptPanel button{background:#151c27;color:#f5dfaf;border:1px solid #9c7a48;border-radius:6px;padding:9px}#egyptPanel .egyptHint{font-size:12px;text-align:center;color:#cbbd9f}#egyptPanel .egyptFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#egyptPanel .egyptActions{display:flex;gap:8px;margin-top:12px}#egyptPanel .egyptActions button{flex:1}@media(min-width:700px){#egyptPanel .egyptFields{grid-template-columns:repeat(4,minmax(0,1fr))}}`;document.head.append(css);for(const k of ids)p.querySelector('#'+k).addEventListener('input',e=>{settings=normalize({...settings,...(k==='egyptModel'?{egyptArt:0}:{}),[k]:Number(e.target.value)});sync();});p.querySelector('[data-eg-reset]').onclick=()=>load({...defaults,egyptModel:settings.egyptModel});p.querySelector('[data-eg-library]').onclick=()=>globalThis.dbEgyptOpenLibrary?.();mountStudio(p);mountEgyptHardware(p);sync();}
 // 20.2 direct performance rack: local tuning, touch tracking and cleanup.
@@ -257,7 +257,7 @@ function hardwareSync(panel){
   img.srcset=path+'-mobile.webp 1280w, '+path+'.webp 3840w';img.src=path+'-mobile.webp';
   panel.querySelector('.egInstrumentName').textContent=egyptFaceTitles[m];panel.querySelector('.egInstrumentType').textContent=egyptFaceSubtitles[m];
  }
- for(const key of ids){const input=panel.querySelector('#'+key),dial=input?.parentElement.querySelector('.egDial');if(!dial)continue;dial.style.setProperty('--eg-angle',(-135+settings[key]*2.7)+'deg');dial.style.setProperty('--eg-fill',settings[key]*2.7+'deg');}
+ for(const key of ids){const input=panel.querySelector('#'+key),dial=input?.closest('label')?.querySelector('.egDial');if(!dial)continue;dial.style.setProperty('--eg-angle',(-135+settings[key]*2.7)+'deg');dial.style.setProperty('--eg-fill',settings[key]*2.7+'deg');}
 }
 function mountEgyptHardware(panel){
  const header=panel.querySelector('header');header.classList.add('egCrown');
@@ -365,6 +365,37 @@ function mountEgyptHardware(panel){
  #egyptPanel .egyptActions{border-color:#bd8c3f;}
  @media(min-width:700px){#egyptPanel .egUpper{border:3px double #a27b38;background:var(--nile-stone);padding:4px;gap:8px}#egyptPanel .egCrown:after{max-height:130px;aspect-ratio:412/64;background-size:contain}#egyptPanel .egStudio{padding:9px}#egyptPanel .egPhraseGrid{grid-template-columns:repeat(4,minmax(0,1fr))}#egyptPanel .egPhraseGrid>label:nth-child(-n+2){grid-column:span 2}#egyptPanel .egPhraseGrid .egPhraseCheck{grid-column:span 2}#egyptPanel .egKnob{min-height:122px}}
  `;document.head.append(templeStyle);
+ // 20.4c: both titles are part of the approved artwork. Keep the instrument art intact.
+ header.innerHTML='<img class="egTempleBanner" src="assets/interface/egypt/nile-temple-crown.webp" alt="Resonant Egypt — Resonance of the Nile · Performance Studio" decoding="async">';
+ const studioTitle=panel.querySelector('.egStudioTitle');
+ studioTitle.innerHTML='<img class="egNileStudioBanner" src="assets/interface/egypt/nile-studio-crown.webp" alt="Nile Performance Studio — royal musicians beside the Nile" decoding="async">';
+ const refined=document.createElement('style');refined.textContent=`
+ #egyptPanel{--nile-stone:url('assets/interface/egypt/nile-carved-stone.webp');--nile-glyph:url('assets/interface/egypt/nile-glyph-engraving.webp');background-color:#71502d;}
+ #egyptPanel .egCrown{padding:0;margin:0 0 5px;border:0;border-radius:4px;background:none;box-shadow:none;}
+ #egyptPanel .egCrown:after{display:none;content:none;}
+ #egyptPanel .egTempleBanner,#egyptPanel .egNileStudioBanner{display:block;width:100%;height:auto;max-width:none;object-fit:contain;}
+ #egyptPanel .egUpper{background:var(--nile-stone);border:2px solid #bc8a44;border-radius:5px;padding:0;overflow:hidden;}
+ #egyptPanel .egUpperControls{padding:9px 23px 5px;background-image:url('assets/interface/egypt/nile-relief-left.webp'),url('assets/interface/egypt/nile-relief-right.webp'),var(--nile-stone);background-position:left center,right center,center;background-size:21px 100%,21px 100%,380px auto;background-repeat:no-repeat,no-repeat,repeat;}
+ #egyptPanel .egSelectors{padding:5px 3px;}
+ #egyptPanel .egNameplate{background:linear-gradient(180deg,#392816c9,#24180ee0),var(--nile-stone);}
+ #egyptPanel .egStudio{margin:14px -1px 16px;padding:0 7px 9px;border:4px double #e3b660;border-radius:12px;overflow:hidden;background:var(--nile-stone);box-shadow:0 4px 12px #0009,inset 0 0 0 2px #62411c;}
+ #egyptPanel .egStudioTitle{padding:0;margin:0 -7px 9px;border:0;background:none;line-height:0;}
+ #egyptPanel .egStudioTools{padding:3px 12px 7px;background-image:var(--nile-glyph),var(--nile-glyph);background-repeat:repeat-y;background-position:left center,right center;background-size:9px auto;}
+ #egyptPanel .egStudioTools select{background-image:linear-gradient(145deg,#097f83b0,#073338b0),var(--nile-lapis);}
+ #egyptPanel .egSoundTitle,#egyptPanel .egyptFields,#egyptPanel .egNileHarmony,#egyptPanel .egNilePhrase,#egyptPanel .egMotionBox{background:var(--nile-stone);border-color:#d4a454;}
+ #egyptPanel .egKnob,#egyptPanel .egPhraseGrid .egKnob{background-image:var(--nile-glyph),var(--nile-glyph),var(--nile-stone);background-repeat:repeat-y,repeat-y,repeat;background-position:left center,right center,center;background-size:13px auto,13px auto,280px auto;border:2px groove #c39956;padding:8px 12px;min-height:118px;}
+ #egyptPanel .egyptFields:after{background-size:auto 100%,auto 100%,auto 94%,100% 100%;}
+ #egyptPanel .egKnob .egDial{flex:none;}
+ #egyptPanel .egKnob output{z-index:1;}
+ /* Cached old nexus-ui may wrap the original input. Keep it accessible, but never render its extra dial. */
+ #egyptPanel .egKnob .db-neon-control{display:contents!important;}
+ #egyptPanel .egKnob .db-neon-control > :not(input){display:none!important;}
+ #egyptPanel .egKnob input[type=range]{display:block!important;position:absolute!important;opacity:0!important;width:1px!important;height:1px!important;}
+ #egyptPanel label,#egyptPanel .egyptHint,#egyptPanel [data-eg-guide],#egyptPanel .egStatus,#egyptPanel .egKnobHelp{color:#fff0c9;text-shadow:0 1px 2px #271809,0 1px 3px #271809;}
+ #egyptPanel select{appearance:auto;-webkit-appearance:menulist;}
+ @media(min-width:700px){#egyptPanel .egUpper{padding:0;gap:0;}#egyptPanel .egStudio{padding:0 10px 10px;}#egyptPanel .egStudioTitle{margin:0 -10px 10px;display:flex;justify-content:center;background:var(--nile-stone);}#egyptPanel .egNileStudioBanner{width:min(100%,580px);}#egyptPanel .egKnob{min-height:124px;}}
+ `;document.head.append(refined);
+
 }
 
  globalThis.dbEgypt={models,defaults,ids,labels,articulations,normalize,plan,create,panic,read,load,mount,recipes,stopStudio:()=>studioStop()};
