@@ -1,4 +1,4 @@
-// 20.4a Resonant Egypt — Nile Melodic Expressions; existing harmony, motion and hardware retained.
+// 20.4b Resonant Egypt — temple chassis and rotary controls; all audio and performance logic retained.
 (()=>{
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -311,6 +311,60 @@ function mountEgyptHardware(panel){
  #egyptPanel .egyptActions button{font-size:11px;letter-spacing:.04em;min-height:38px}
  @media(min-width:700px){#egyptPanel{padding:12px}#egyptPanel .egUpper{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:center;gap:10px;border:1px solid #98723b;background:linear-gradient(135deg,#151b27,#090d14)}#egyptPanel .egUpperControls{padding:10px 5px}#egyptPanel .egSelectors{grid-template-columns:1fr}#egyptPanel .egFaceArt{max-height:280px;object-fit:contain}#egyptPanel .egyptFields{grid-template-columns:repeat(4,minmax(0,1fr))}#egyptPanel .egSurface{min-height:150px}#egyptPanel .egSelectors label{font-size:13px}#egyptPanel .egDial{width:73px;height:73px}}
  `;document.head.append(style);
+ // 20.4b: preserve existing range inputs for accessibility and existing event handlers.
+ // Present them as rotary controls instead of visible sliders.
+ for(const input of panel.querySelectorAll('.egPhraseGrid input[type=range],.egMotionBox input[type=range]')){
+  const label=input.parentElement;label.classList.add('egKnob','egAuxKnob');
+  const title=label.firstChild?.textContent?.trim()||'Adjustment';input.setAttribute('aria-label',title);
+  const dial=document.createElement('span');dial.className='egDial';dial.setAttribute('aria-hidden','true');dial.innerHTML='<i class="egDialFace"><i class="egDialNeedle"></i></i>';label.insertBefore(dial,label.querySelector('output'));
+  const lo=Number(input.min),hi=Number(input.max),step=Number(input.step)||1;
+  const update=()=>{const t=clamp((Number(input.value)-lo)/(hi-lo),0,1);dial.style.setProperty('--eg-angle',(-135+270*t)+'deg');dial.style.setProperty('--eg-fill',(270*t)+'deg');};
+  input.addEventListener('input',update);input.addEventListener('change',update);update();
+  let drag=null;
+  dial.addEventListener('pointerdown',e=>{if(input.disabled||drag||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();drag={id:e.pointerId,y:e.clientY,start:Number(input.value)};input.focus({preventScroll:true});try{dial.setPointerCapture(e.pointerId);}catch(_){} });
+  dial.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;e.preventDefault();const val=clamp(lo+Math.round((drag.start-lo+(drag.y-e.clientY)*(hi-lo)/150)/step)*step,lo,hi);if(Number(input.value)!==val){input.value=val;input.dispatchEvent(new Event('input',{bubbles:true}));}});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])dial.addEventListener(event,e=>{if(drag?.id===e.pointerId)drag=null;});
+ }
+ const templeStyle=document.createElement('style');templeStyle.textContent=`
+ #egyptPanel{--nile-stone:url('assets/interface/egypt/nile-obsidian.webp');--nile-lapis:url('assets/interface/egypt/nile-lapis.webp');--nile-gold:#d4a34e;--nile-rail:clamp(17px,5vw,36px);padding:8px calc(var(--nile-rail) + 5px) 12px;border:3px double #b68a42;border-radius:6px;background-image:url('assets/interface/egypt/nile-rail-left.webp'),url('assets/interface/egypt/nile-rail-right.webp'),var(--nile-stone);background-position:left top,right top,center;background-size:var(--nile-rail) auto,var(--nile-rail) auto,240px 240px;background-repeat:repeat-y,repeat-y,repeat;box-shadow:inset 0 0 0 1px #321e08,0 5px 18px #000a;color:#f1dba8;font-family:Georgia,serif;}
+ #egyptPanel .egCrown{position:relative;padding:10px 4px 0;margin:0 0 4px;border:2px solid #ae8137;border-radius:9px 9px 2px 2px;background:linear-gradient(180deg,#130f0bdc,#292014b5),var(--nile-stone);overflow:hidden;box-shadow:inset 0 0 0 2px #35240d,0 2px 4px #0008;}
+ #egyptPanel .egCrown:after{content:'';display:block;width:100%;aspect-ratio:412/64;margin:7px auto 0;background:url('assets/interface/egypt/nile-temple-crown.webp') center/100% 100% no-repeat;}
+ #egyptPanel .egCrown strong{color:#ffe1a0;font-size:clamp(17px,4.5vw,28px);letter-spacing:.08em;text-shadow:0 2px 2px #000,0 0 8px #c98d2833;}
+ #egyptPanel .egCrown small{font-size:clamp(8px,1.8vw,11px);color:#e1c38a;letter-spacing:.08em;}
+ #egyptPanel .egUpper,#egyptPanel .egUpperControls{background:transparent;}
+ #egyptPanel .egFace{border:1px solid #d9a94e;border-radius:7px;box-shadow:0 2px 5px #000;}
+ #egyptPanel .egNameplate{border:3px double #cda14f;background:linear-gradient(180deg,#211d15aa,#060807dd),var(--nile-stone);color:#f5d99c;text-shadow:0 2px #000;}
+ #egyptPanel .egSelectors{padding:7px 1px;}
+ #egyptPanel label{color:#ead29e;text-shadow:0 1px #000;}
+ #egyptPanel select,#egyptPanel button:not(.egPad){background-image:linear-gradient(180deg,#2355a844,#0210266b),var(--nile-lapis);background-size:100% 100%,180px 90px;border:3px double #d9a74e;border-radius:8px;color:#fff0bd;box-shadow:inset 0 0 0 1px #2c1c0a,inset 0 2px 2px #ffe6a333,0 2px 3px #0009;text-shadow:0 1px 2px #000;font-family:Georgia,serif;font-weight:600;}
+ #egyptPanel select{padding:7px 4px;min-height:35px;color-scheme:dark;}
+ #egyptPanel select option{background:#101c34;color:#fff0bd;}
+ #egyptPanel button:not(.egPad):active,#egyptPanel button:not(.egPad)[aria-pressed=true]{background-image:linear-gradient(145deg,#086e79b8,#07342ecc),var(--nile-lapis);border-color:#ffe0a0;box-shadow:inset 0 0 8px #60e2cf77,0 0 6px #57e5ce55;}
+ #egyptPanel button[data-eg-phrase-stop],#egyptPanel button[data-eg-damp]{background-image:linear-gradient(160deg,#065959aa,#082c2edb),var(--nile-lapis);}
+ #egyptPanel button:disabled,#egyptPanel select:disabled{opacity:.5;}
+ #egyptPanel .egStudio,#egyptPanel .egNileHarmony,#egyptPanel .egNilePhrase,#egyptPanel .egMotionBox{border:3px double #c79b49;border-radius:9px;background:linear-gradient(160deg,#241a0c55,#090a0bcc),var(--nile-stone);box-shadow:inset 0 0 0 2px #3a2a13,0 2px 4px #0008;}
+ #egyptPanel .egStudio{padding:6px;}
+ #egyptPanel .egStudioTitle,#egyptPanel .egSoundTitle,#egyptPanel .egNileTitle,#egyptPanel .egMotionTitle,#egyptPanel .egNilePhrase summary{border-bottom:1px solid #98713b;padding:9px 2px;margin:0 0 5px;color:#f4d8a0;letter-spacing:.08em;background:linear-gradient(90deg,transparent,#a4762526,transparent);text-shadow:0 2px #000;}
+ #egyptPanel .egSoundTitle{border:3px double #ba8b3b;border-radius:7px 7px 0 0;margin-bottom:0;background:var(--nile-stone);}
+ #egyptPanel .egSurface{border:3px double #bf9348;background:linear-gradient(180deg,#33210f,#0c1013 10%,#0c1517 86%,#33210f);}
+ #egyptPanel .egPad{background:linear-gradient(90deg,#0e1416,#1e2b2e,#0d1317);box-shadow:inset 0 0 0 1px #79603a;}
+ #egyptPanel .egPad.egHit{background:linear-gradient(90deg,#123c40,#20716b,#123c40);box-shadow:inset 0 0 0 1px #ffe0a0,inset 0 0 16px #52e5cc55;}
+ #egyptPanel .egyptFields{border:3px double #ba8b3b;border-top:0;border-radius:0 0 8px 8px;padding:8px 4px 5px;gap:5px;background:linear-gradient(150deg,#1e160955,#09090990),var(--nile-stone);}
+ #egyptPanel .egyptFields:after{content:'';grid-column:1/-1;display:block;height:clamp(52px,15vw,90px);margin:1px 0;background:url('assets/interface/egypt/nile-relief-left.webp') left center/auto 100% no-repeat,url('assets/interface/egypt/nile-relief-right.webp') right center/auto 100% no-repeat,url('assets/interface/egypt/nile-scarab.webp') center/auto 68% no-repeat,radial-gradient(ellipse at bottom,#0c574f70,transparent 65%);border-top:1px solid #8f6936;border-radius:4px;}
+ #egyptPanel .egKnob,#egyptPanel .egPhraseGrid .egKnob{border:1px solid #785b2b;border-radius:8px;background:linear-gradient(150deg,#3b2c1840,#0a0c0c85),var(--nile-stone);padding:7px 2px;gap:6px;line-height:1.2;text-align:center;min-height:110px;color:#f1d49a;}
+ #egyptPanel .egKnob .egDial{width:clamp(49px,15vw,76px);height:clamp(49px,15vw,76px);background:conic-gradient(from 225deg,#72f1dc 0deg,#23c3b2 var(--eg-fill,135deg),#473518 var(--eg-fill,135deg),#473518 270deg,#80602d 270deg);border:2px solid #dba949;box-shadow:0 0 0 1px #271a0b,0 0 0 2px #957037,0 3px 5px #000b,inset 0 0 0 2px #140f08;}
+ #egyptPanel .egDialFace{inset:5px;border:2px solid #e1ad50;background:url('assets/interface/egypt/nile-gold-dial.webp') center/100% 100%;box-shadow:inset 0 0 0 2px #58360f,inset 0 0 5px #0009,0 0 2px #000;}
+ #egyptPanel .egDialNeedle:before{top:2px;width:8px;height:8px;transform:translateX(-50%) rotate(45deg);border:1px solid #fff1be;border-radius:1px;background:radial-gradient(circle at 35% 30%,#d3fff3,#22cdb9 45%,#08655f 80%);box-shadow:0 0 4px #37e8cf;}
+ #egyptPanel .egKnob output{border:1px solid #bd9042;border-radius:4px;background:#11100d;padding:2px 7px;color:#ffe1a0;float:none;line-height:1.1;}
+ #egyptPanel .egKnob input[type=range]{position:absolute!important;opacity:0!important;width:1px!important;height:1px!important;bottom:0;left:50%;margin:0!important;pointer-events:none;}
+ #egyptPanel .egKnob:focus-within .egDial{outline:2px solid #96f5e2;outline-offset:2px;}
+ #egyptPanel .egPhraseCheck input{accent-color:#078c83;}
+ #egyptPanel .egMotionMeter{border:1px solid #c4994d;background:#0d100e;}
+ #egyptPanel .egMotionMeter i{background:linear-gradient(90deg,#0f8b80,#51e7cf,#f3ce7b);}
+ #egyptPanel .egKnobHelp{color:#e2c48a;}
+ #egyptPanel .egyptActions{border-color:#bd8c3f;}
+ @media(min-width:700px){#egyptPanel .egUpper{border:3px double #a27b38;background:var(--nile-stone);padding:4px;gap:8px}#egyptPanel .egCrown:after{max-height:130px;aspect-ratio:412/64;background-size:contain}#egyptPanel .egStudio{padding:9px}#egyptPanel .egPhraseGrid{grid-template-columns:repeat(4,minmax(0,1fr))}#egyptPanel .egPhraseGrid>label:nth-child(-n+2){grid-column:span 2}#egyptPanel .egPhraseGrid .egPhraseCheck{grid-column:span 2}#egyptPanel .egKnob{min-height:122px}}
+ `;document.head.append(templeStyle);
 }
 
  globalThis.dbEgypt={models,defaults,ids,labels,articulations,normalize,plan,create,panic,read,load,mount,recipes,stopStudio:()=>studioStop()};
