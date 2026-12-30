@@ -1,4 +1,4 @@
-// 20.4c Resonant Egypt — unified engraved stone, separate Nile studio, single rotary controls; all audio and performance logic retained.
+// 20.4d Resonant Egypt — cinematic dark bronze hardware, gemstone controls; audio and performance logic retained.
 (()=>{
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -395,6 +395,55 @@ function mountEgyptHardware(panel){
  #egyptPanel select{appearance:auto;-webkit-appearance:menulist;}
  @media(min-width:700px){#egyptPanel .egUpper{padding:0;gap:0;}#egyptPanel .egStudio{padding:0 10px 10px;}#egyptPanel .egStudioTitle{margin:0 -10px 10px;display:flex;justify-content:center;background:var(--nile-stone);}#egyptPanel .egNileStudioBanner{width:min(100%,580px);}#egyptPanel .egKnob{min-height:124px;}}
  `;document.head.append(refined);
+
+ // 20.4d: the approved artwork is separated into text-free control materials and two illustrated crowns.
+ header.querySelector('img').src='assets/interface/egypt/nile-cinematic-crown.webp';
+ studioTitle.querySelector('img').src='assets/interface/egypt/nile-cinematic-studio.webp';
+ const footer=document.createElement('img');footer.className='egCinematicFooter';footer.src='assets/interface/egypt/nile-cinematic-footer.webp';footer.alt='';footer.decoding='async';panel.append(footer);
+ const cinema=document.createElement('style');cinema.textContent=`
+ #egyptPanel{--nile-stone:url('assets/interface/egypt/nile-cinematic-stone.webp');--nile-glyph:url('assets/interface/egypt/nile-cinematic-glyph.webp');--nile-lapis:url('assets/interface/egypt/nile-cinematic-lapis.webp');--nile-teal:url('assets/interface/egypt/nile-cinematic-turquoise.webp');--nile-bezel:linear-gradient(180deg,#ffebae 0%,#b47c26 19%,#53300d 42%,#e5b553 68%,#7b4a17 87%,#ffe0a0 100%);--nile-rail:clamp(14px,4.4vw,31px);background-color:#100e0b;background-size:var(--nile-rail) auto,var(--nile-rail) auto,260px 260px;padding:3px calc(var(--nile-rail) + 2px) 4px;border:1px solid #8c652a;box-shadow:inset 0 0 0 1px #140b04,0 4px 14px #000c;}
+ #egyptPanel .egCrown{margin:0 0 2px;overflow:hidden;border-radius:0;}
+ #egyptPanel .egTempleBanner,#egyptPanel .egNileStudioBanner{width:100%;height:auto;max-width:none;object-fit:contain;filter:none;}
+ #egyptPanel .egUpper{display:block;border:0;padding:0;border-radius:4px;background:var(--nile-stone);overflow:hidden;}
+ #egyptPanel .egFace{border:2px solid #b78435;border-radius:7px 7px 4px 4px;box-shadow:inset 0 0 0 1px #f6d38b,0 2px 5px #000d;}
+ #egyptPanel .egFaceArt{max-height:none;}
+ #egyptPanel .egNameplate{padding:7px 4px 6px;background:linear-gradient(180deg,#291d12c9,#080909d9),var(--nile-stone);border:2px solid #aa7830;border-radius:0 0 5px 5px;color:#f9d88f;font-size:clamp(13px,3.7vw,21px);text-shadow:0 2px 1px #000;}
+ #egyptPanel .egUpperControls{padding:7px 12px 5px;background-image:linear-gradient(90deg,#0d0c09c0,transparent 18%,transparent 82%,#0d0c09c0),var(--nile-glyph),var(--nile-glyph),var(--nile-stone);background-size:100% 100%,10px auto,10px auto,240px 240px;background-position:center,left center,right center,center;background-repeat:no-repeat,repeat-y,repeat-y,repeat;border:1px solid #725221;border-top:0;}
+ #egyptPanel .egSelectors{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 0 3px;}
+ #egyptPanel .egSelectors label,#egyptPanel .egStudioTools label,#egyptPanel .egPhraseGrid label:not(.egKnob){text-align:center;padding:2px;font-size:clamp(11px,3vw,14px);}
+ #egyptPanel label,#egyptPanel .egyptHint,#egyptPanel [data-eg-guide],#egyptPanel .egStatus,#egyptPanel .egKnobHelp{color:#f3d79b;text-shadow:0 1px 2px #000,0 1px 3px #000;}
+ #egyptPanel select,#egyptPanel button:not(.egPad){--nile-gem:var(--nile-lapis);border:3px solid transparent;border-radius:13px;background:linear-gradient(180deg,#b9ddff24 0%,#10233b00 35%,#0008 78%,#fff1 100%) padding-box,var(--nile-gem) center/100% auto padding-box,var(--nile-bezel) border-box;box-shadow:inset 0 0 0 1px #120d06,inset 0 0 0 2px #e8b85e88,inset 0 2px 3px #ffffff28,0 1px 0 #ffe7aa77,0 3px 5px #000c;color:#fff0c9;font-family:Georgia,serif;font-weight:700;text-shadow:0 1px 2px #000;min-height:40px;}
+ #egyptPanel select{appearance:none!important;-webkit-appearance:none!important;min-width:0;width:100%;padding:7px 20px 7px 7px;margin:5px 0 0;cursor:pointer;white-space:nowrap;text-overflow:ellipsis;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='10' viewBox='0 0 14 10'%3E%3Cpath d='M1 1h12L7 8z' fill='%23f6d48a' stroke='%2384521b' stroke-width='1'/%3E%3C/svg%3E") right 6px center/11px 8px no-repeat padding-box,linear-gradient(180deg,#b9ddff24,#10233b00 35%,#0008 78%,#fff1) padding-box,var(--nile-gem) center/100% auto padding-box,var(--nile-bezel) border-box;font-size:clamp(10px,2.85vw,14px);}
+ #egyptPanel .egStudioTools select,#egyptPanel .egPhraseGrid select,#egyptPanel .egNileHarmony select{padding:7px 20px 7px 7px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='10' viewBox='0 0 14 10'%3E%3Cpath d='M1 1h12L7 8z' fill='%23f6d48a' stroke='%2384521b' stroke-width='1'/%3E%3C/svg%3E") right 6px center/11px 8px no-repeat padding-box,linear-gradient(180deg,#b9ddff24,#10233b00 35%,#0008 78%,#fff1) padding-box,var(--nile-gem) center/100% auto padding-box,var(--nile-bezel) border-box;font-size:clamp(10px,2.65vw,13px);}
+ #egyptPanel .egStudioTools select{--nile-gem:var(--nile-teal);}
+ #egyptPanel select option{background:#10232b;color:#ffeac0;}
+ #egyptPanel button[data-eg-phrase-stop],#egyptPanel button[data-eg-damp],#egyptPanel button:not(.egPad)[aria-pressed=true],#egyptPanel button:not(.egPad):active{--nile-gem:var(--nile-teal);background:linear-gradient(180deg,#b9fff326,#10233b00 35%,#0008 78%,#fff1) padding-box,var(--nile-gem) center/100% auto padding-box,var(--nile-bezel) border-box;box-shadow:inset 0 0 0 1px #111,inset 0 0 0 2px #ead29188,0 3px 5px #000c;}
+ #egyptPanel select:focus-visible,#egyptPanel button:focus-visible,#egyptPanel summary:focus-visible{outline:2px solid #72f1dc;outline-offset:2px;}
+ #egyptPanel .egStudio{margin:8px 0 10px;padding:0 6px 7px;border:2px solid #b58438;border-radius:9px;background:linear-gradient(150deg,#150f09a0,#090a0bcc),var(--nile-stone);box-shadow:inset 0 0 0 1px #f0c67788,0 3px 7px #000c;}
+ #egyptPanel .egStudioTitle{margin:0 -6px 5px;padding:0;border:0;background:none;line-height:0;}
+ #egyptPanel .egStudioTools{grid-template-columns:minmax(0,.75fr) minmax(0,.64fr) minmax(0,1.75fr);padding:3px 3px 4px;gap:5px;background:none;}
+ #egyptPanel [data-eg-guide]{margin:6px 0;font-size:11px;line-height:1.35;}
+ #egyptPanel .egSurface{padding:4px;gap:1px;min-height:132px;border:2px solid #c29547;border-radius:6px;background:linear-gradient(180deg,#553c18,#0b1012 8%,#090e10 90%,#4c3211);box-shadow:inset 0 0 0 1px #f4cc7877;}
+ #egyptPanel .egPad{border-radius:2px;background:linear-gradient(90deg,#080d10,#1a2425 48%,#080d10);box-shadow:inset 0 0 0 1px #6a4e25;font-size:clamp(8px,2.5vw,12px);}
+ #egyptPanel .egPad:not(.egWind):not(.egShake):before{background:linear-gradient(90deg,#ae5b17,#fff0a8,#d68120);box-shadow:0 0 5px #ffb53b99,0 0 10px #ffa52b44;}
+ #egyptPanel .egPad.egHit{background:linear-gradient(90deg,#123c40,#20716b,#123c40);box-shadow:inset 0 0 0 1px #ffe0a0,inset 0 0 16px #52e5cc55;}
+ #egyptPanel .egNileHarmony,#egyptPanel .egNilePhrase,#egyptPanel .egMotionBox{background:linear-gradient(150deg,#1c150fa6,#090908c4),var(--nile-stone);border:2px solid #976729;border-radius:7px;box-shadow:inset 0 0 0 1px #d7a75866,0 2px 4px #000a;padding:7px;margin:6px 0;}
+ #egyptPanel .egNileTitle,#egyptPanel .egMotionTitle,#egyptPanel .egNilePhrase summary,#egyptPanel .egSoundTitle{background:linear-gradient(180deg,#302416,#130e0a),var(--nile-stone);color:#f5d68f;text-shadow:0 2px 2px #000;letter-spacing:.06em;padding:7px 3px;border-bottom:1px solid #aa7936;font-size:clamp(11px,3.1vw,15px);}
+ #egyptPanel .egSoundTitle{border:2px solid #b18035;border-radius:6px 6px 0 0;margin:0;}
+ #egyptPanel .egyptFields{grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:3px;border:2px solid #b18035;border-top:0;border-radius:0 0 6px 6px;background:var(--nile-stone);box-shadow:inset 0 0 0 1px #4e3516;}
+ #egyptPanel .egyptFields:after{display:none;content:none;}
+ #egyptPanel .egKnob,#egyptPanel .egPhraseGrid .egKnob{border:1px solid #705026;border-radius:3px;background-image:var(--nile-glyph),linear-gradient(180deg,#17120bba,#261c126b 43%,#0b0a08bf),var(--nile-stone);background-position:right top,center,center;background-repeat:repeat-y,no-repeat,repeat;background-size:9px auto,100% 100%,180px 180px;padding:7px 3px 6px;gap:6px;min-height:106px;justify-content:space-between;font-size:clamp(10px,2.8vw,13px);box-shadow:inset 1px 0 #c49a4d44,inset 0 1px #c49a4d33;}
+ #egyptPanel .egKnob .egDial{width:clamp(47px,13vw,65px);height:clamp(47px,13vw,65px);border:2px solid #e2b258;box-shadow:0 0 0 1px #070502,0 0 0 2px #765021,0 4px 5px #000c,inset 0 0 0 2px #24160a;background:conic-gradient(from 225deg,#b5fff1,#29d5c6 var(--eg-fill,135deg),#1d2018 var(--eg-fill,135deg),#1d2018 270deg,#553b19 270deg);}
+ #egyptPanel .egKnob .egDialFace{border-color:#f0c96a;inset:5px;box-shadow:inset 0 0 0 1px #58360f,inset 0 0 5px #000a,0 0 2px #000;}
+ #egyptPanel .egKnob output{border:1px solid #b78937;border-radius:3px;background:linear-gradient(#17130b,#070705);color:#ffe0a0;min-width:44px;padding:2px 4px;font-size:12px;}
+ #egyptPanel .egKnobHelp{font-size:10px;opacity:.9;padding:5px 0 1px;}
+ #egyptPanel .egyptActions{gap:5px;margin-top:5px;padding:5px 0;border-top:1px solid #916733;}
+ #egyptPanel .egCinematicFooter{display:block;width:100%;height:auto;margin:3px 0 0;}
+ @media(min-width:360px){#egyptPanel .egyptFields{grid-template-columns:repeat(3,minmax(0,1fr));}}
+ @media(min-width:700px){#egyptPanel .egUpper{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:5px;}#egyptPanel .egUpperControls{border:1px solid #725221;align-self:stretch;display:flex;flex-direction:column;justify-content:center;}#egyptPanel .egSelectors{grid-template-columns:1fr;}#egyptPanel .egStudio{padding:0 8px 8px;}#egyptPanel .egStudioTitle{margin:0 -8px 6px;}#egyptPanel .egNileStudioBanner{width:100%;max-width:720px;}#egyptPanel .egyptFields{grid-template-columns:repeat(7,minmax(0,1fr));}#egyptPanel .egKnob{min-height:110px;}#egyptPanel .egSurface{min-height:146px;}#egyptPanel .egTempleBanner{width:100%;}}
+
+ @media(min-width:360px) and (max-width:699px){#egyptPanel[data-eg-face="0"] .egyptFields:after,#egyptPanel[data-eg-face="1"] .egyptFields:after,#egyptPanel[data-eg-face="2"] .egyptFields:after{content:'';display:block;grid-column:span 2;height:auto;min-height:100px;margin:0;border:1px solid #705026;border-radius:3px;background: url('assets/interface/egypt/nile-cinematic-scarab.webp') center/auto 94% no-repeat,linear-gradient(#1e160f,#0e0d0a);}}
+ `;document.head.append(cinema);
 
 }
 
