@@ -1,4 +1,4 @@
-// 20.6a Resonant Egypt — original DreamWalker sequences; synthesis and chassis unchanged.
+// 20.7 Resonant Egypt — bounded DSP, release safety and shared FX stability.
 (()=>{
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -9,7 +9,12 @@ const scapeNames=['Authentic','Temple Resonance','Astral Nile'];const scapeIds=i
 const artNames=[['Natural','Muted pluck','Harmonic pluck','Tremolo flourish'],['Natural','Tongued attack','Breath swell','Expressive vibrato'],['Natural','Dry tap','Double shake','Sustained shake']];
 function articulations(model){return artNames[model<=2?0:model<=4?1:2];}
 function normalize(p={}){return Object.fromEntries(ids.map(k=>[k,clamp(Math.round(p[k]!=null&&Number.isFinite(Number(p[k]))?Number(p[k]):defaults[k]),0,k==='egyptModel'?5:k==='egyptArt'?3:100)]).map(([k,v])=>[k,k==='egyptScapeMode'?Math.round(v/50)*50:v]));}
-let settings=normalize();const active=new Set(),retiring=new Set(),noiseCache=new WeakMap(),watched=new WeakSet();const limit=/Android/i.test(globalThis.navigator?.userAgent||'')?12:16;
+let settings=normalize();const active=new Set(),retiring=new Set(),noiseCache=new WeakMap(),watched=new WeakSet();
+const mobile=/Android/i.test(globalThis.navigator?.userAgent||'');
+const metrics={accepted:0,declined:0,stolen:0,peakSources:0,peakVoices:0};
+function budget(ctx,policy){const live=[...active,...retiring].filter(v=>v.context===ctx);const heavy=policy==='binding'||globalThis.dbAudioHeavy?.()===true;const soft=mobile?(heavy?5:8):16,tail=mobile?2:3,hardSources=mobile?112:285;return {live,soft,tail,hardSources};}
+function sourceCount(voices){return voices.reduce((n,v)=>n+v.sourceCost,0);}
+function stats(){return {...metrics,active:active.size,retiring:retiring.size,sources:sourceCount([...active,...retiring])};}
 // Mode amplitudes are acoustic design approximations, not measurements of ancient instruments.
 function foundationPlan(f,raw={},velocity=1,rate=48000){const s=normalize(raw),m=s.egyptModel,b=s.egyptBrightness/100,body=s.egyptBody/100,d=s.egyptDamping/100,dec=s.egyptDecay/100,pos=.075+s.egyptPosition*.0039,breath=s.egyptBreath/100,expr=s.egyptExpression/100,v=clamp(Number.isFinite(velocity)?velocity:1,0,1);let modes=[],noise=0,noiseFreq=1400,noiseQ=.8,sustain=m===3||m===4,attack=.012,release=.12,duration=1;
 const add=(freq,amp,life,a=attack)=>{if(freq>=18&&freq<rate*.44&&Math.abs(amp)>.0001)modes.push({f:freq,amp:Math.abs(amp),life,attack:a});};
@@ -64,11 +69,33 @@ function plan(f,raw={},velocity=1,rate=48000){
  return q;
 }
 function noiseBuffer(ctx){let buf=noiseCache.get(ctx);if(buf)return buf;buf=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*1.3),ctx.sampleRate);const a=buf.getChannelData(0);let seed=0x5d31b243;for(let i=0;i<a.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;a[i]=(seed/4294967296*2-1);}noiseCache.set(ctx,buf);return buf;}
-function create(ctx,f,raw,velocity=1,when=null,outputs=[],weight=1){if(!ctx||ctx.state==='closed'||!Number.isFinite(f)||f<20||f>8000||!outputs.some(Boolean))return null;const q=plan(f,raw,velocity,ctx.sampleRate);if(!q.modes.length||q.velocity<=0)return null;if(active.size>=limit){if(retiring.size>=3)return null;const oldest=active.values().next().value;active.delete(oldest);retiring.add(oldest);oldest.steal();}if(!watched.has(ctx)){watched.add(ctx);ctx.addEventListener?.('statechange',()=>{if(ctx.state==='closed'){for(const v of [...active,...retiring])if(v.context===ctx)v.dispose();noiseCache.delete(ctx);}});}
-const t=Math.max(ctx.currentTime+.002,Number.isFinite(when)?when:0),gate=ctx.createGain(),gain=ctx.createGain(),nodes=[],sources=[];let finished=false,stopAt=t+(q.sustain?40:q.duration)+.10,remaining=0,fadeStart=Infinity,fadeEnd=Infinity;gain.gain.value=clamp(Number.isFinite(weight)?weight:1,0,1);gate.gain.setValueAtTime(1,t);gate.connect(gain);for(const o of new Set(outputs.filter(Boolean)))gain.connect(o);const voice={gain,dbStringVoice:true,dbEgyptVoice:true,context:ctx,onDone:null,release(at){if(q.sustain||q.gated)fade(at,q.release);else if(Number.isFinite(at)&&at<t)fade(at,.015);},steal(){fade(null,.025,true);},dispose:finish};
-function finish(){if(finished)return;finished=true;for(const src of sources){src.onended=null;try{src.stop();}catch(_){}}for(const n of [...nodes,gate,gain])try{n.disconnect();}catch(_){}active.delete(voice);retiring.delete(voice);voice.onDone?.();}
-function start(src){sources.push(src);remaining++;src.onended=()=>{if(--remaining===0)finish();};src.start(t);src.stop(stopAt);}
-function fade(at,d,force=false){if(finished)return;const now=Math.max(ctx.currentTime,Number.isFinite(at)?at:0);if(now<t){finish();return;}if(now>=stopAt||(!force&&fadeStart!==Infinity))return;const oldLevel=now<=fadeStart?1:clamp((fadeEnd-now)/Math.max(.0001,fadeEnd-fadeStart),0,1),end=Math.min(stopAt,now+d,fadeEnd);if(end<=now)return;const p=gate.gain;p.cancelScheduledValues(now);p.setValueAtTime(oldLevel,now);p.linearRampToValueAtTime(0,end);fadeStart=now;fadeEnd=end;stopAt=end+.006;for(const src of sources)try{src.stop(stopAt);}catch(_){} }
+function create(ctx,f,raw,velocity=1,when=null,outputs=[],weight=1,policy='solo'){
+ if(!ctx||ctx.state==='closed'||!Number.isFinite(f)||f<20||f>8000||!outputs.some(Boolean))return null;
+ const q=plan(f,raw,velocity,ctx.sampleRate);if(!q.modes.length||q.velocity<=0)return null;
+ const cost=q.modes.length+Number(q.noise>.0001)+Number(!!q.vibrato)+Number(!!q.shake),b=budget(ctx,policy),now=ctx.currentTime;
+ const localActive=[...active].filter(v=>v.context===ctx),localRetiring=[...retiring].filter(v=>v.context===ctx);
+ // Never abruptly disconnect audible voices, or steal a note scheduled in the future.
+ // Account for every oscillator/buffer source, including all pending fade tails.
+ if(localActive.length>=b.soft||sourceCount(b.live)+cost>b.hardSources){
+  const victim=localActive.find(v=>v.onset<=now&&v.isReleasing(now))||localActive.find(v=>v.onset<=now);
+  if(victim&&localRetiring.length<b.tail){active.delete(victim);retiring.add(victim);victim.steal();metrics.stolen++;}
+  if(!victim||localRetiring.length>=b.tail||localActive.length>b.soft||sourceCount(b.live)+cost>b.hardSources){metrics.declined++;return null;}
+ }
+ if(!watched.has(ctx)){watched.add(ctx);ctx.addEventListener?.('statechange',()=>{if(ctx.state==='closed'){for(const v of [...active,...retiring])if(v.context===ctx)v.dispose();noiseCache.delete(ctx);}});}
+ const t=Math.max(ctx.currentTime+.002,Number.isFinite(when)?when:0),gate=ctx.createGain(),gain=ctx.createGain(),nodes=[],sources=[];
+ let finished=false,naturalEnd=t+(q.sustain?40:q.duration)+.08,naturalStart=naturalEnd-.025,stopAt=naturalEnd+.015,fadeStart=Infinity,fadeEnd=Infinity,fadeLevel=1;
+ gain.gain.value=clamp(Number.isFinite(weight)?weight:1,0,1);gate.gain.setValueAtTime(1,t);gate.gain.setValueAtTime(1,naturalStart);gate.gain.linearRampToValueAtTime(0,naturalEnd);gate.connect(gain);for(const o of new Set(outputs.filter(Boolean)))gain.connect(o);
+ const voice={gain,dbStringVoice:true,dbEgyptVoice:true,context:ctx,onset:t,sourceCost:cost,onDone:null,isReleasing(at){return fadeStart<=at||naturalStart<=at;},release(at){if(q.sustain||q.gated)fade(at,q.release);else if(Number.isFinite(at)&&at<t)fade(at,.015);},steal(){fade(null,.035,true);},dispose:finish};
+ function finish(){if(finished)return;finished=true;for(const src of sources){src.onended=null;try{src.stop();}catch(_){}}for(const n of [...nodes,gate,gain])try{n.disconnect();}catch(_){}active.delete(voice);retiring.delete(voice);voice.onDone?.();}
+ // All sources share the same stop deadline. One completion callback is enough.
+ function start(src){sources.push(src);if(sources.length===1)src.onended=finish;src.start(t);src.stop(stopAt);}
+ function fade(at,d,force=false){if(finished)return;const now=Math.max(ctx.currentTime,Number.isFinite(at)?at:0);if(now<t){finish();return;}if(now>=stopAt||(!force&&fadeStart!==Infinity))return;
+  const natural=now<=naturalStart?1:clamp((naturalEnd-now)/(naturalEnd-naturalStart),0,1);
+  const oldLevel=fadeStart===Infinity?natural:now<=fadeStart?natural:fadeLevel*clamp((fadeEnd-now)/Math.max(.0001,fadeEnd-fadeStart),0,1);
+  const end=Math.min(naturalEnd,now+Math.max(.015,d),fadeEnd);if(end<=now)return;
+  const p=gate.gain;try{if(typeof p.cancelAndHoldAtTime==='function')p.cancelAndHoldAtTime(now);else p.cancelScheduledValues(now);}catch(_){p.cancelScheduledValues(now);}
+  p.setValueAtTime(oldLevel,now);p.linearRampToValueAtTime(0,end);fadeLevel=oldLevel;fadeStart=now;fadeEnd=end;stopAt=Math.min(stopAt,end+.015);for(const src of sources)try{src.stop(stopAt);}catch(_){}
+ }
 let vibrato=null,shake=null;
 const pitchParams=[];
 voice.setPhrasePitch=(cents,seconds=.06,from=null)=>{if(finished||fadeStart!==Infinity||!Number.isFinite(cents))return;const now=Math.max(t,ctx.currentTime),target=clamp(cents,-2400,2400);for(const param of pitchParams){if(Number.isFinite(from)){param.cancelScheduledValues(now);param.setValueAtTime(clamp(from,-2400,2400),now);param.linearRampToValueAtTime(target,now+Math.max(.012,seconds));}else{param.setTargetAtTime(target,now,Math.max(.005,seconds/3));}}};
@@ -78,7 +105,7 @@ function repeatEnvelope(param,amp,attack,life){const r=q.repeat;for(let i=0;i<r.
 
 for(const x of q.modes){const o=ctx.createOscillator(),a=ctx.createGain();nodes.push(o,a);o.frequency.value=x.f;o.type='sine';pitchParams.push(o.detune);if(vibrato)vibrato.connect(o.detune);if(q.repeat)repeatEnvelope(a.gain,x.amp,x.attack,x.life);else{a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(x.amp,t+x.attack);if(!q.sustain){const end=t+Math.max(x.attack+.012,x.life);a.gain.exponentialRampToValueAtTime(.000001,end);a.gain.linearRampToValueAtTime(0,end+.004);}else{a.gain.setValueAtTime(x.amp,t+39.8);a.gain.linearRampToValueAtTime(0,t+40);}}o.connect(a);a.connect(shake||gate);start(o);}
 if(q.noise>.0001){const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),a=ctx.createGain();nodes.push(src,filter,a);src.buffer=noiseBuffer(ctx);src.loop=true;filter.type='bandpass';filter.frequency.value=Math.min(ctx.sampleRate*.42,q.noiseFreq);filter.Q.value=q.noiseQ;if(q.repeat)repeatEnvelope(a.gain,q.noise,q.attack,q.m===5?.12:.035);else{a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(q.noise,t+q.attack);if(q.noiseAccent){a.gain.exponentialRampToValueAtTime(Math.max(.000001,q.noise*.42),t+.085);}if(!q.sustain){const end=t+(q.m===5?q.duration*.65:.055);a.gain.exponentialRampToValueAtTime(.000001,Math.max(end,t+q.attack+.005));}else{a.gain.setValueAtTime(q.noise*(q.noiseAccent?.42:1),t+39.8);a.gain.linearRampToValueAtTime(0,t+40);}}src.connect(filter);filter.connect(a);a.connect(shake||gate);start(src);}
-active.add(voice);return voice;}
+active.add(voice);metrics.accepted++;const live=[...active,...retiring];metrics.peakSources=Math.max(metrics.peakSources,sourceCount(live));metrics.peakVoices=Math.max(metrics.peakVoices,live.length);return voice;}
 function panic(){studioStop();for(const v of [...active,...retiring])v.steal();}
 const recipes=[
  ['nileHarp','Nile at First Light',0,'ancientWorlds','Soft rounded harp plucks',{egyptBrightness:35,egyptDecay:73,egyptBody:75}],['lotusHarp','Lotus Garden',0,'neverEndingFields','Bright delicate cascading harp',{egyptBrightness:80,egyptPosition:22,egyptDecay:54}],
@@ -509,7 +536,7 @@ function mountEgyptHardware(panel){
 
 }
 
- globalThis.dbEgypt={models,defaults,ids,labels,scapeNames,articulations,normalize,plan,create,panic,read,load,mount,recipes,stopStudio:()=>studioStop()};
+ globalThis.dbEgypt={models,defaults,ids,labels,scapeNames,articulations,normalize,plan,create,panic,read,load,mount,recipes,stats,prepare:noiseBuffer,stopStudio:()=>studioStop()};
 })();
 
 // 19.7 Resonant Bells — bounded retiring voices, zero-end fades, context cleanup and roll cache reuse.
@@ -3172,8 +3199,11 @@ setDisplay(
     
 }
 
+// Audio pressure reflects actual shared send controls; mobile Egyptian engine uses this only for admission.
+globalThis.dbAudioHeavy=()=>{const rm=Number(reverbMixSlider?.value)||0,dm=Number(delayMixSlider?.value)||0,dec=Number(reverbDecaySlider?.value)||0;return (rm>=.12&&dm>=.15)||(rm>=.15&&dec>=4)||Object.values(g7State).filter(v=>v>.08).length>=2;};
 let g9ImpulseCache=null;
-function createReverbImpulse(ctx,decayTime){const character=typeof g8State==='object'?g8State.space:'legacy';const key=String(decayTime)+':'+character;if(g9ImpulseCache?.ctx===ctx&&g9ImpulseCache.key===key)return g9ImpulseCache.buffer;const buffer=g9BuildReverbImpulse(ctx,decayTime);g9ImpulseCache={ctx,key,buffer};return buffer;}
+const g9ImpulseBanks=new WeakMap();
+function createReverbImpulse(ctx,decayTime){const character=typeof g8State==='object'?g8State.space:'legacy';const key=String(decayTime)+':'+character;let bank=g9ImpulseBanks.get(ctx);if(!bank){bank=new Map();g9ImpulseBanks.set(ctx,bank);}let buffer=bank.get(key);if(buffer)bank.delete(key);else buffer=g9BuildReverbImpulse(ctx,decayTime);bank.set(key,buffer);let bytes=[...bank.values()].reduce((n,b)=>n+b.length*b.numberOfChannels*4,0);while(bytes>12*1024*1024&&bank.size>1){const [k,b]=bank.entries().next().value;bytes-=b.length*b.numberOfChannels*4;bank.delete(k);}g9ImpulseCache={ctx,key,buffer};return buffer;}
 function g9DryScale(){return document.getElementById('g9GainMode')?.value==='balanced'?.5:1;}
 function g9RefreshDry(){if(!audioContext||!dryGain||!delayDryGain)return;const t=audioContext.currentTime,k=g9DryScale();dryGain.gain.setTargetAtTime((1-Number(reverbMixSlider.value))*k,t,.02);delayDryGain.gain.setTargetAtTime((1-Number(delayMixSlider.value))*k,t,.02);dbGuitarSync();}
 // ========================================
@@ -3372,7 +3402,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 function getAudioContext() {
   if (!audioContext) {
-    audioContext = new AudioContext({latencyHint: /Android/i.test(navigator.userAgent) ? "balanced" : "interactive"});
+    audioContext = new AudioContext({latencyHint: /Android/i.test(navigator.userAgent) ? 0.04 : "interactive"});
 
     initializeCoherenceClock(audioContext);
     rfEnsureAudio(audioContext);
@@ -3403,7 +3433,8 @@ masterLimiter.connect(dbSafety);
 dbSafety.connect(audioContext.destination);
 
     setupReverb(audioContext);
-    setupDelay(audioContext);  
+    setupDelay(audioContext);
+    globalThis.dbEgypt?.prepare(audioContext);  
   }
 
   if (audioContext.state === "suspended") {
@@ -5628,7 +5659,7 @@ function dbGuitarOutputs(ctx){
  dbGuitarSync(true);for(const k of Object.keys(g7State))if(g7State[k]>0)g7Build(k,modBus,modNodes);return dbGuitarBus.outputs;
 }
 function dbGuitarSync(initial=false){const b=dbGuitarBus;if(!b)return;const t=b.ctx.currentTime,put=(p,v)=>{if(initial)p.value=v;else p.setTargetAtTime(v,t,.02);};
- const rm=getValue(reverbMixSlider,.25),dm=getValue(delayMixSlider,.55),k=g9DryScale();put(b.master.gain,getValue(masterVolume,.25));put(b.dry.gain,(1-rm)*k);put(b.revWet.gain,rm);put(b.delayDry.gain,(1-dm)*k);put(b.delayWet.gain,dm);put(b.delay.delayTime,getValue(delayTimeSlider,.55));put(b.feedback.gain,getValue(delayFeedbackSlider,.55));put(b.echo.dry.gain,1-g8State.spread);put(b.echo.wet.gain,g8State.spread*.7071);
+ const rm=getValue(reverbMixSlider,.25),dm=getValue(delayMixSlider,.55),k=g9DryScale();put(b.master.gain,getValue(masterVolume,.25));put(b.dry.gain,(1-rm)*k);put(b.revWet.gain,rm);put(b.delayDry.gain,(1-dm)*k);put(b.delayWet.gain,dm);put(b.delay.delayTime,getValue(delayTimeSlider,.55));put(b.feedback.gain,getValue(delayFeedbackSlider,.55));b.echo.set(g8State.spread,initial);
 }
 
 // 16.7 · Fretboard direct performance. Does not change keyboard, MIDI or Binding note ownership.
@@ -6637,7 +6668,7 @@ function dbRequestReverbSwap(debounce=0) {
     reverbWetGain.gain.setTargetAtTime(0,ctx.currentTime,.008);dbGuitarBus?.revWet.gain.setTargetAtTime(0,ctx.currentTime,.008);
     dbReverbCommitTimer=setTimeout(()=>{
       if(ctx!==audioContext)return;
-      reverbNode.buffer=createReverbImpulse(ctx,Number(reverbDecaySlider.value));if(dbGuitarBus)dbGuitarBus.rev.buffer=reverbNode.buffer;dbGuitarSync();
+      const next=createReverbImpulse(ctx,Number(reverbDecaySlider.value));if(reverbNode.buffer!==next)reverbNode.buffer=next;if(dbGuitarBus?.ctx===ctx&&dbGuitarBus.rev.buffer!==next)dbGuitarBus.rev.buffer=next;dbGuitarSync();
       reverbWetGain.gain.setTargetAtTime(Number(reverbMixSlider.value),ctx.currentTime,.04);
     },70);
   },debounce);
@@ -22129,7 +22160,7 @@ function dbAttachEcho(ctx, entry, patch) {
 }
 function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null, performanceVelocity=1) {
     if (!patch) return null;
-    if(patch.engine==='egypt'){const p=dbStringBindingPatch(patch,side,leafIndex),ctx=getAudioContext(),voice=globalThis.dbEgypt.create(ctx,frequency,p.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);return voice?{engine:'egypt',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
+    if(patch.engine==='egypt'){const p=dbStringBindingPatch(patch,side,leafIndex),ctx=getAudioContext(),voice=globalThis.dbEgypt.create(ctx,frequency,p.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight,'binding');return voice?{engine:'egypt',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
     if(patch.engine==='bells'){const bellPatch=dbStringBindingPatch(patch,side,leafIndex);const ctx=getAudioContext(),voice=globalThis.dbBells.create(ctx,frequency,bellPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);return voice?{engine:'bells',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
 
     if(patch.engine==='guzheng'){
@@ -22858,12 +22889,12 @@ var g7Bus = null, g7Nodes = {}, g7State = {chorus:0,flanger:0,phaser:0};
 function g7Read(){return {...g7State};}
 function g7Load(v){for(const k of ['chorus','flanger','phaser'])g7Set(k,Number(v?.[k])||0);}
 function g7Connect(ctx,input,output){g7Bus={ctx,input,output};g7Nodes={};for(const k of Object.keys(g7State))if(g7State[k]>0)g7Build(k);}
-function g7Build(k,bus=g7Bus,nodes=g7Nodes){if(!bus||nodes[k])return;const {ctx,input,output}=bus;const wet=ctx.createGain();wet.gain.value=g7State[k]*0.55;wet.connect(output);const lfo=ctx.createOscillator(),depth=ctx.createGain();lfo.connect(depth);let first,last,feedback=null;
-if(k==='phaser'){const fs=Array.from({length:4},(_,i)=>{const f=ctx.createBiquadFilter();f.type='allpass';f.frequency.value=350*Math.pow(1.7,i);f.Q.value=.65;depth.connect(f.detune);return f;});fs.slice(1).forEach((f,i)=>fs[i].connect(f));first=fs[0];last=fs[3];lfo.frequency.value=.23;depth.gain.value=1000;}
+function g7Build(k,bus=g7Bus,nodes=g7Nodes){if(!bus||nodes[k])return;const {ctx,input,output}=bus;const wet=ctx.createGain();wet.gain.value=g7State[k]*0.55;wet.connect(output);const lfo=ctx.createOscillator(),depth=ctx.createGain();lfo.connect(depth);let first,last,feedback=null,filters=[];
+if(k==='phaser'){const fs=Array.from({length:4},(_,i)=>{const f=ctx.createBiquadFilter();f.type='allpass';f.frequency.value=350*Math.pow(1.7,i);f.Q.value=.65;depth.connect(f.detune);return f;});fs.slice(1).forEach((f,i)=>fs[i].connect(f));first=fs[0];last=fs[3];filters=fs;lfo.frequency.value=.23;depth.gain.value=1000;}
 else {const d=ctx.createDelay(.1);d.delayTime.value=k==='chorus'?.022:.004;depth.connect(d.delayTime);lfo.frequency.value=k==='chorus'?.7:.19;depth.gain.value=k==='chorus'?.006:.003;first=last=d;if(k==='flanger'){feedback=ctx.createGain();feedback.gain.value=.32;d.connect(feedback);feedback.connect(d);}}
-input.connect(first);last.connect(wet);lfo.start();nodes[k]={wet,lfo,depth,first,last,feedback};}
+input.connect(first);last.connect(wet);lfo.start();nodes[k]={wet,lfo,depth,first,last,feedback,filters};}
 function g7Set(k,v){v=Math.max(0,Math.min(1,Number(v)||0));g7State[k]=v;const el=document.getElementById('g7-'+k),label=document.getElementById('g7-'+k+'-value');if(el)el.value=v;if(label)label.textContent=Math.round(v*100)+'%';g7UpdateGraph(k,v,g7Bus,g7Nodes);if(dbGuitarBus)g7UpdateGraph(k,v,dbGuitarBus.modBus,dbGuitarBus.modNodes);}
-function g7UpdateGraph(k,v,bus,nodes){if(!bus)return;if(v>0)g7Build(k,bus,nodes);const n=nodes[k];if(n){const t=bus.ctx.currentTime;n.wet.gain.setTargetAtTime(v*.55,t,.015);if(v===0){const old=n;delete nodes[k];setTimeout(()=>{try{bus.input.disconnect(old.first);old.lfo.stop();for(const x of [old.first,old.last,old.depth,old.wet,old.feedback])x?.disconnect();}catch(e){}},150);}}}
+function g7UpdateGraph(k,v,bus,nodes){if(!bus)return;if(v>0)g7Build(k,bus,nodes);const n=nodes[k];if(n){const t=bus.ctx.currentTime;n.wet.gain.setTargetAtTime(v*.55,t,.015);if(v===0){const old=n;delete nodes[k];setTimeout(()=>{try{bus.input.disconnect(old.first);old.lfo.stop();for(const x of new Set([old.lfo,old.first,old.last,old.depth,old.wet,old.feedback,...old.filters]))x?.disconnect();}catch(e){}},150);}}}
 function g7Init(){for(const k of Object.keys(g7State)){const el=document.getElementById('g7-'+k);el?.addEventListener('input',()=>g7Set(k,el.value));}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',g7Init);else g7Init();
 
@@ -22872,8 +22903,10 @@ const g8State={low:0,mid:0,high:0,spread:0,space:'legacy'};
 let g8Eq=null,g8Echo=null;
 function g8Connect(c,out){const low=c.createBiquadFilter(),mid=c.createBiquadFilter(),high=c.createBiquadFilter();low.type='lowshelf';low.frequency.value=180;mid.type='peaking';mid.frequency.value=1200;mid.Q.value=.8;high.type='highshelf';high.frequency.value=5000;low.connect(mid);mid.connect(high);high.connect(out);g8Eq={low,mid,high};for(const k of ['low','mid','high'])g8Eq[k].gain.value=g8State[k];return low;}
 function g8DelayConnect(c,input,out){g8Echo=g8DelayGraph(c,input,out);}
-function g8DelayGraph(c,input,out){const dry=c.createGain(),wet=c.createGain(),l=c.createDelay(.1),r=c.createDelay(.1),lp=c.createStereoPanner(),rp=c.createStereoPanner();lp.pan.value=-1;rp.pan.value=1;l.delayTime.value=.011;r.delayTime.value=.029;input.connect(dry);dry.connect(out);input.connect(l);input.connect(r);l.connect(lp);r.connect(rp);lp.connect(wet);rp.connect(wet);wet.connect(out);dry.gain.value=1-g8State.spread;wet.gain.value=g8State.spread*.7071;return {dry,wet};}
-function g8Set(k,v){if(k==='space'){v=['legacy','warm','bright'].includes(v)?v:'legacy';}else{v=Number(v)||0;v=Math.max(k==='spread'?0:-12,Math.min(k==='spread'?1:12,v));}const changed=g8State[k]!==v;g8State[k]=v;const el=document.getElementById('g8-'+k),label=document.getElementById('g8-'+k+'-value');if(el)el.value=v;if(label)label.textContent=k==='spread'?Math.round(v*100)+'%':v+' dB';if(g8Eq?.[k])g8Eq[k].gain.setTargetAtTime(v,audioContext.currentTime,.02);if(k==='spread'&&g8Echo){g8Echo.dry.gain.setTargetAtTime(1-v,audioContext.currentTime,.02);g8Echo.wet.gain.setTargetAtTime(v*.7071,audioContext.currentTime,.02);}if(k==='space'&&changed&&reverbNode&&audioContext)dbRequestReverbSwap();if(k==='spread')dbGuitarSync();}
+function g8DelayGraph(c,input,out){const dry=c.createGain(),wet=c.createGain(),l=c.createDelay(.1),r=c.createDelay(.1),lp=c.createStereoPanner(),rp=c.createStereoPanner();lp.pan.value=-1;rp.pan.value=1;l.delayTime.value=.011;r.delayTime.value=.029;input.connect(dry);dry.connect(out);l.connect(lp);r.connect(rp);lp.connect(wet);rp.connect(wet);let connected=false,timer=null,last=null;
+ function set(v,initial=false){v=Math.max(0,Math.min(1,Number(v)||0));if(v===last&&!initial)return;last=v;clearTimeout(timer);timer=null;if(v>0&&!connected){input.connect(l);input.connect(r);wet.connect(out);connected=true;}const t=c.currentTime;if(initial){dry.gain.value=1-v;wet.gain.value=v*.7071;}else{dry.gain.setTargetAtTime(1-v,t,.02);wet.gain.setTargetAtTime(v*.7071,t,.02);}if(v===0&&connected){timer=setTimeout(()=>{if(last!==0)return;try{input.disconnect(l);input.disconnect(r);wet.disconnect(out);}catch(_){}connected=false;},180);}}
+ set(g8State.spread,true);return {dry,wet,set};}
+function g8Set(k,v){if(k==='space'){v=['legacy','warm','bright'].includes(v)?v:'legacy';}else{v=Number(v)||0;v=Math.max(k==='spread'?0:-12,Math.min(k==='spread'?1:12,v));}const changed=g8State[k]!==v;g8State[k]=v;const el=document.getElementById('g8-'+k),label=document.getElementById('g8-'+k+'-value');if(el)el.value=v;if(label)label.textContent=k==='spread'?Math.round(v*100)+'%':v+' dB';if(g8Eq?.[k])g8Eq[k].gain.setTargetAtTime(v,audioContext.currentTime,.02);if(k==='spread'&&g8Echo)g8Echo.set(v);if(k==='space'&&changed&&reverbNode&&audioContext)dbRequestReverbSwap();if(k==='spread')dbGuitarSync();}
 function g8Load(v){for(const k of Object.keys(g8State))g8Set(k,v?.[k]??(k==='space'?'legacy':0));}
 function g8Init(){for(const k of Object.keys(g8State)){const e=document.getElementById('g8-'+k);e?.addEventListener(k==='space'?'change':'input',()=>g8Set(k,e.value));}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',g8Init);else g8Init();
