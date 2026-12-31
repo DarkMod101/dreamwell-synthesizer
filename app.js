@@ -313,6 +313,8 @@ function hardwareSync(panel){
  if(panel.dataset.egFace!==String(m)){
   panel.dataset.egFace=String(m);const path='assets/interface/egypt/'+egyptFaces[m]+'-face';
   img.alt=models[m]+' · Egyptian-inspired ornamental instrument';
+  // 20.7a: corrected sistrum artwork has a taller intrinsic aspect ratio.
+  img.style.aspectRatio=m===5?'1448 / 830':'';
   img.srcset=path+'-mobile.webp 1280w, '+path+'.webp 3840w';img.src=path+'-mobile.webp';
   panel.querySelector('.egInstrumentName').textContent=egyptFaceTitles[m];panel.querySelector('.egInstrumentType').textContent=egyptFaceSubtitles[m];
  }
