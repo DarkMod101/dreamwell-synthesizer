@@ -1329,6 +1329,8 @@ var dbBindingReady = false;
 let audioContext;
 let masterGain;
 let reverbNode;
+let g9ReverbInput, g9DelayInput, g9ReverbGate, g9DelayGate;
+let g9ReverbSwapMuted=false;
 let reverbWetGain;
 let dryGain;
 let delayNode;
@@ -3217,7 +3219,22 @@ setDisplay(
 }
 
 // Audio pressure reflects actual shared send controls; mobile Egyptian engine uses this only for admission.
-globalThis.dbAudioHeavy=()=>{const rm=Number(reverbMixSlider?.value)||0,dm=Number(delayMixSlider?.value)||0,dec=Number(reverbDecaySlider?.value)||0;return (rm>=.12&&dm>=.15)||(rm>=.15&&dec>=4)||Object.values(g7State).filter(v=>v>.08).length>=2;};
+let dbFxPressureCache={at:-Infinity,count:0};
+function dbActiveAdvancedFxCount(){const now=performance.now();if(now-dbFxPressureCache.at>=100){const fx=globalThis.dbAdvancedFx?.snapshot?.()||{};dbFxPressureCache={at:now,count:Object.values(fx).filter(v=>v?.enabled&&Number(v.mix)>0).length};}return dbFxPressureCache.count;}
+globalThis.dbAudioHeavy=()=>{const rm=Number(reverbMixSlider?.value)||0,dm=Number(delayMixSlider?.value)||0,dec=Number(reverbDecaySlider?.value)||0,advanced=dbActiveAdvancedFxCount(),mod=Object.values(g7State).filter(v=>v>.08).length;return (rm>=.12&&dm>=.15)||(rm>=.15&&dec>=4)||mod>=2||advanced>=2||(advanced>=1&&(rm>=.12||dm>=.15||mod>=1));};
+function dbAudioVisualBudget(){return /Android/i.test(navigator.userAgent)&&audioContext?.state==='running'&&globalThis.dbAudioHeavy();}
+// 20.8: stable send inputs are never replaced. Disconnect only wet DSP edges,
+// after the existing wet gain has faded, measured on the audio clock.
+function g9WetGate(ctx,edges,initial){let connected=false,wanted=false,timer=null,deadline=0;
+ function wire(){if(connected)return;for(const [a,b] of edges)a.connect(b);connected=true;}
+ function unwire(){if(!connected)return;for(const [a,b] of edges)try{a.disconnect(b);}catch(_){}connected=false;}
+ function check(){timer=null;if(wanted)return;if(ctx.state==='closed'){unwire();return;}if(ctx.currentTime>=deadline){unwire();return;}if(ctx.state==='running')timer=setTimeout(check,Math.max(20,(deadline-ctx.currentTime)*1000));}
+ function set(mix,immediate=false){const next=Number(mix)>0;if(next===wanted&&!immediate)return;wanted=next;clearTimeout(timer);timer=null;if(wanted)wire();else if(immediate)unwire();else{deadline=ctx.currentTime+.24;check();}}
+ ctx.addEventListener?.('statechange',()=>{if(ctx.state==='closed'){clearTimeout(timer);timer=null;unwire();}else if(!wanted&&connected&&timer===null)check();});
+ set(initial,true);return {set,status:()=>({connected,wanted})};}
+function g9SyncWetGates(){g9ReverbGate?.set(getValue(reverbMixSlider,.25));g9DelayGate?.set(getValue(delayMixSlider,.55));}
+// Debug values describe routing and scheduling, not measured audio underruns.
+globalThis.dbAudioStabilityDiagnostics=()=>({heavy:globalThis.dbAudioHeavy(),advancedFx:dbActiveAdvancedFxCount(),reverb:g9ReverbGate?.status(),echo:g9DelayGate?.status(),guitarReverb:dbGuitarBus?.revGate?.status(),guitarEcho:dbGuitarBus?.delayGate?.status(),visualBudget:dbAudioVisualBudget(),scheduler:globalThis.dbTemporalDiagnostics?.()});
 let g9ImpulseCache=null;
 const g9ImpulseBanks=new WeakMap();
 function createReverbImpulse(ctx,decayTime){const character=typeof g8State==='object'?g8State.space:'legacy';const key=String(decayTime)+':'+character;let bank=g9ImpulseBanks.get(ctx);if(!bank){bank=new Map();g9ImpulseBanks.set(ctx,bank);}let buffer=bank.get(key);if(buffer)bank.delete(key);else buffer=g9BuildReverbImpulse(ctx,decayTime);bank.set(key,buffer);let bytes=[...bank.values()].reduce((n,b)=>n+b.length*b.numberOfChannels*4,0);while(bytes>12*1024*1024&&bank.size>1){const [k,b]=bank.entries().next().value;bytes-=b.length*b.numberOfChannels*4;bank.delete(k);}g9ImpulseCache={ctx,key,buffer};return buffer;}
@@ -3293,6 +3310,7 @@ function g9BuildReverbImpulseLegacy(ctx, decayTime) {
 
 function setupReverb(ctx) {
   reverbNode = ctx.createConvolver();
+  g9ReverbInput=ctx.createGain();
   reverbWetGain = ctx.createGain();
   dryGain = ctx.createGain();
 
@@ -3303,13 +3321,14 @@ function setupReverb(ctx) {
   dryGain.gain.value = (1 - mix)*g9DryScale();
   reverbWetGain.gain.value = mix;
 
-  reverbNode.connect(reverbWetGain);
+  g9ReverbGate=g9WetGate(ctx,[[g9ReverbInput,reverbNode],[reverbNode,reverbWetGain]],mix);
   reverbWetGain.connect(masterGain);
   dryGain.connect(masterGain);
 }
 
 function setupDelay(ctx) {
   delayNode = ctx.createDelay(2.0);
+  g9DelayInput=ctx.createGain();
   delayFeedbackGain = ctx.createGain();
   delayWetGain = ctx.createGain();
   delayDryGain = ctx.createGain();
@@ -3322,10 +3341,8 @@ function setupDelay(ctx) {
   delayDryGain.gain.value = (1 - mix)*g9DryScale();
   delayWetGain.gain.value = mix;
 
-  delayNode.connect(delayFeedbackGain);
-  delayFeedbackGain.connect(delayNode);
   g8DelayConnect(ctx, delayNode, delayWetGain);
-  delayWetGain.connect(masterGain);
+  g9DelayGate=g9WetGate(ctx,[[g9DelayInput,delayNode],[delayNode,delayFeedbackGain],[delayFeedbackGain,delayNode],[delayWetGain,masterGain]],mix);
   delayDryGain.connect(masterGain);
 }
 
@@ -4990,14 +5007,14 @@ function sfDrawChamber(ms){
 
 function sfScheduleVisual(){
  if(sfIsInViewport&&!document.hidden&&sfPageLive){
-  const fps=window.dbVisualQuality.isReducedMotion()?4:window.dbVisualQuality.getProfile().sfFps;
+  const fps=window.dbVisualQuality.isReducedMotion()?4:Math.min(window.dbVisualQuality.getProfile().sfFps,dbAudioVisualBudget()?15:Infinity);
   sfFrameGate.requestAt(sfLastFrame?sfLastFrame+1000/fps:0);
  }
 }
 function sfSuspendVisual(){sfStaticVisualKey=null;sfFrameGate.cancel();}
 function sfAnimate(ms){
  if(!sfIsInViewport||document.hidden||!sfPageLive)return;
- const fps=window.dbVisualQuality.isReducedMotion()?4:window.dbVisualQuality.getProfile().sfFps;
+ const fps=window.dbVisualQuality.isReducedMotion()?4:Math.min(window.dbVisualQuality.getProfile().sfFps,dbAudioVisualBudget()?15:Infinity);
  if(!sfLastFrame||ms-sfLastFrame>=1000/fps-.5){sfDrawChamber(ms);sfLastFrame=ms;}
  sfScheduleVisual();
 }
@@ -5375,9 +5392,9 @@ const dbSH = dbSHCreate(ctx, oscillatorA, oscillatorB, subOscillator, filter);
 noteGain.connect(stereoPanner);
 
 stereoPanner.connect(dryGain);
-stereoPanner.connect(reverbNode);
+stereoPanner.connect(g9ReverbInput);
 stereoPanner.connect(delayDryGain);
-stereoPanner.connect(delayNode);
+stereoPanner.connect(g9DelayInput);
 
   // Optional Synth-only polynomial stage, evaluated in parallel with the
   // original dry oscillators. Nothing is allocated for neutral presets.
@@ -5668,15 +5685,17 @@ function playToyPianoKeyReleaseClick() {
 let dbGuitarBus=null;
 function dbGuitarOutputs(ctx){
  if(dbGuitarBus?.ctx===ctx)return dbGuitarBus.outputs;
- const input=globalThis.dbAdvancedFx?.connectGuitar(ctx);if(!input)return [dryGain,reverbNode,delayDryGain,delayNode];
- const master=ctx.createGain(),dry=ctx.createGain(),rev=ctx.createConvolver(),revWet=ctx.createGain(),delay=ctx.createDelay(2),feedback=ctx.createGain(),delayDry=ctx.createGain(),delayWet=ctx.createGain();
- master.connect(input);dry.connect(master);rev.buffer=reverbNode.buffer;rev.connect(revWet);revWet.connect(master);delayDry.connect(master);delay.connect(feedback);feedback.connect(delay);delayWet.connect(master);
+ const input=globalThis.dbAdvancedFx?.connectGuitar(ctx);if(!input)return [dryGain,g9ReverbInput,delayDryGain,g9DelayInput];
+ const master=ctx.createGain(),dry=ctx.createGain(),rev=ctx.createConvolver(),revInput=ctx.createGain(),revWet=ctx.createGain(),delay=ctx.createDelay(2),delayInput=ctx.createGain(),feedback=ctx.createGain(),delayDry=ctx.createGain(),delayWet=ctx.createGain();
+ master.connect(input);dry.connect(master);rev.buffer=reverbNode.buffer;revWet.connect(master);delayDry.connect(master);
+ const revGate=g9WetGate(ctx,[[revInput,rev],[rev,revWet]],getValue(reverbMixSlider,.25));
+ const delayGate=g9WetGate(ctx,[[delayInput,delay],[delay,feedback],[feedback,delay],[delayWet,master]],getValue(delayMixSlider,.55));
  const echo=g8DelayGraph(ctx,delay,delayWet);const modBus={ctx,input:master,output:input},modNodes={};
- dbGuitarBus={ctx,master,dry,rev,revWet,delay,feedback,delayDry,delayWet,echo,modBus,modNodes,outputs:[dry,rev,delayDry,delay]};
+ dbGuitarBus={ctx,master,dry,rev,revWet,delay,feedback,delayDry,delayWet,echo,modBus,modNodes,revGate,delayGate,outputs:[dry,revInput,delayDry,delayInput]};
  dbGuitarSync(true);for(const k of Object.keys(g7State))if(g7State[k]>0)g7Build(k,modBus,modNodes);return dbGuitarBus.outputs;
 }
-function dbGuitarSync(initial=false){const b=dbGuitarBus;if(!b)return;const t=b.ctx.currentTime,put=(p,v)=>{if(initial)p.value=v;else p.setTargetAtTime(v,t,.02);};
- const rm=getValue(reverbMixSlider,.25),dm=getValue(delayMixSlider,.55),k=g9DryScale();put(b.master.gain,getValue(masterVolume,.25));put(b.dry.gain,(1-rm)*k);put(b.revWet.gain,rm);put(b.delayDry.gain,(1-dm)*k);put(b.delayWet.gain,dm);put(b.delay.delayTime,getValue(delayTimeSlider,.55));put(b.feedback.gain,getValue(delayFeedbackSlider,.55));b.echo.set(g8State.spread,initial);
+function dbGuitarSync(initial=false){g9SyncWetGates();const b=dbGuitarBus;if(!b)return;const t=b.ctx.currentTime,put=(p,v)=>{if(initial)p.value=v;else p.setTargetAtTime(v,t,.02);};
+ const rm=getValue(reverbMixSlider,.25),dm=getValue(delayMixSlider,.55),k=g9DryScale();put(b.master.gain,getValue(masterVolume,.25));put(b.dry.gain,(1-rm)*k);put(b.revWet.gain,g9ReverbSwapMuted?0:rm);b.revGate.set(rm);b.delayGate.set(dm);put(b.delayDry.gain,(1-dm)*k);put(b.delayWet.gain,dm);put(b.delay.delayTime,getValue(delayTimeSlider,.55));put(b.feedback.gain,getValue(delayFeedbackSlider,.55));b.echo.set(g8State.spread,initial);
 }
 
 // 16.7 · Fretboard direct performance. Does not change keyboard, MIDI or Binding note ownership.
@@ -5695,26 +5714,26 @@ globalThis.dbPhraserSession=()=>{
 globalThis.dbGuzhengTouchVoice=(midi,velocity=.75)=>{
  if(currentResonanceSource!=='guzheng'||dbGetMode()!=='off')return null;
  const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});
- const engine=globalThis.dbGuzheng,v=engine.createDirect(ctx,midi,engine.read(),velocity,[dryGain,reverbNode,delayDryGain,delayNode]);engine.warm(ctx,engine.read());return v;
+ const engine=globalThis.dbGuzheng,v=engine.createDirect(ctx,midi,engine.read(),velocity,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput]);engine.warm(ctx,engine.read());return v;
 };
-globalThis.dbBellTouch=(side=false)=>{if(currentResonanceSource!=='bells'||dbGetMode()!=='off')return null;const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return globalThis.dbBells.create(ctx,261.625565,globalThis.dbBells.read(),.85,null,[dryGain,reverbNode,delayDryGain,delayNode],1,side);};
+globalThis.dbBellTouch=(side=false)=>{if(currentResonanceSource!=='bells'||dbGetMode()!=='off')return null;const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return globalThis.dbBells.create(ctx,261.625565,globalThis.dbBells.read(),.85,null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],1,side);};
 // 19.2 direct rack routing uses the existing bell engine and effects buses.
-globalThis.dbBellStudioSession=()=>{const valid=()=>currentResonanceSource==='bells'&&dbGetMode()==='off';if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});return {ctx,valid,play:(midi,side,velocity,when,weight)=>valid()?engine.create(ctx,440*2**((midi-69)/12),engine.read(),velocity,when,[dryGain,reverbNode,delayDryGain,delayNode],weight,side):null,roll:(midi,side,velocity,period)=>valid()?engine.createRoll(ctx,440*2**((midi-69)/12),engine.read(),velocity,period,[dryGain,reverbNode,delayDryGain,delayNode],side):null};};
-globalThis.dbEgyptStudioSession=()=>{const valid=()=>currentResonanceSource==='egypt'&&dbGetMode()==='off';if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbEgypt;if(ctx.state==='suspended')ctx.resume().catch(()=>{});return {ctx,valid,play:(midi,raw,velocity,weight)=>valid()?engine.create(ctx,440*2**((midi-69)/12),raw,velocity,null,[dryGain,reverbNode,delayDryGain,delayNode],weight):null};};
+globalThis.dbBellStudioSession=()=>{const valid=()=>currentResonanceSource==='bells'&&dbGetMode()==='off';if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});return {ctx,valid,play:(midi,side,velocity,when,weight)=>valid()?engine.create(ctx,440*2**((midi-69)/12),engine.read(),velocity,when,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],weight,side):null,roll:(midi,side,velocity,period)=>valid()?engine.createRoll(ctx,440*2**((midi-69)/12),engine.read(),velocity,period,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],side):null};};
+globalThis.dbEgyptStudioSession=()=>{const valid=()=>currentResonanceSource==='egypt'&&dbGetMode()==='off';if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbEgypt;if(ctx.state==='suspended')ctx.resume().catch(()=>{});return {ctx,valid,play:(midi,raw,velocity,weight)=>valid()?engine.create(ctx,440*2**((midi-69)/12),raw,velocity,null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],weight):null};};
 function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
-  if(currentResonanceSource==='egypt'){const key=String(frequency),old=activeNotes.get(key);if(old&&!old.dbEgyptVoice)stopNote(frequency);const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});const engine=globalThis.dbEgypt,v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode]);if(v){if(old?.dbEgyptVoice)old.steal(v.onset);activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
-  if(currentResonanceSource==='bells'){const key=String(frequency),old=activeNotes.get(key);if(old?.dbBellVoice)old.steal();else if(old)stopNote(frequency);const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode]);if(v){activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
+  if(currentResonanceSource==='egypt'){const key=String(frequency),old=activeNotes.get(key);if(old&&!old.dbEgyptVoice)stopNote(frequency);const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});const engine=globalThis.dbEgypt,v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput]);if(v){if(old?.dbEgyptVoice)old.steal(v.onset);activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
+  if(currentResonanceSource==='bells'){const key=String(frequency),old=activeNotes.get(key);if(old?.dbBellVoice)old.steal();else if(old)stopNote(frequency);const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput]);if(v){activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
 
   if(currentResonanceSource==='guzheng'){
     const key=String(frequency),old=activeNotes.get(key);if(old?.gzArt===3)old.endRepeat();else if(old?.release)old.release();else if(old)stopNote(frequency);
     const ctx=getAudioContext(),engine=globalThis.dbGuzheng;
-    const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode]);
+    const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput]);
     if(v){v.gzDirect=scheduledOnset==null;activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}engine.warm(ctx,engine.read());return;
   }
   if(currentResonanceSource==='bowed'){
     const key=String(frequency),old=activeNotes.get(key);if(old?.steal)old.steal();else if(old)stopNote(frequency);
     const ctx=getAudioContext(),engine=globalThis.dbBowedStrings;
-    const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode],1,true);
+    const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],1,true);
     if(v){v.dbStringVoice=true;activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}
     return;
   }
@@ -6669,7 +6688,7 @@ bindSlider(reverbMixSlider, () => {
   const ctx = getAudioContext();
   const mix = Number(reverbMixSlider.value);
   dryGain.gain.setTargetAtTime((1 - mix)*g9DryScale(), ctx.currentTime, 0.01);
-  reverbWetGain.gain.setTargetAtTime(mix, ctx.currentTime, 0.01);dbGuitarSync();
+  reverbWetGain.gain.setTargetAtTime(g9ReverbSwapMuted?0:mix, ctx.currentTime, 0.01);dbGuitarSync();
 });
 
 let dbReverbSwapTimer = null, dbReverbCommitTimer = null;
@@ -6680,12 +6699,12 @@ function dbRequestReverbSwap(debounce=0) {
     const ctx=audioContext;
     const desiredKey=String(Number(reverbDecaySlider.value))+':'+g8State.space;
     if(g9ImpulseCache?.ctx===ctx && g9ImpulseCache.key===desiredKey && reverbNode.buffer===g9ImpulseCache.buffer){
-      reverbWetGain.gain.setTargetAtTime(Number(reverbMixSlider.value),ctx.currentTime,.025);if(dbGuitarBus&&dbGuitarBus.rev.buffer!==reverbNode.buffer)dbGuitarBus.rev.buffer=reverbNode.buffer;dbGuitarSync();return;
+      g9ReverbSwapMuted=false;reverbWetGain.gain.setTargetAtTime(Number(reverbMixSlider.value),ctx.currentTime,.025);if(dbGuitarBus&&dbGuitarBus.rev.buffer!==reverbNode.buffer)dbGuitarBus.rev.buffer=reverbNode.buffer;dbGuitarSync();return;
     }
-    reverbWetGain.gain.setTargetAtTime(0,ctx.currentTime,.008);dbGuitarBus?.revWet.gain.setTargetAtTime(0,ctx.currentTime,.008);
+    g9ReverbSwapMuted=true;reverbWetGain.gain.setTargetAtTime(0,ctx.currentTime,.008);dbGuitarBus?.revWet.gain.setTargetAtTime(0,ctx.currentTime,.008);
     dbReverbCommitTimer=setTimeout(()=>{
       if(ctx!==audioContext)return;
-      const next=createReverbImpulse(ctx,Number(reverbDecaySlider.value));if(reverbNode.buffer!==next)reverbNode.buffer=next;if(dbGuitarBus?.ctx===ctx&&dbGuitarBus.rev.buffer!==next)dbGuitarBus.rev.buffer=next;dbGuitarSync();
+      const next=createReverbImpulse(ctx,Number(reverbDecaySlider.value));if(reverbNode.buffer!==next)reverbNode.buffer=next;if(dbGuitarBus?.ctx===ctx&&dbGuitarBus.rev.buffer!==next)dbGuitarBus.rev.buffer=next;g9ReverbSwapMuted=false;dbGuitarSync();
       reverbWetGain.gain.setTargetAtTime(Number(reverbMixSlider.value),ctx.currentTime,.04);
     },70);
   },debounce);
@@ -18501,9 +18520,9 @@ choirPresenceGain.connect(choirPresenceFilter);
 choirPresenceFilter.connect(choirOrbitPanner);
 
 choirOrbitPanner.connect(dryGain);
-choirOrbitPanner.connect(reverbNode);
+choirOrbitPanner.connect(g9ReverbInput);
 choirOrbitPanner.connect(delayDryGain);
-choirOrbitPanner.connect(delayNode);
+choirOrbitPanner.connect(g9DelayInput);
 
 // ========================================
 // Choir Living Texture Layer
@@ -20037,9 +20056,9 @@ soundboardBloom.connect(voiceOut);
 voiceOut.connect(pianoPan);
 
   pianoPan.connect(dryGain);
-  pianoPan.connect(reverbNode);
+  pianoPan.connect(g9ReverbInput);
   pianoPan.connect(delayDryGain);
-  pianoPan.connect(delayNode);
+  pianoPan.connect(g9DelayInput);
  
 stringA.start(now + 0.0018);
 stringB.start(now + 0.0035);
@@ -20710,7 +20729,7 @@ if (fmReleaseDisplay) {
             );
 
             reverbWetGain.gain.setTargetAtTime(
-                reverbMix,
+                g9ReverbSwapMuted?0:reverbMix,
                 now,
                 0.01
             );
@@ -21693,7 +21712,7 @@ function dbBindingRefreshHeld() {
    if(dbHeldLayers.get(key)!==entry||entry.sequenced) continue;
    const freq=Number(key), latched=Boolean(entry.latched);
    dbHeldLayers.delete(key);
-   dbStopBindingEntry(freq,entry);
+   dbStopBindingEntry(freq,entry,true);
    dbBindingPress(freq,entry.performanceVelocity??1);
    if(latched) {const fresh=dbHeldLayers.get(key);if(fresh)fresh.latched=true;setKeyActive(freq,false);setKeyLatched(freq,true);}
  }
@@ -22151,9 +22170,9 @@ function dbInsertGain(ctx, outputNode, gainAmount, processingNodes) {
     outputNode.disconnect();
     outputNode.connect(gain);
     gain.connect(dryGain);
-    gain.connect(reverbNode);
+    gain.connect(g9ReverbInput);
     gain.connect(delayDryGain);
-    gain.connect(delayNode);
+    gain.connect(g9DelayInput);
     if (processingNodes) processingNodes.push(gain);
     return gain;
 }
@@ -22177,17 +22196,17 @@ function dbAttachEcho(ctx, entry, patch) {
 }
 function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null, performanceVelocity=1) {
     if (!patch) return null;
-    if(patch.engine==='egypt'){const p=dbStringBindingPatch(patch,side,leafIndex),ctx=getAudioContext(),voice=globalThis.dbEgypt.create(ctx,frequency,p.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight,'binding');return voice?{engine:'egypt',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
-    if(patch.engine==='bells'){const bellPatch=dbStringBindingPatch(patch,side,leafIndex);const ctx=getAudioContext(),voice=globalThis.dbBells.create(ctx,frequency,bellPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);return voice?{engine:'bells',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
+    if(patch.engine==='egypt'){const p=dbStringBindingPatch(patch,side,leafIndex),ctx=getAudioContext(),voice=globalThis.dbEgypt.create(ctx,frequency,p.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],dbLayerWeight(side)*evolutionWeight,'binding');return voice?{engine:'egypt',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
+    if(patch.engine==='bells'){const bellPatch=dbStringBindingPatch(patch,side,leafIndex);const ctx=getAudioContext(),voice=globalThis.dbBells.create(ctx,frequency,bellPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],dbLayerWeight(side)*evolutionWeight);return voice?{engine:'bells',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
 
     if(patch.engine==='guzheng'){
         const stringPatch=dbStringBindingPatch(patch,side,leafIndex);
-        const ctx=getAudioContext(),voice=globalThis.dbGuzheng.create(ctx,frequency,stringPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight);
+        const ctx=getAudioContext(),voice=globalThis.dbGuzheng.create(ctx,frequency,stringPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],dbLayerWeight(side)*evolutionWeight);
         return voice?{engine:'guzheng',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;
     }
     if(patch.engine==='bowed'){
         const stringPatch=dbStringBindingPatch(patch,side,leafIndex);
-        const ctx=getAudioContext(),voice=globalThis.dbBowedStrings.create(ctx,frequency,stringPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,reverbNode,delayDryGain,delayNode],dbLayerWeight(side)*evolutionWeight,false,'binding');
+        const ctx=getAudioContext(),voice=globalThis.dbBowedStrings.create(ctx,frequency,stringPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],dbLayerWeight(side)*evolutionWeight,false,'binding');
         return voice?{engine:'bowed',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;
     }
     if(patch.engine==='guitar'){
@@ -22598,7 +22617,7 @@ function dbDrawSpectrum(time) {
     const playing=Boolean(audioContext && audioContext.state==='running' &&
         (activeNotes.size || activePianoNodes.length || activeChoirNodes.length || dbHeldLayers.size));
     const profile=window.dbVisualQuality.getProfile();
-    dbSpectrumTimer=setTimeout(()=>{dbSpectrumTimer=0;dbStartSpectrum();},playing?profile.spectrumActiveMs:profile.spectrumIdleMs);
+    dbSpectrumTimer=setTimeout(()=>{dbSpectrumTimer=0;dbStartSpectrum();},Math.max(playing?profile.spectrumActiveMs:profile.spectrumIdleMs,dbAudioVisualBudget()?66:0));
     dbSpectrumLastAt=time;
     const canvas=document.getElementById('dbSpectrumCanvas');
     const context=canvas?.getContext('2d');
