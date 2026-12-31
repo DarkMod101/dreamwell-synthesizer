@@ -1,4 +1,4 @@
-// 20.7 Resonant Egypt — bounded DSP, release safety and shared FX stability.
+// 20.7b Resonant Egypt — transient de-click and per-partial audio-clock retirement.
 (()=>{
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -72,39 +72,54 @@ function noiseBuffer(ctx){let buf=noiseCache.get(ctx);if(buf)return buf;buf=ctx.
 function create(ctx,f,raw,velocity=1,when=null,outputs=[],weight=1,policy='solo'){
  if(!ctx||ctx.state==='closed'||!Number.isFinite(f)||f<20||f>8000||!outputs.some(Boolean))return null;
  const q=plan(f,raw,velocity,ctx.sampleRate);if(!q.modes.length||q.velocity<=0)return null;
- const cost=q.modes.length+Number(q.noise>.0001)+Number(!!q.vibrato)+Number(!!q.shake),b=budget(ctx,policy),now=ctx.currentTime;
+ const b=budget(ctx,policy),now=ctx.currentTime,extra=Number(q.noise>.0001)+Number(!!q.vibrato)+Number(!!q.shake);
+ // Under Android overload only, retain the fundamental and strongest partials
+ // rather than drop an entire incoming note. Keep the stored synthesis plan intact.
+ const room=b.hardSources-sourceCount(b.live)-extra;
+ if(mobile&&room>=Math.min(5,q.modes.length)&&room<q.modes.length){const rank=q.modes.map((x,i)=>({x,i})).sort((a,b)=>b.x.amp-a.x.amp),keep=new Set([0]);for(const item of rank){if(keep.size>=room)break;keep.add(item.i);}q.modes=q.modes.filter((_,i)=>keep.has(i));metrics.reduced=(metrics.reduced||0)+1;}
+ const cost=q.modes.length+extra;
  const localActive=[...active].filter(v=>v.context===ctx),localRetiring=[...retiring].filter(v=>v.context===ctx);
  // Never abruptly disconnect audible voices, or steal a note scheduled in the future.
  // Account for every oscillator/buffer source, including all pending fade tails.
- if(localActive.length>=b.soft||sourceCount(b.live)+cost>b.hardSources){
+ // Do not steal a sounding note if the new note cannot fit until a fade finishes.
+ if(sourceCount(b.live)+cost>b.hardSources){metrics.declined++;return null;}
+ if(localActive.length>=b.soft){
   const victim=localActive.find(v=>v.onset<=now&&v.isReleasing(now))||localActive.find(v=>v.onset<=now);
   if(victim&&localRetiring.length<b.tail){active.delete(victim);retiring.add(victim);victim.steal();metrics.stolen++;}
   if(!victim||localRetiring.length>=b.tail||localActive.length>b.soft||sourceCount(b.live)+cost>b.hardSources){metrics.declined++;return null;}
  }
  if(!watched.has(ctx)){watched.add(ctx);ctx.addEventListener?.('statechange',()=>{if(ctx.state==='closed'){for(const v of [...active,...retiring])if(v.context===ctx)v.dispose();noiseCache.delete(ctx);}});}
- const t=Math.max(ctx.currentTime+.002,Number.isFinite(when)?when:0),gate=ctx.createGain(),gain=ctx.createGain(),nodes=[],sources=[];
+ const t=Math.max(ctx.currentTime+.002,Number.isFinite(when)?when:0),gate=ctx.createGain(),gain=ctx.createGain(),nodes=[],sources=[],deadlines=new Map(),attackEnd=t+.006;
  let finished=false,naturalEnd=t+(q.sustain?40:q.duration)+.08,naturalStart=naturalEnd-.025,stopAt=naturalEnd+.015,fadeStart=Infinity,fadeEnd=Infinity,fadeLevel=1;
- gain.gain.value=clamp(Number.isFinite(weight)?weight:1,0,1);gate.gain.setValueAtTime(1,t);gate.gain.setValueAtTime(1,naturalStart);gate.gain.linearRampToValueAtTime(0,naturalEnd);gate.connect(gain);for(const o of new Set(outputs.filter(Boolean)))gain.connect(o);
- const voice={gain,dbStringVoice:true,dbEgyptVoice:true,context:ctx,onset:t,sourceCost:cost,onDone:null,isReleasing(at){return fadeStart<=at||naturalStart<=at;},release(at){if(q.sustain||q.gated)fade(at,q.release);else if(Number.isFinite(at)&&at<t)fade(at,.015);},steal(){fade(null,.035,true);},dispose:finish};
+ gain.gain.value=clamp(Number.isFinite(weight)?weight:1,0,1);gate.gain.value=0;gate.gain.setValueAtTime(0,t);gate.gain.linearRampToValueAtTime(1,attackEnd);gate.gain.setValueAtTime(1,naturalStart);gate.gain.linearRampToValueAtTime(0,naturalEnd);gate.connect(gain);for(const o of new Set(outputs.filter(Boolean)))gain.connect(o);
+ const voice={gain,dbStringVoice:true,dbEgyptVoice:true,context:ctx,onset:t,get sourceCost(){return [...deadlines.values()].reduce((n,end)=>n+Number(end>ctx.currentTime),0);},onDone:null,isReleasing(at){return fadeStart<=at||naturalStart<=at;},release(at){if(q.sustain||q.gated)fade(at,q.release);else if(Math.max(ctx.currentTime,Number.isFinite(at)?at:0)<t&&Number.isFinite(at))fade(at,.015);},steal(at=null){fade(at,.045,true);},dispose:finish};
  function finish(){if(finished)return;finished=true;for(const src of sources){src.onended=null;try{src.stop();}catch(_){}}for(const n of [...nodes,gate,gain])try{n.disconnect();}catch(_){}active.delete(voice);retiring.delete(voice);voice.onDone?.();}
- // All sources share the same stop deadline. One completion callback is enough.
- function start(src){sources.push(src);if(sources.length===1)src.onended=finish;src.start(t);src.stop(stopAt);}
+ // Each silent partial can stop independently. The last source alone owns cleanup.
+ // Never extend an individual source deadline when the entire voice is faded.
+ function start(src,end=stopAt){const deadline=Math.min(stopAt,end);sources.push(src);deadlines.set(src,deadline);src.start(t);src.stop(deadline);}
+ function naturalGain(at){return at<attackEnd?clamp((at-t)/(attackEnd-t),0,1):at<=naturalStart?1:clamp((naturalEnd-at)/(naturalEnd-naturalStart),0,1);}
  function fade(at,d,force=false){if(finished)return;const now=Math.max(ctx.currentTime,Number.isFinite(at)?at:0);if(now<t){finish();return;}if(now>=stopAt||(!force&&fadeStart!==Infinity))return;
-  const natural=now<=naturalStart?1:clamp((naturalEnd-now)/(naturalEnd-naturalStart),0,1);
+  const natural=naturalGain(now);
   const oldLevel=fadeStart===Infinity?natural:now<=fadeStart?natural:fadeLevel*clamp((fadeEnd-now)/Math.max(.0001,fadeEnd-fadeStart),0,1);
   const end=Math.min(naturalEnd,now+Math.max(.015,d),fadeEnd);if(end<=now)return;
-  const p=gate.gain;try{if(typeof p.cancelAndHoldAtTime==='function')p.cancelAndHoldAtTime(now);else p.cancelScheduledValues(now);}catch(_){p.cancelScheduledValues(now);}
-  p.setValueAtTime(oldLevel,now);p.linearRampToValueAtTime(0,end);fadeLevel=oldLevel;fadeStart=now;fadeEnd=end;stopAt=Math.min(stopAt,end+.015);for(const src of sources)try{src.stop(stopAt);}catch(_){}
+  const p=gate.gain;let held=false;try{if(typeof p.cancelAndHoldAtTime==='function'){p.cancelAndHoldAtTime(now);held=true;}}catch(_){}
+  if(!held){p.cancelScheduledValues(now);const inRamp=now<attackEnd||(fadeStart<now&&now<fadeEnd)||(now>naturalStart&&now<naturalEnd);if(inRamp)p.linearRampToValueAtTime(oldLevel,now);else p.setValueAtTime(oldLevel,now);}else p.setValueAtTime(oldLevel,now);
+  p.linearRampToValueAtTime(0,end);fadeLevel=oldLevel;fadeStart=now;fadeEnd=end;stopAt=Math.min(stopAt,end+.015);for(const src of sources){const deadline=deadlines.get(src);if(deadline>stopAt){deadlines.set(src,stopAt);try{src.stop(stopAt);}catch(_){}}}
  }
 let vibrato=null,shake=null;
 const pitchParams=[];
 voice.setPhrasePitch=(cents,seconds=.06,from=null)=>{if(finished||fadeStart!==Infinity||!Number.isFinite(cents))return;const now=Math.max(t,ctx.currentTime),target=clamp(cents,-2400,2400);for(const param of pitchParams){if(Number.isFinite(from)){param.cancelScheduledValues(now);param.setValueAtTime(clamp(from,-2400,2400),now);param.linearRampToValueAtTime(target,now+Math.max(.012,seconds));}else{param.setTargetAtTime(target,now,Math.max(.005,seconds/3));}}};
 if(q.vibrato){const o=ctx.createOscillator(),depth=ctx.createGain();nodes.push(o,depth);o.frequency.value=q.vibrato.rate;depth.gain.setValueAtTime(0,t);depth.gain.linearRampToValueAtTime(q.vibrato.cents,t+q.vibrato.fade);o.connect(depth);vibrato=depth;start(o);}
 if(q.shake){const o=ctx.createOscillator(),depth=ctx.createGain(),mix=ctx.createGain();nodes.push(o,depth,mix);o.frequency.value=q.shake.rate;depth.gain.value=q.shake.depth*.5;mix.gain.value=1-q.shake.depth*.5;o.connect(depth);depth.connect(mix.gain);mix.connect(gate);shake=mix;voice.setShakeRate=(hz)=>{if(!finished&&fadeStart===Infinity&&Number.isFinite(hz))o.frequency.setTargetAtTime(clamp(hz,3.5,11.5),Math.max(t,ctx.currentTime),.05);};start(o);}
-function repeatEnvelope(param,amp,attack,life){const r=q.repeat;for(let i=0;i<r.count;i++){const a=t+i*r.interval,peak=amp*Math.pow(r.decay,i)*(i%2===0?1:.82),hitAttack=Math.min(attack,r.interval*.2),end=i===r.count-1?Math.min(t+q.duration,a+Math.max(hitAttack+.012,life)):a+r.interval*.94;param.setValueAtTime(0,a);param.linearRampToValueAtTime(Math.max(.000002,peak),a+hitAttack);param.exponentialRampToValueAtTime(.000001,Math.max(a+hitAttack+.002,end-.003));param.linearRampToValueAtTime(0,end);}}
+function repeatEnvelope(param,amp,attack,life){const r=q.repeat;let last=t;for(let i=0;i<r.count;i++){const a=t+i*r.interval,peak=amp*Math.pow(r.decay,i)*(i%2===0?1:.82),hitAttack=Math.min(attack,r.interval*.2),end=i===r.count-1?Math.min(t+q.duration,a+Math.max(hitAttack+.012,life)):a+r.interval*.94;param.setValueAtTime(0,a);param.linearRampToValueAtTime(Math.max(.000002,peak),a+hitAttack);param.exponentialRampToValueAtTime(.000001,Math.max(a+hitAttack+.002,end-.003));param.linearRampToValueAtTime(0,end);last=end;}return last;}
 
-for(const x of q.modes){const o=ctx.createOscillator(),a=ctx.createGain();nodes.push(o,a);o.frequency.value=x.f;o.type='sine';pitchParams.push(o.detune);if(vibrato)vibrato.connect(o.detune);if(q.repeat)repeatEnvelope(a.gain,x.amp,x.attack,x.life);else{a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(x.amp,t+x.attack);if(!q.sustain){const end=t+Math.max(x.attack+.012,x.life);a.gain.exponentialRampToValueAtTime(.000001,end);a.gain.linearRampToValueAtTime(0,end+.004);}else{a.gain.setValueAtTime(x.amp,t+39.8);a.gain.linearRampToValueAtTime(0,t+40);}}o.connect(a);a.connect(shake||gate);start(o);}
-if(q.noise>.0001){const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),a=ctx.createGain();nodes.push(src,filter,a);src.buffer=noiseBuffer(ctx);src.loop=true;filter.type='bandpass';filter.frequency.value=Math.min(ctx.sampleRate*.42,q.noiseFreq);filter.Q.value=q.noiseQ;if(q.repeat)repeatEnvelope(a.gain,q.noise,q.attack,q.m===5?.12:.035);else{a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(q.noise,t+q.attack);if(q.noiseAccent){a.gain.exponentialRampToValueAtTime(Math.max(.000001,q.noise*.42),t+.085);}if(!q.sustain){const end=t+(q.m===5?q.duration*.65:.055);a.gain.exponentialRampToValueAtTime(.000001,Math.max(end,t+q.attack+.005));}else{a.gain.setValueAtTime(q.noise*(q.noiseAccent?.42:1),t+39.8);a.gain.linearRampToValueAtTime(0,t+40);}}src.connect(filter);filter.connect(a);a.connect(shake||gate);start(src);}
+for(const x of q.modes){const o=ctx.createOscillator(),a=ctx.createGain();nodes.push(o,a);o.frequency.value=x.f;o.type='sine';pitchParams.push(o.detune);if(vibrato)vibrato.connect(o.detune);let silentAt=t+40;if(q.repeat)silentAt=repeatEnvelope(a.gain,x.amp,x.attack,x.life);else{a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(x.amp,t+x.attack);if(!q.sustain){const end=t+Math.max(x.attack+.012,x.life),peakAt=t+x.attack;
+ // Remove only the extremely quiet end of finite Android partials (below
+ // -94 dBFS); retain the original decay curve up to that point.
+ const floor=.00002,cut=mobile&&x.amp>floor?peakAt+(end-peakAt)*Math.log(floor/x.amp)/Math.log(.000001/x.amp):end;
+ if(cut<end-.014){a.gain.exponentialRampToValueAtTime(floor,cut);silentAt=cut+.012;}else{a.gain.exponentialRampToValueAtTime(.000001,end);silentAt=end+.004;}a.gain.linearRampToValueAtTime(0,silentAt);}else{a.gain.setValueAtTime(x.amp,t+39.8);a.gain.linearRampToValueAtTime(0,t+40);}}o.connect(a);a.connect(shake||gate);start(o,silentAt+.012);}
+if(q.noise>.0001){const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),a=ctx.createGain();nodes.push(src,filter,a);src.buffer=noiseBuffer(ctx);src.loop=true;filter.type='bandpass';filter.frequency.value=Math.min(ctx.sampleRate*.42,q.noiseFreq);filter.Q.value=q.noiseQ;let silentAt=t+40;if(q.repeat)silentAt=repeatEnvelope(a.gain,q.noise,q.attack,q.m===5?.12:.035);else{a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(q.noise,t+q.attack);if(q.noiseAccent){a.gain.exponentialRampToValueAtTime(Math.max(.000001,q.noise*.42),t+.085);}if(!q.sustain){const end=t+(q.m===5?q.duration*.65:.055);const decayEnd=Math.max(end,t+q.attack+.005);a.gain.exponentialRampToValueAtTime(.000001,decayEnd);silentAt=decayEnd+.004;a.gain.linearRampToValueAtTime(0,silentAt);}else{a.gain.setValueAtTime(q.noise*(q.noiseAccent?.42:1),t+39.8);a.gain.linearRampToValueAtTime(0,t+40);}}src.connect(filter);filter.connect(a);a.connect(shake||gate);start(src,silentAt+.012);}
+const last=sources.reduce((best,src)=>!best||deadlines.get(src)>deadlines.get(best)?src:best,null);if(last)last.onended=finish;
 active.add(voice);metrics.accepted++;const live=[...active,...retiring];metrics.peakSources=Math.max(metrics.peakSources,sourceCount(live));metrics.peakVoices=Math.max(metrics.peakVoices,live.length);return voice;}
 function panic(){studioStop();for(const v of [...active,...retiring])v.steal();}
 const recipes=[
@@ -5687,7 +5702,7 @@ globalThis.dbBellTouch=(side=false)=>{if(currentResonanceSource!=='bells'||dbGet
 globalThis.dbBellStudioSession=()=>{const valid=()=>currentResonanceSource==='bells'&&dbGetMode()==='off';if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});return {ctx,valid,play:(midi,side,velocity,when,weight)=>valid()?engine.create(ctx,440*2**((midi-69)/12),engine.read(),velocity,when,[dryGain,reverbNode,delayDryGain,delayNode],weight,side):null,roll:(midi,side,velocity,period)=>valid()?engine.createRoll(ctx,440*2**((midi-69)/12),engine.read(),velocity,period,[dryGain,reverbNode,delayDryGain,delayNode],side):null};};
 globalThis.dbEgyptStudioSession=()=>{const valid=()=>currentResonanceSource==='egypt'&&dbGetMode()==='off';if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbEgypt;if(ctx.state==='suspended')ctx.resume().catch(()=>{});return {ctx,valid,play:(midi,raw,velocity,weight)=>valid()?engine.create(ctx,440*2**((midi-69)/12),raw,velocity,null,[dryGain,reverbNode,delayDryGain,delayNode],weight):null};};
 function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
-  if(currentResonanceSource==='egypt'){const key=String(frequency),old=activeNotes.get(key);if(old?.dbEgyptVoice)old.steal();else if(old)stopNote(frequency);const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});const engine=globalThis.dbEgypt,v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode]);if(v){activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
+  if(currentResonanceSource==='egypt'){const key=String(frequency),old=activeNotes.get(key);if(old&&!old.dbEgyptVoice)stopNote(frequency);const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});const engine=globalThis.dbEgypt,v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode]);if(v){if(old?.dbEgyptVoice)old.steal(v.onset);activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
   if(currentResonanceSource==='bells'){const key=String(frequency),old=activeNotes.get(key);if(old?.dbBellVoice)old.steal();else if(old)stopNote(frequency);const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,reverbNode,delayDryGain,delayNode]);if(v){activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
 
   if(currentResonanceSource==='guzheng'){
