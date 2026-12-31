@@ -1,3 +1,51 @@
+// Release 21.0: Resonant Greece — independent, low-node acoustic-inspired foundation.
+(()=>{
+'use strict';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const models=['Kithara','Chelys lyre','Aulos','Syrinx','Hydraulis','Tympanon'];
+const defaults=Object.freeze({greekModel:0,greekBrightness:50,greekBody:55,greekDecay:50,greekPosition:35,greekBreath:35,greekPressure:55,greekCompanion:2,greekRegisters:55});
+const labels={greekModel:'Instrument',greekBrightness:'Brilliance',greekBody:'Body resonance',greekDecay:'Decay / release',greekPosition:'Strike / pluck position',greekBreath:'Air / texture',greekPressure:'Air pressure',greekCompanion:'Second pipe',greekRegisters:'Pipe registers'};
+const ids=Object.keys(defaults), intervals=['Off','Unison','Fourth','Fifth','Octave'],ratios=[0,1.002,4/3,3/2,2];
+const hints=['Concert lyre · firm plectrum attack and wooden resonator','Shell lyre · intimate pluck and resonant cavity','Paired reed pipes · independently pitched companion','Panpipes · hollow tube resonance and breath','Water-pressure organ inspired · blended pipe registers','Frame drum · inharmonic membrane modes and strike noise'];
+function normalize(p={}){return Object.fromEntries(ids.map(k=>[k,clamp(Math.round(p[k]!=null&&Number.isFinite(Number(p[k]))?Number(p[k]):defaults[k]),0,k==='greekModel'?5:k==='greekCompanion'?4:100)]));}
+let settings=normalize();const active=new Set(),retiring=new Set(),cache=new WeakMap();const mobile=/Android/i.test(globalThis.navigator?.userAgent||'');const metrics={accepted:0,declined:0,peakSources:0,stolen:0};
+function plan(f,raw,velocity=1,rate=48000){const s=normalize(raw),m=s.greekModel,b=s.greekBrightness/100,body=s.greekBody/100,d=s.greekDecay/100,pos=.09+.38*s.greekPosition/100,air=s.greekBreath/100,p=s.greekPressure/100,r=s.greekRegisters/100,v=clamp(Number.isFinite(velocity)?velocity:1,0,1);const sustain=m>=2&&m<=4;let attack=sustain?[.026,.045,.075][m-2]:.006,release=sustain?.07+d*.23:.085,life=m===0?.65+d*2.25:m===1?.4+d*1.65:.22+d*.85,noise=0,noiseFreq=1800,cutoff=1000,bodyFreq=500,bodyGain=0,partials=[],companion=0;
+ if(m<2){const n=m===0?18:12;for(let h=1;h<=n;h++)partials.push(Math.sin(Math.PI*h*pos)/Math.sin(Math.PI*pos)*Math.pow(h,-(m===0?1.25:1.72)+b*.45)*Math.exp(-h*.035));noise=(m===0?.025:.014)*(.5+b);noiseFreq=2300+b*2200;cutoff=900+b*6400;bodyFreq=m===0?470:690;bodyGain=body*(m===0?5:8);}
+ else if(m===2){for(let h=1;h<=18;h++)partials.push(Math.pow(.73+b*.17,h-1)*(h%2?1:.82)*Math.pow(h,-.18));companion=ratios[s.greekCompanion];noise=.017+air*.035;noiseFreq=1700;cutoff=1200+b*5200+p*600;bodyFreq=1350;bodyGain=body*5;attack*=1.3-p*.55;}
+ else if(m===3){partials=[1,.12+b*.2,.24+b*.16,.03,.08,.015,.035];noise=.022+air*.072;noiseFreq=clamp(f*3.2,450,5000);cutoff=1000+b*3800;bodyFreq=clamp(f*2.05,180,3500);bodyGain=body*3;}
+ else if(m===4){partials=[1,.1+r*.72,.08+r*.44,.035+r*r*.5,.02+b*.16,.015+r*.15,.008,.01+r*.14];noise=.003+air*.009;noiseFreq=900;cutoff=1600+b*4900;bodyFreq=720;bodyGain=body*2;attack=.055+(1-p)*.11;}
+ else {const base=clamp(f*.65,65,260);partials=[1,1.594,2.135,2.296,2.917].map((ratio,i)=>({f:base*ratio,amp:[1,.52,.28,.24,.13][i]*(i===0?1:.5+pos*1.5+b*.6),life:life/(1+i*.68)}));noise=.08+air*.085;noiseFreq=650+b*2400;cutoff=2600+b*5000;bodyFreq=base*1.4;bodyGain=body*4;}
+ const level=(m===5?.19:m===2?.16:.20)*Math.pow(v,.72)*(sustain?.7+p*.3:1);return {m,sustain,attack,release,life,partials,companion,noise:noise*Math.pow(v,.8),noiseFreq,cutoff:Math.min(rate*.43,cutoff),bodyFreq,bodyGain,level};}
+function contextCache(ctx){let c=cache.get(ctx);if(c)return c;const noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.7),ctx.sampleRate),a=noise.getChannelData(0);let seed=392837;for(let i=0;i<a.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;a[i]=seed/2147483648-1;}c={noise,waves:new Map()};cache.set(ctx,c);return c;}
+function wave(ctx,partials,f){const c=contextCache(ctx),n=Math.min(partials.length,Math.max(1,Math.floor(ctx.sampleRate*.43/f))),key=partials.slice(0,n).map(v=>v.toFixed(4)).join(',');if(c.waves.has(key))return c.waves.get(key);const real=new Float32Array(n+1),imag=new Float32Array(n+1);for(let i=0;i<n;i++)imag[i+1]=partials[i];const w=ctx.createPeriodicWave(real,imag);c.waves.set(key,w);if(c.waves.size>96)c.waves.delete(c.waves.keys().next().value);return w;}
+function prepare(ctx){if(ctx&&ctx.state!=='closed')contextCache(ctx);}
+function create(ctx,f,raw,velocity=1,when=null,outputs=[],weight=1,policy='solo'){
+ if(!ctx||ctx.state==='closed'||!Number.isFinite(f)||f<20||f>8000||!outputs.some(Boolean)||velocity<=0)return null;
+ const q=plan(f,raw,velocity,ctx.sampleRate),now=ctx.currentTime,t=Math.max(now,Number.isFinite(when)?when:now),heavy=policy==='binding'||globalThis.dbAudioHeavy?.()===true,limit=mobile?(heavy?6:9):18,hard=limit+3;const live=[...active,...retiring].filter(x=>x.context===ctx);if(live.length>=hard){metrics.declined++;return null;}
+ const local=[...active].filter(x=>x.context===ctx);if(local.length>=limit){local[0].steal(t);metrics.stolen++;}
+ const nodes=[],sources=[],sourceEnds=new Map(),make=n=>(nodes.push(n),n),gain=make(ctx.createGain()),gate=make(ctx.createGain()),tone=make(ctx.createBiquadFilter()),body=make(ctx.createBiquadFilter());gain.gain.value=clamp(Number.isFinite(weight)?weight:1,0,2);gate.gain.value=0;gate.gain.setValueAtTime(0,t);gate.gain.linearRampToValueAtTime(1,t+q.attack);tone.type='lowpass';tone.frequency.value=q.cutoff;tone.Q.value=.25;body.type='peaking';body.frequency.value=q.bodyFreq;body.Q.value=q.m===1?3.2:1.3;body.gain.value=q.bodyGain;body.connect(tone);tone.connect(gate);gate.connect(gain);for(const out of new Set(outputs.filter(Boolean)))gain.connect(out);
+ let naturalEnd=q.sustain? t+45 : t+q.life+.06;
+ if(!q.sustain){gate.gain.exponentialRampToValueAtTime(.0001,t+q.life);gate.gain.linearRampToValueAtTime(0,t+q.life+.015);tone.frequency.setValueAtTime(q.cutoff,t);tone.frequency.exponentialRampToValueAtTime(Math.max(160,q.cutoff*(q.m===5?.42:.23)),t+q.life);}
+ else{gate.gain.setValueAtTime(1,t+44.7);gate.gain.linearRampToValueAtTime(0,t+44.99);}
+ function start(src,end){sources.push(src);sourceEnds.set(src,end);src.start(t);src.stop(end);}
+ function pipe(freq,amount){if(freq>=ctx.sampleRate*.43)return;const o=make(ctx.createOscillator()),a=make(ctx.createGain());o.setPeriodicWave(wave(ctx,q.partials,freq));o.frequency.value=freq;a.gain.value=amount;o.connect(a);a.connect(body);start(o,naturalEnd);}
+ if(q.m===5){const sum=q.partials.reduce((n,x)=>n+x.amp,0);for(const part of q.partials){const o=make(ctx.createOscillator()),a=make(ctx.createGain());o.frequency.value=part.f;a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(q.level*part.amp/sum,t+.005);a.gain.exponentialRampToValueAtTime(.00001,t+part.life);a.gain.linearRampToValueAtTime(0,t+part.life+.008);o.connect(a);a.connect(body);start(o,Math.min(naturalEnd,t+part.life+.02));}}
+ else{pipe(f,q.level*(q.companion?.65:1));if(q.companion)pipe(f*q.companion,q.level*.36);}
+ if(q.noise>.0001){const n=make(ctx.createBufferSource()),filter=make(ctx.createBiquadFilter()),a=make(ctx.createGain());n.buffer=contextCache(ctx).noise;n.loop=true;filter.type='bandpass';filter.frequency.value=q.noiseFreq;filter.Q.value=q.m===3?1.25:.7;a.gain.setValueAtTime(q.noise,t);if(!q.sustain){a.gain.exponentialRampToValueAtTime(.00001,t+Math.min(.12,q.life*.5));a.gain.linearRampToValueAtTime(0,t+Math.min(.12,q.life*.5)+.008);}n.connect(filter);filter.connect(a);a.connect(body);start(n,q.sustain?naturalEnd:Math.min(naturalEnd,t+Math.min(.12,q.life*.5)+.015));}
+ let done=false,fadeStart=Infinity,fadeEnd=Infinity,fadeValue=0,left=sources.length;function finish(){if(done)return;done=true;active.delete(voice);retiring.delete(voice);for(const n of nodes)try{n.disconnect();}catch{}voice.onDone?.();}
+ function envelope(at){if(at<=t)return 0;if(at<t+q.attack)return (at-t)/q.attack;if(q.sustain)return at>t+44.7?clamp((t+44.99-at)/.29,0,1):1;if(at>=t+q.life+.015)return 0;if(at>=t+q.life)return .0001*(1-(at-t-q.life)/.015);return Math.pow(.0001,(at-t-q.attack)/(q.life-q.attack));}
+ function fade(at,seconds){if(done)return;const a=Math.max(ctx.currentTime,Number.isFinite(at)?at:ctx.currentTime);if(a>=naturalEnd||a>=fadeEnd)return;const end=Math.min(naturalEnd,a+seconds);if(a>=fadeStart&&end>=fadeEnd)return;let current=a<fadeStart?envelope(a):fadeValue*clamp((fadeEnd-a)/(fadeEnd-fadeStart),0,1);if(typeof gate.gain.cancelAndHoldAtTime==='function'){gate.gain.cancelAndHoldAtTime(a);}else{gate.gain.cancelScheduledValues(a);if(a>ctx.currentTime&&a<t+q.attack&&a>t)gate.gain.linearRampToValueAtTime(current,a);else gate.gain.setValueAtTime(current,a);}gate.gain.linearRampToValueAtTime(0,end);fadeStart=a;fadeEnd=end;fadeValue=current;active.delete(voice);retiring.add(voice);for(const s of sources)try{s.stop(Math.min(sourceEnds.get(s),end+.006));}catch{}}
+ const voice={gain,context:ctx,dbStringVoice:true,dbGreekVoice:true,onset:t,onDone:null,sourceCost:sources.length,release(at){if(q.sustain||Number.isFinite(at)&&at<t)fade(at,q.release);},steal(at){fade(at,.025);},dispose(){fade(ctx.currentTime,.012);}};for(const src of sources)src.onended=()=>{if(--left===0)finish();};active.add(voice);metrics.accepted++;metrics.peakSources=Math.max(metrics.peakSources,[...active,...retiring].filter(x=>x.context===ctx).reduce((n,x)=>n+x.sourceCost,0));if(!left)finish();return voice;
+}
+function panic(){for(const v of [...active,...retiring])v.dispose();}
+function stats(){return {...metrics,active:active.size,retiring:retiring.size};}
+const recipes=[['kitharaDawn','Kithara of Apollo',0,'ancientWorlds','Firm resonant concert lyre',{greekBrightness:66,greekBody:70}],['kitharaSea','Aegean Shore',0,'neverEndingFields','Soft decaying golden strings',{greekBrightness:30,greekDecay:72,greekPosition:62}],['chelysMemory','Shell of Hermes',1,'ancientWorlds','Intimate hollow shell lyre',{greekBody:82,greekPosition:50}],['chelysEvening','Evening in Arcadia',1,'houseOfMemories','Gentle short plucks',{greekBrightness:28,greekDecay:35}],['aulosProcession','Aulos of the Procession',2,'ancientWorlds','Bright paired reeds in fifths',{greekCompanion:3,greekPressure:75,greekBrightness:72}],['aulosSolo','Distant Reed Song',2,'neverEndingFields','Single expressive reed',{greekCompanion:0,greekBreath:55,greekBrightness:35}],['syrinxPastoral','Arcadian Breeze',3,'neverEndingFields','Airy hollow panpipes',{greekBreath:70,greekBrightness:28}],['syrinxMoon','Moon above the Aegean',3,'celestialDreams','Warm quiet panpipe voice',{greekPressure:32,greekDecay:74,greekBody:74}],['hydraulisMarble','Pipes of the Marble Hall',4,'ancientWorlds','Full sustained pipe registers',{greekRegisters:84,greekPressure:78}],['hydraulisStars','Temple of the Spheres',4,'celestialDreams','Soft fundamental-rich organ',{greekRegisters:18,greekBrightness:32,greekDecay:80}],['tympanonDance','Festival of the Tympanon',5,'ancientWorlds','Bright dry frame drum accents',{greekPosition:78,greekDecay:22,greekBrightness:75}],['tympanonEarth','Pulse of the Earth',5,'ancientWorlds','Deep resonant membrane strikes',{greekBody:78,greekPosition:12,greekDecay:66}]].map(([id,name,greekModel,realm,description,p])=>({id,name,realm,description,settings:normalize({greekModel,...p})}));
+function sync(){const panel=document.getElementById('greekPanel');if(!panel)return;for(const k of ids){const e=panel.querySelector('#'+k);e.value=settings[k];const out=e.parentElement.querySelector('output');if(out)out.textContent=settings[k]+'%';}panel.querySelector('.grHint').textContent=hints[settings.greekModel];for(const k of ['greekPosition','greekBreath','greekPressure','greekCompanion','greekRegisters']){const m=settings.greekModel;panel.querySelector('#'+k).parentElement.hidden=k==='greekPosition'?m>=2&&m<=4:k==='greekPressure'?m<2||m===5:k==='greekCompanion'?m!==2:k==='greekRegisters'?m!==4:false;}}
+function read(){return {...settings};}function load(p){settings=normalize(p);sync();}
+function mount(){if(document.getElementById('greekPanel'))return;const anchor=document.getElementById('egyptPanel'),nav=document.querySelector('[data-db-nav="egypt"]');if(!anchor||!nav)return;const b=document.createElement('button');b.type='button';b.className=nav.className;b.dataset.dbNav='greece';b.textContent='♬ GREECE';nav.after(b);const va=document.querySelector('button[data-voice="egypt"]');if(va){const v=document.createElement('button');v.type='button';v.className=va.className;v.dataset.voice='greece';v.textContent='GREECE';v.onclick=()=>globalThis.dbGreekSelect?.();va.after(v);}for(const id of ['dbLibraryEngine','dreamAtlasInstrument']){const e=document.getElementById(id);if(e)e.add(new Option('Resonant Greece','greece'));}const p=document.createElement('section');p.id='greekPanel';p.hidden=true;p.innerHTML=`<header><strong>RESONANT GREECE</strong><small>HARMONY OF THE SPHERES · ACOUSTIC FOUNDATION</small></header><label>Instrument<select id="greekModel">${models.map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></label><p class="grHint"></p><div class="grFields">${ids.filter(k=>k!=='greekModel').map(k=>k==='greekCompanion'?`<label>${labels[k]}<select id="${k}">${intervals.map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></label>`:`<label>${labels[k]}<output></output><input id="${k}" type="range" min="0" max="100" step="1"></label>`).join('')}</div><div class="grActions"><button type="button" data-gr-reset>RESTORE FOUNDATION</button><button type="button" data-gr-library>LIBRARY</button></div>`;anchor.after(p);const css=document.createElement('style');css.textContent=`#greekPanel[hidden],#greekPanel label[hidden]{display:none!important}#greekPanel{margin:10px 0;padding:12px;border:3px double #c8a976;border-radius:10px;background:linear-gradient(140deg,#233449,#121b2b 50%,#283849);color:#f4dfb7;box-shadow:inset 0 0 0 3px #141a26}#greekPanel *{box-sizing:border-box;min-width:0}#greekPanel header{text-align:center;padding:12px 3px;border-bottom:1px solid #a88d61}#greekPanel header strong,#greekPanel header small{display:block;font-family:Georgia,serif;letter-spacing:.09em}#greekPanel header strong{font-size:22px}#greekPanel header small{font-size:10px;margin-top:6px}#greekPanel label{display:block;padding:7px;font-size:12px}#greekPanel select,#greekPanel button{background:#192b45;color:#f4dfb7;border:2px solid #b69a6a;border-radius:7px;padding:8px;min-height:36px}#greekPanel select,#greekPanel input{display:block;width:100%;margin-top:6px;accent-color:#d8bb81}#greekPanel output{float:right}#greekPanel .grHint{text-align:center;font-size:12px;color:#d6c9af}#greekPanel .grFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}#greekPanel .grActions{display:flex;gap:6px;margin-top:10px}#greekPanel .grActions button{flex:1}@media(min-width:700px){#greekPanel .grFields{grid-template-columns:repeat(4,minmax(0,1fr))}}`;document.head.append(css);for(const k of ids)p.querySelector('#'+k).addEventListener('input',e=>{settings=normalize({...settings,[k]:Number(e.target.value)});sync();});p.querySelector('[data-gr-reset]').onclick=()=>load({...defaults,greekModel:settings.greekModel});p.querySelector('[data-gr-library]').onclick=()=>globalThis.dbGreekOpenLibrary?.();sync();}
+globalThis.dbGreek=Object.freeze({models,defaults,labels,ids,intervals,normalize,read,load,create,plan,prepare,panic,stats,recipes,mount});
+})();
+
 // 20.7b Resonant Egypt — transient de-click and per-partial audio-clock retirement.
 (()=>{
 'use strict';
@@ -2204,6 +2252,8 @@ if(gzBankAnchor){const b=document.createElement('button');b.type='button';b.clas
 if(gzBankAnchor){const b=document.createElement("button");b.type="button";b.className=gzBankAnchor.className.replace(/\bactive-bank\b/g,"");b.dataset.bank="bells";b.textContent="Bells";document.querySelector('.preset-browser-tab[data-bank="guzheng"]').after(b);}
 const egyptBankAnchor=document.querySelector('.preset-browser-tab[data-bank="bells"]');
 if(egyptBankAnchor){const b=document.createElement("button");b.type="button";b.className=egyptBankAnchor.className.replace(/\bactive-bank\b/g,"");b.dataset.bank="egypt";b.textContent="Egypt";egyptBankAnchor.after(b);}
+const greekBankAnchor=document.querySelector('.preset-browser-tab[data-bank="egypt"]');
+if(greekBankAnchor){const b=document.createElement('button');b.type='button';b.className=greekBankAnchor.className.replace(/\bactive-bank\b/g,'');b.dataset.bank='greece';b.textContent='Greece';greekBankAnchor.after(b);}
 const presetBrowserTabs =
   document.querySelectorAll(".preset-browser-tab");
 
@@ -3468,7 +3518,7 @@ dbSafety.connect(audioContext.destination);
 
     setupReverb(audioContext);
     setupDelay(audioContext);
-    globalThis.dbEgypt?.prepare(audioContext);  
+    globalThis.dbEgypt?.prepare(audioContext);globalThis.dbGreek.prepare(audioContext);  
   }
 
   if (audioContext.state === "suspended") {
@@ -5721,6 +5771,7 @@ globalThis.dbBellTouch=(side=false)=>{if(currentResonanceSource!=='bells'||dbGet
 globalThis.dbBellStudioSession=()=>{const valid=()=>currentResonanceSource==='bells'&&dbGetMode()==='off';if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});return {ctx,valid,play:(midi,side,velocity,when,weight)=>valid()?engine.create(ctx,440*2**((midi-69)/12),engine.read(),velocity,when,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],weight,side):null,roll:(midi,side,velocity,period)=>valid()?engine.createRoll(ctx,440*2**((midi-69)/12),engine.read(),velocity,period,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],side):null};};
 globalThis.dbEgyptStudioSession=()=>{const valid=()=>currentResonanceSource==='egypt'&&dbGetMode()==='off';if(!valid())return null;const ctx=getAudioContext(),engine=globalThis.dbEgypt;if(ctx.state==='suspended')ctx.resume().catch(()=>{});return {ctx,valid,play:(midi,raw,velocity,weight)=>valid()?engine.create(ctx,440*2**((midi-69)/12),raw,velocity,null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],weight):null};};
 function playNote(frequency, scheduledOnset=null, stepVelocity=1) {
+  if(currentResonanceSource==='greece'){const key=String(frequency),old=activeNotes.get(key);if(old&&!old.dbGreekVoice)stopNote(frequency);const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});const engine=globalThis.dbGreek,v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput]);if(v){if(old?.dbGreekVoice)old.steal(v.onset);activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
   if(currentResonanceSource==='egypt'){const key=String(frequency),old=activeNotes.get(key);if(old&&!old.dbEgyptVoice)stopNote(frequency);const ctx=getAudioContext();if(ctx.state==='suspended')ctx.resume().catch(()=>{});const engine=globalThis.dbEgypt,v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput]);if(v){if(old?.dbEgyptVoice)old.steal(v.onset);activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
   if(currentResonanceSource==='bells'){const key=String(frequency),old=activeNotes.get(key);if(old?.dbBellVoice)old.steal();else if(old)stopNote(frequency);const ctx=getAudioContext(),engine=globalThis.dbBells;if(ctx.state==='suspended')ctx.resume().catch(()=>{});const v=engine.create(ctx,frequency,engine.read(),stepVelocity,scheduledOnset,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput]);if(v){activeNotes.set(key,v);v.onDone=()=>{if(activeNotes.get(key)===v)activeNotes.delete(key);};}return;}
 
@@ -6075,7 +6126,7 @@ if (note.unisonOscillators) {
 }
 
 function stopAllNotes() {
-  globalThis.dbEgypt.panic();
+  globalThis.dbEgypt.panic();globalThis.dbGreek.panic();
   globalThis.dbBells.panic();
   globalThis.dbGuzhengClear?.();globalThis.dbGuzheng?.panic();
   globalThis.dbBowedStrings?.panic();
@@ -6114,7 +6165,7 @@ function playArpStep(deadline=getAudioContext().currentTime) {
  const notes=getArpNotes(),ctx=getAudioContext();
  if(!dreamArpEnabled||!notes.length){stopDreamArp();return;}
  const index=arpStepIndex++;let note;
- const native=dwBindingClock||['synth','guitar','bowed','guzheng','bells','egypt'].includes(currentResonanceSource),pattern=arpMode==='pattern';
+ const native=dwBindingClock||['synth','guitar','bowed','guzheng','bells','egypt','greece'].includes(currentResonanceSource),pattern=arpMode==='pattern';
  const continuing=pattern&&native&&index<=arpTieUntil&&(dwBindingClock?dwBindingActiveEntry&&dbHeldLayers.get(String(arpActiveNote))===dwBindingActiveEntry:arpActiveVoice&&activeNotes.get(String(arpActiveNote))===arpActiveVoice);
  if(!continuing){if(arpGateTimer){clearTimeout(arpGateTimer);arpGateTimer=null;}if(arpActiveNote!==null)dbArpReleaseActive(arpActiveGateAt);}
  if(arpMode==='pattern')note=dbWalkerStep(index,notes);
@@ -6167,7 +6218,7 @@ function dbArpClockPlan(now,deadline,interval,gate){
 }
 function dbArpSchedule(generation){
  const ctx=audioContext;if(!ctx)return;
- const lead=dwBindingClock||['synth','guitar','bowed','guzheng','bells','egypt'].includes(currentResonanceSource)?DB_WALKER_LEAD:0;
+ const lead=dwBindingClock||['synth','guitar','bowed','guzheng','bells','egypt','greece'].includes(currentResonanceSource)?DB_WALKER_LEAD:0;
  arpTimer=setTimeout(()=>{
   if(generation!==arpClockGeneration)return;
   if(!dreamArpEnabled||!arpHeldNotes.size){stopDreamArp();return;}
@@ -20477,6 +20528,7 @@ if (fmReleaseDisplay) {
     if(currentResonanceSource==='guzheng')globalThis.dbGuzheng.load(preset);
     if(currentResonanceSource==='bells')globalThis.dbBells.load(preset);
     if(currentResonanceSource==='egypt')globalThis.dbEgypt.load(preset);
+    if(currentResonanceSource==='greece')globalThis.dbGreek.load(preset);
     if(currentResonanceSource==='bowed'){globalThis.dbBowedStrings.load(preset);if(audioContext)globalThis.dbBowedStrings.ensure(audioContext);}
 
     currentEngine =
@@ -20875,6 +20927,7 @@ function getCurrentPresetSettings() {
     ...(currentResonanceSource==='guzheng'?globalThis.dbGuzheng.read():{}),
     ...(currentResonanceSource==='bells'?globalThis.dbBells.read():{}),
     ...(currentResonanceSource==='egypt'?globalThis.dbEgypt.read():{}),
+    ...(currentResonanceSource==='greece'?globalThis.dbGreek.read():{}),
     mechanicalKeyClick: toyPianoKeyClickEnabled,
     mechanicalKeyDownGain: toyPianoKeyDownGain,
     mechanicalKeyDownFrequency: toyPianoKeyDownFrequency,
@@ -21589,8 +21642,9 @@ dbStringBindingFields.push(['bowFamily','Instrument'],['bowArticulation','Articu
 dbStringBindingFields.push(...globalThis.dbGuzheng.ids.map((id,i)=>[id,'Guzheng · '+['Pluck position','Pluck strength','Brightness','Body resonance','Sympathetic resonance','Decay','Damping','Pitch bend','Ornament response'][i]]),['gzArticulation','Guzheng · Articulation'],['gzTremoloDivision','Guzheng · Tremolo rate'],...globalThis.dbGuzheng.scapeIds.map((id,i)=>[id,'Guzheng Stringscapes · '+['Transformation','Distance','Resonance','Atmosphere','Motion'][i]]));
 dbStringBindingFields.push(...globalThis.dbBells.ids.map(id=>[id,'Bells · '+globalThis.dbBells.labels[id]]));
 dbStringBindingFields.push(...globalThis.dbEgypt.ids.map(id=>[id,'Egypt · '+globalThis.dbEgypt.labels[id]]));
+dbStringBindingFields.push(...globalThis.dbGreek.ids.map(id=>[id,'Greece · '+globalThis.dbGreek.labels[id]]));
 const dbGuzhengLeafAPI={defaults:globalThis.dbGuzheng.leafDefaults,normalize:globalThis.dbGuzheng.normalizeLeaf};
-function dbStringLeafAPI(patch){return patch?.engine==='guitar'?globalThis.dbResonantStrings:patch?.engine==='bowed'?globalThis.dbBowedStrings:patch?.engine==='guzheng'?dbGuzhengLeafAPI:patch?.engine==='bells'?globalThis.dbBells:patch?.engine==='egypt'?globalThis.dbEgypt:null;}
+function dbStringLeafAPI(patch){return patch?.engine==='guitar'?globalThis.dbResonantStrings:patch?.engine==='bowed'?globalThis.dbBowedStrings:patch?.engine==='guzheng'?dbGuzhengLeafAPI:patch?.engine==='bells'?globalThis.dbBells:patch?.engine==='egypt'?globalThis.dbEgypt:patch?.engine==='greece'?globalThis.dbGreek:null;}
 function dbStringLeafOverrides(patch,raw){const api=dbStringLeafAPI(patch);if(!api||!raw||typeof raw!=='object'||Array.isArray(raw))return {};const valid={};for(const [id] of dbStringBindingFields){if(!Object.hasOwn(api.defaults,id)||!Object.hasOwn(raw,id))continue;const v=raw[id];if(id==='rsFusionTable'?typeof v==='string':typeof v==='number'&&Number.isFinite(v))valid[id]=v;}const normalized=api.normalize({...patch.settings,...valid});return Object.fromEntries(Object.keys(valid).map(id=>[id,normalized[id]]));}
 let dbStringBindingUI=null;
 function dbStringBindingBank(side){
@@ -21633,11 +21687,13 @@ function dbStringBindingInit(){
  const fields=document.createElement('div');fields.className='db169-string-controls';details.append(fields);
  const controls={};dbStringBindingUI={details,select,controls,targets:[]};
  for(const [id,name] of dbStringBindingFields){
-  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),isSelect=['rsFusionEnabled','rsFusionTable','rsFusionScan','rsScapeMode','bowScapeMode','bowFamily','bowArticulation','gzScapeMode','gzArticulation','gzTremoloDivision','bellScapeMode','bellModel','bellThird','bellGate','bellMallet','bellArt','egyptModel','egyptArt','egyptScapeMode'].includes(id),input=document.createElement(isSelect?'select':'input');
+  const label=document.createElement('label'),caption=document.createElement('span'),output=document.createElement('output'),isSelect=['rsFusionEnabled','rsFusionTable','rsFusionScan','rsScapeMode','bowScapeMode','bowFamily','bowArticulation','gzScapeMode','gzArticulation','gzTremoloDivision','bellScapeMode','bellModel','bellThird','bellGate','bellMallet','bellArt','egyptModel','egyptArt','egyptScapeMode','greekModel','greekCompanion'].includes(id),input=document.createElement(isSelect?'select':'input');
   caption.textContent=name+' ';caption.append(output);input.setAttribute('aria-label',name);
   if(id==='rsFusionTable'){input.dataset.waveformNavigator='table';globalThis.dbResonantStrings.fusionTableOptions(input);}
   else if(id==='rsFusionEnabled'){input.add(new Option('Off','0'));input.add(new Option('On','100'));}
   else if(id==='rsFusionScan'){globalThis.dbResonantStrings.fusionModes.forEach((m,i)=>input.add(new Option(m,i)));}
+  else if(id==='greekModel'){globalThis.dbGreek.models.forEach((m,i)=>input.add(new Option(m,i)));}
+  else if(id==='greekCompanion'){globalThis.dbGreek.intervals.forEach((m,i)=>input.add(new Option(m,i)));}
   else if(id==='egyptModel'){globalThis.dbEgypt.models.forEach((m,i)=>input.add(new Option(m,i)));}
   else if(id==='egyptArt'){globalThis.dbEgypt.articulations(0).forEach((m,i)=>input.add(new Option(m,i)));}
   else if(id==='egyptScapeMode'){globalThis.dbEgypt.scapeNames.forEach((m,i)=>input.add(new Option(m,i*50)));}
@@ -21940,6 +21996,7 @@ function dbRefreshLoadedSound(){
  if(engineDisplay)engineDisplay.textContent=mode==='off'?currentResonanceSource.toUpperCase()+' / RESONANCE SOURCE':'RESONANCE / '+mode.toUpperCase();
  const rsPanel=document.getElementById('rsPanel');if(rsPanel)rsPanel.hidden=!(mode==='off'&&currentResonanceSource==='guitar');
  const bowPanel=document.getElementById('bowPanel');if(bowPanel)bowPanel.hidden=!(mode==='off'&&currentResonanceSource==='bowed');
+ const greekPanel=document.getElementById('greekPanel');if(greekPanel)greekPanel.hidden=!(mode==='off'&&currentResonanceSource==='greece');
  const egyptPanel=document.getElementById('egyptPanel');if(egyptPanel){const hide=!(mode==='off'&&currentResonanceSource==='egypt');if(hide&&!egyptPanel.hidden)globalThis.dbEgypt.stopStudio();egyptPanel.hidden=hide;}
  const bellPanel=document.getElementById('bellPanel');if(bellPanel)bellPanel.hidden=!(mode==='off'&&currentResonanceSource==='bells');
  const gzPanel=document.getElementById('gzPanel');if(gzPanel)gzPanel.hidden=!(mode==='off'&&currentResonanceSource==='guzheng');const gzLiveArt=document.getElementById('gzLiveArt');if(gzLiveArt)gzLiveArt.hidden=!(mode==='off'&&currentResonanceSource==='guzheng');
@@ -22016,7 +22073,7 @@ function dbFillLayerSelectors() {
     const previousA = dbUI.A?.value, previousB = dbUI.B?.value;
     const groups = [
       ['Signature', 'signature'],['Keys / Piano', 'keys'],['Pads', 'pads'],
-      ['Leads', 'leads'],['Bass', 'bass'],['Choir', 'choir'],['Guitar / Resonant Strings','guitar'],['Bowed Strings','bowed'],['Guzheng','guzheng'],['Bells','bells'],['Resonant Egypt','egypt'],
+      ['Leads', 'leads'],['Bass', 'bass'],['Choir', 'choir'],['Guitar / Resonant Strings','guitar'],['Bowed Strings','bowed'],['Guzheng','guzheng'],['Bells','bells'],['Resonant Egypt','egypt'],['Resonant Greece','greece'],
       ['Textures','textures'],['Industrial Electronic','industrial'],['Arpeggiator','arpeggiator'],['Analog Genesis','analog']
     ];
     const applyOptions = select => {
@@ -22196,6 +22253,7 @@ function dbAttachEcho(ctx, entry, patch) {
 }
 function dbCreateBindingVoice(frequency, patch, side, evolutionWeight=1, leafIndex=0, sequence=null, performanceVelocity=1) {
     if (!patch) return null;
+    if(patch.engine==='greece'){const p=dbStringBindingPatch(patch,side,leafIndex),ctx=getAudioContext(),voice=globalThis.dbGreek.create(ctx,frequency,p.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],dbLayerWeight(side)*evolutionWeight,'binding');return voice?{engine:'greece',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
     if(patch.engine==='egypt'){const p=dbStringBindingPatch(patch,side,leafIndex),ctx=getAudioContext(),voice=globalThis.dbEgypt.create(ctx,frequency,p.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],dbLayerWeight(side)*evolutionWeight,'binding');return voice?{engine:'egypt',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
     if(patch.engine==='bells'){const bellPatch=dbStringBindingPatch(patch,side,leafIndex);const ctx=getAudioContext(),voice=globalThis.dbBells.create(ctx,frequency,bellPatch.settings,sequence?.velocity??performanceVelocity,sequence?.onset??null,[dryGain,g9ReverbInput,delayDryGain,g9DelayInput],dbLayerWeight(side)*evolutionWeight);return voice?{engine:'bells',voice,gain:voice.gain,side,evolutionWeight,leafIndex}:null;}
 
@@ -22262,7 +22320,7 @@ function dbStopBindingEntry(frequency, entry, stolen=false, scheduledRelease=nul
             if(stolen)voice.dbBindingReleaseSeconds=Math.min(.04,voice.dbBindingReleaseSeconds??.04);
             stopNote(frequency,scheduledRelease);
             if (old && old !== voice) activeNotes.set(id,old);
-        } else if (layer.engine === 'guitar'||layer.engine==='bowed'||layer.engine==='guzheng'||layer.engine==='bells'||layer.engine==='egypt') {if(stolen)voice.steal();else voice.release(scheduledRelease);}
+        } else if (layer.engine === 'guitar'||layer.engine==='bowed'||layer.engine==='guzheng'||layer.engine==='bells'||layer.engine==='egypt'||layer.engine==='greece') {if(stolen)voice.steal();else voice.release(scheduledRelease);}
         else if (layer.engine === 'choir') {if(stolen&&voice.steal)voice.steal();else voice.release?.();}
         // Piano intentionally uses its original natural tail, just like normal
         // Piano playback. Do not turn the piano into a gated synth.
@@ -22668,7 +22726,7 @@ function dbSelectSource(source) {
         el.classList.toggle('active',el.dataset.dbNav===source);
         if(el.dataset.dbNav===source) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current');
     });
-    document.getElementById(source==='guitar'?'rsPanel':source==='bowed'?'bowPanel':source==='guzheng'?'gzPanel':source==='bells'?'bellPanel':source==='egypt'?'egyptPanel':'dbSoundArchitecture')?.scrollIntoView({behavior:'smooth',block:'start'});
+    document.getElementById(source==='guitar'?'rsPanel':source==='bowed'?'bowPanel':source==='guzheng'?'gzPanel':source==='bells'?'bellPanel':source==='egypt'?'egyptPanel':source==='greece'?'greekPanel':'dbSoundArchitecture')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 // Resonance Evolution stores immutable leaf snapshots, not recursive runtime graphs.
 // This prevents cycles and allows strict limits before any audio voice is created.
@@ -22855,6 +22913,11 @@ presetBanks.egypt={};
 for(const r of globalThis.dbEgypt.recipes){const realm=dreamAtlasRealms.find(x=>x.id===r.realm);const patch={key:r.id,name:r.name,engine:'egypt',category:'egypt',genre:'Cinematic Soundtrack',atlasRealm:realm?.id,collection:realm?.title||'Resonant Egypt',description:r.description,designRole:r.role||r.description,dbFactoryBank:'egypt',dbFactoryId:'egypt:'+r.id,recommendedOctave:r.octave??0,...(r.stage?{dreamStage:r.stage}:{}),settings:dbReleaseCompletePatch({...r.settings,masterVolume:r.sequence?.arpEnabled ? .18 : .25,reverbMix:0,delayMix:0,arpEnabled:false,...(r.sequence||{})},'egypt')};presetBanks.egypt[r.id]=patch;if(realm)dreamAtlasPatches.push(patch);}
 globalThis.dbEgyptSelect=()=>dbSelectSource('egypt');
 globalThis.dbEgyptOpenLibrary=()=>{openPresetBrowser();dbLibraryResetFilters();selectPresetBank('egypt');};
+globalThis.dbGreek.mount();
+presetBanks.greece={};
+for(const r of globalThis.dbGreek.recipes){const realm=dreamAtlasRealms.find(x=>x.id===r.realm);const patch={key:r.id,name:r.name,engine:'greece',category:'greece',genre:'Cinematic Soundtrack',atlasRealm:realm?.id,collection:realm?.title||'Resonant Greece',description:r.description,designRole:r.role||r.description,dbFactoryBank:'greece',dbFactoryId:'greece:'+r.id,recommendedOctave:r.octave??0,...(r.stage?{dreamStage:r.stage}:{}),settings:dbReleaseCompletePatch({...r.settings,masterVolume:r.sequence?.arpEnabled ? .18 : .25,reverbMix:0,delayMix:0,arpEnabled:false,...(r.sequence||{})},'greece')};presetBanks.greece[r.id]=patch;if(realm)dreamAtlasPatches.push(patch);}
+globalThis.dbGreekSelect=()=>dbSelectSource('greece');
+globalThis.dbGreekOpenLibrary=()=>{openPresetBrowser();dbLibraryResetFilters();selectPresetBank('greece');};
 // Init at script end after all existing preset constants and note functions.
 dbPopulateSplitNotes();
 // 18.8: register factory sounds before restoring saved Binding IDs.
@@ -22980,7 +23043,7 @@ function dbInitializeSound(){
 }
 document.getElementById('dbInitializeSound')?.addEventListener('click',dbInitializeSound);
 document.getElementById('dbGenreSelect')?.addEventListener('change',()=>{if(activePresetBank==='genres'){dbLibraryLimit=40;renderPresetBrowser('genres');}});
-const dbPatchEditIds=new Set([...globalThis.dbEgypt.ids,...globalThis.dbBells.ids,...globalThis.dbResonantStrings.ids,...globalThis.dbBowedStrings.ids,...globalThis.dbGuzheng.ids,'gzArticulation',...Object.keys(dbInitialPatch),...dbBindingEditorIds,'g9GainMode','g7-chorus','g7-flanger','g7-phaser','g8-low','g8-mid','g8-high','g8-spread','g8-space']);
+const dbPatchEditIds=new Set([...globalThis.dbGreek.ids,...globalThis.dbEgypt.ids,...globalThis.dbBells.ids,...globalThis.dbResonantStrings.ids,...globalThis.dbBowedStrings.ids,...globalThis.dbGuzheng.ids,'gzArticulation',...Object.keys(dbInitialPatch),...dbBindingEditorIds,'g9GainMode','g7-chorus','g7-flanger','g7-phaser','g8-low','g8-mid','g8-high','g8-spread','g8-space']);
 for(const eventName of ['input','change'])document.addEventListener(eventName,event=>{
  if(!dbPatchEditIds.has(event.target?.id))return;
  // Display only; never invoke a DSP setter, timer or animation.
