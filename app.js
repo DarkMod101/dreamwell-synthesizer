@@ -179,7 +179,7 @@ function mountStudio(panel){
  studioSync=render;for(const e of [root,oct,scale,tuning])e.addEventListener('change',render);
  function point(e,pad=null){if(!pad){const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-ms-pad]');if(el&&surface.contains(el))pad=pads[+el.dataset.msPad];}if(!pad)return null;const b=pad.el.getBoundingClientRect();return {pad,x:clamp((e.clientX-b.left)/Math.max(1,b.width),0,1),y:clamp((e.clientY-b.top)/Math.max(1,b.height),0,1)};}
  function weight(p){return .18+.82*(1-p.y);}
- function strike(h,p,vel){if(!valid()||!h.session.valid())return null;const raw=read(),m=raw.mesoModel;let w=1;if(m<2)raw.mesoPosition=Math.round(10+p.y*80);else if(m===2)w=weight(p);else if(m===3){const b=p.pad.el.getBoundingClientRect(),size=Math.min(b.width,b.height);raw.mesoPosition=Math.round(clamp(Math.hypot((p.x-.5)*b.width,(p.y-.5)*b.height)*2/Math.max(1,size),0,1)*100);raw.mesoBrightness=Math.round(clamp(raw.mesoBrightness+(raw.mesoPosition-50)*.35,0,100));}else if(m===4){raw.mesoPosition=Math.round(p.pad.i?65+p.y*30:10+p.y*35);raw.mesoBrightness=Math.round(clamp(raw.mesoBrightness+(p.pad.i?15:-15),0,100));}else if(m===5){raw.mesoPosition=Math.round(p.pad.i?70+p.y*25:8+p.y*32);raw.mesoBrightness=Math.round(clamp(raw.mesoBrightness+(p.pad.i?20:-20),0,100));w=p.pad.i?1:.75;}
+ function strike(h,p,vel){if(!valid()||!h.session.valid())return null;const raw=read(),m=raw.mesoModel;let w=1;if(m<2)raw.mesoPosition=Math.round(10+p.y*80);else if(m===2)w=weight(p);else if(m===3){const b=p.pad.el.getBoundingClientRect(),size=Math.min(b.width,b.height);raw.mesoPosition=Math.round(clamp(Math.hypot(p.x-.5,p.y-.5)*2,0,1)*100);raw.mesoBrightness=Math.round(clamp(raw.mesoBrightness+(raw.mesoPosition-50)*.35,0,100));}else if(m===4){raw.mesoPosition=Math.round(p.pad.i?65+p.y*30:10+p.y*35);raw.mesoBrightness=Math.round(clamp(raw.mesoBrightness+(p.pad.i?15:-15),0,100));}else if(m===5){raw.mesoPosition=Math.round(p.pad.i?70+p.y*25:8+p.y*32);raw.mesoBrightness=Math.round(clamp(raw.mesoBrightness+(p.pad.i?20:-20),0,100));w=p.pad.i?1:.75;}
  const v=h.session.play(p.pad.n,raw,vel,w);if(v){voices.add(v);v.onDone=()=>{voices.delete(v);if(h.voice===v)h.voice=null;};flash(p.pad);status.textContent=m<3?studioNote(p.pad.n):m===3?'STRIKE · '+raw.mesoPosition+'% rim':p.pad.el.textContent;}else status.textContent='Voice limit · allow resonance to decay';return v;}
  function begin(id,p,vel=.8){if(!p||!valid()||held.has(id)||held.size>=8)return false;const session=globalThis.dbMesoStudioSession?.();if(!session?.valid())return false;const h={session,pad:p.pad,voice:null,last:performance.now()};held.set(id,h);h.voice=strike(h,p,vel);paint();return true;}
  function move(id,p){const h=held.get(id);if(!h)return;if(!valid()||!h.session.valid()){end(id,true);return;}if(!p)return;const m=settings.mesoModel;if(m===3)return;if(p.pad!==h.pad){const now=performance.now();if(m!==2&&now-h.last<14)return;h.last=now;h.voice?.release();if(m<2){const a=h.pad.i,b=p.pad.i,dir=b>a?1:-1,d=Math.abs(b-a),count=Math.min(3,d);for(let j=1;j<=count;j++){const i=a+dir*Math.ceil(j*d/count);h.voice=strike(h,{...p,pad:pads[i]},.72);}}else h.voice=strike(h,p,.82);h.pad=p.pad;}else if(m===2&&h.voice)h.voice.gain.gain.setTargetAtTime(weight(p),h.session.ctx.currentTime,.025);paint();}
@@ -323,6 +323,59 @@ function mount(){if(document.getElementById('mesoPanel'))return;const anchor=doc
 #mesoPanel .mesoMainShell .mesoInstrument,#mesoPanel .mesoMainShell .mesoStudio,#mesoPanel .mesoMainShell .mesoAcoustic{background:linear-gradient(90deg,#745126 0,#dfb870 1%,#523619 2%,transparent 3%,transparent 97%,#523619 98%,#dfb870 99%,#745126 100%),linear-gradient(145deg,#0b172be5,#050b15ed),url('assets/interface/mesopotamia/meso-lapis-tile.webp') center/220px}
 #mesoPanel .msSurface[data-model="0"]{width:calc(100% + 14px);max-width:calc(100% + 14px);aspect-ratio:auto;height:clamp(138px,38vw,235px);min-height:0}
 @media(min-width:700px) and (orientation:landscape){#mesoPanel .msSurface[data-model="0"]{height:145px;min-height:0}}
+
+/* 22.5b: continuous gold metal frames, corrected perspective instrument artwork. */
+#mesoPanel,#mesoPanel .mesoMainShell,#mesoPanel .mesoScapes{width:100%;max-width:100%;min-width:0;box-sizing:border-box;}
+#mesoPanel .mesoMainShell>*,#mesoPanel .mesoMainShell .msTune>* ,#mesoPanel .mesoMainShell .msHarmonyGrid>*{min-width:0;max-width:100%;}
+#mesoPanel .mesoMainShell{overflow:hidden;}
+#mesoPanel .mesoMainShell .mesoInstrument,#mesoPanel .mesoMainShell .mesoStudio,#mesoPanel .mesoMainShell .mesoAcoustic{overflow:hidden;}
+#mesoPanel .mesoMainShell .mesoFace figcaption,#mesoPanel .mesoMainShell button:not(.mesoDial):not(.msPad),#mesoPanel .mesoMainShell select,#mesoPanel .mesoScapeModes button{border:2px solid #e7bb70!important;border-radius:11px!important;background:linear-gradient(155deg,#223b5a,#0a1428 49%,#142b45) padding-box!important;box-shadow:inset 0 0 0 1px #754819,inset 0 0 0 3px #c59546,inset 0 0 10px 4px #060a16,0 2px 4px #0008!important;color:#ffe5ac;max-width:100%;}
+#mesoPanel .mesoMainShell select{appearance:none!important;-webkit-appearance:none!important;display:block;width:100%;background:linear-gradient(45deg,transparent 50%,#f5d391 50%) right 10px center/5px 5px no-repeat,linear-gradient(135deg,#f5d391 50%,transparent 50%) right 5px center/5px 5px no-repeat,linear-gradient(155deg,#223b5a,#0a1428 49%,#142b45) padding-box!important;padding:7px 20px 7px 8px;outline-offset:2px;}
+#mesoPanel .mesoMainShell select:disabled{opacity:1!important;color:#9e9e9e;-webkit-text-fill-color:#9e9e9e;}
+#mesoPanel .mesoMainShell button[aria-pressed=true]:not(.mesoDial):not(.msPad),#mesoPanel .mesoScapeModes button[aria-pressed=true]{border-color:#ffe0a1!important;box-shadow:inset 0 0 0 1px #8b6129,inset 0 0 0 3px #d8ac63,inset 0 0 12px 5px #49c4ff68,0 0 6px #75dfff99!important;background:linear-gradient(150deg,#1c4b6c,#081a32 65%,#153449) padding-box!important;}
+#mesoPanel .mesoMainShell :is(button,select):focus-visible{outline:2px solid #91ecff;outline-offset:1px}
+#mesoPanel .mesoMainShell .mesoArtChoices{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;min-width:0;}
+#mesoPanel .mesoMainShell .mesoArtChoices button{white-space:normal;overflow-wrap:anywhere;min-width:0;font-size:clamp(9px,2.7vw,11px);padding:6px 4px;}
+#mesoPanel .mesoMainShell .mesoModelLabel{grid-template-columns:minmax(0,auto) minmax(0,1fr);}
+#mesoPanel .mesoMainShell .mesoModelSelect{min-width:0;max-width:100%;}
+#mesoPanel .mesoMainShell .msActions{grid-template-columns:repeat(2,minmax(0,1fr));margin-inline:0;}
+#mesoPanel .mesoMainShell .msActions button:only-child{grid-column:1/-1;}
+#mesoPanel .mesoMainShell .msActions button[data-ms-choke][hidden]{display:none!important;}
+#mesoPanel .mesoMainShell .msActions:has([data-ms-choke][hidden]){grid-template-columns:minmax(0,1fr)}
+#mesoPanel .mesoMainShell .mesoCell label{overflow-wrap:anywhere;text-align:center;}
+/* Harp: genuine carved instrument with the original painted strings removed, ten real strings laid across its open frame. */
+#mesoPanel .msSurface[data-model="1"]{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));width:100%;max-width:100%;aspect-ratio:543/265;height:auto;min-height:0;margin:4px 0;padding:0 9% 0 24%;background:url('assets/interface/mesopotamia/meso-real-harp.webp') center/100% 100% no-repeat;border:0;overflow:hidden;}
+#mesoPanel .msSurface[data-model="1"]:before,#mesoPanel .msSurface[data-model="1"]:after{display:none;}
+#mesoPanel .msSurface[data-model="1"] .msString{min-height:0;height:100%;}
+#mesoPanel .msSurface[data-model="1"] .msString:before{top:calc(16% + var(--ms-i)*4.6%);bottom:calc(24% + var(--ms-i)*1.55%);width:clamp(1px,.5vw,2px);}
+#mesoPanel .msSurface[data-model="1"] .msString span{bottom:1%;font-size:clamp(7px,2.15vw,10px);padding:1px 0;border:0;background:#070e1acc;}
+/* Actual carved reed pipe; seven live finger holes over the body. */
+#mesoPanel .msSurface[data-model="2"]{aspect-ratio:3.7;height:auto;min-height:104px;width:100%;margin:8px 0;padding:0 31% 0 27%;border:0;border-radius:0;box-shadow:none;background:url('assets/interface/mesopotamia/meso-real-reed.webp') center 32%/100% auto no-repeat;}
+#mesoPanel .msSurface[data-model="2"] .msReed{min-height:0;height:100%;}
+#mesoPanel .msSurface[data-model="2"] .msReed:before{top:30%;width:clamp(7px,2.4vw,13px);border:1px solid #b68c55;box-shadow:inset 0 2px 3px #000,0 1px 1px #e9c57c;}
+#mesoPanel .msSurface[data-model="2"] .msReed span{position:absolute;bottom:0;left:0;right:0;margin:0;padding:0;text-align:center;background:none;color:#f7dba0;font-size:clamp(7px,2vw,10px);}
+/* Full kettledrum image, with the oval skin as its real strike target. */
+#mesoPanel .msSurface[data-model="3"]{width:min(88%,360px);aspect-ratio:417/311;height:auto;min-height:0;margin:5px auto;padding:0;background:url('assets/interface/mesopotamia/meso-real-drum.webp') center/contain no-repeat;overflow:hidden;display:block;}
+#mesoPanel .msSurface .msPad.msDrum{position:absolute;left:7%;top:1%;width:87%;height:22%;aspect-ratio:auto;min-height:0;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:50%;padding:0;overflow:hidden;}
+#mesoPanel .msSurface .msPad.msDrum:before{display:none;}
+#mesoPanel .msSurface .msPad.msDrum span{background:#402510a0;color:#fff0c9;font-size:clamp(8px,2.5vw,11px);padding:2px 4px;}
+#mesoPanel .msSurface .msPad.msDrum.msHit{background:radial-gradient(ellipse,#ffdfa944,transparent 75%)!important;box-shadow:inset 0 0 9px #ffce7b!important;}
+/* Fully carved individual clappers, not cropped wood textures. */
+#mesoPanel .msSurface[data-model="4"]{gap:5%;padding:5px 5% 0;min-height:0;align-items:center;}
+#mesoPanel .msSurface .msPad.msClap{width:100%;height:clamp(150px,55vw,245px);min-height:0;transform:none!important;border:0!important;border-radius:0!important;background:url('assets/interface/mesopotamia/meso-real-clap-left.webp') center top/auto calc(100% - 20px) no-repeat!important;box-shadow:none!important;filter:drop-shadow(0 3px 3px #0009);overflow:visible;}
+#mesoPanel .msSurface .msPad.msClap:nth-child(2){background-image:url('assets/interface/mesopotamia/meso-real-clap-right.webp')!important;}
+#mesoPanel .msSurface .msPad.msClap span{background:none;padding:0;margin:0;white-space:nowrap;}
+#mesoPanel .msSurface .msPad.msClap.msHit{filter:brightness(1.3) drop-shadow(0 0 5px #ffc76c)!important;box-shadow:none!important;}
+/* Corrected centered bronze face with one unbroken circular edge. */
+#mesoPanel .msSurface[data-model="5"]{gap:5%;padding:4px 3% 6px;min-height:0;overflow:hidden;}
+#mesoPanel .msSurface .msPad.msBronze{width:100%;aspect-ratio:1;min-height:0;height:auto;box-sizing:border-box;border:0!important;border-radius:50%!important;background:url('assets/interface/mesopotamia/meso-real-cymbal.webp') center/100% 100% no-repeat!important;box-shadow:none!important;filter:drop-shadow(0 3px 2px #000b);overflow:hidden;}
+#mesoPanel .msSurface .msPad.msBronze:after{content:'';position:absolute;inset:3.5%;border:1.5px solid #d6ab64;border-radius:50%;pointer-events:none;}
+#mesoPanel .msSurface .msPad.msBronze.msHit{filter:brightness(1.3) drop-shadow(0 0 5px #ffdc85)!important;box-shadow:none!important;}
+#mesoPanel .msSurface .msPad.msBronze span{margin-bottom:10%;font-size:clamp(8px,2.6vw,11px);}
+/* Acoustic plaque by itself, no accidental preceding scenery. */
+#mesoPanel .mesoMainShell .mesoAcoustic h3{display:block;width:min(100%,565px);max-height:none;aspect-ratio:565/44;height:auto;margin:4px auto 9px;background:url('assets/interface/mesopotamia/meso-clean-acoustic.webp') center/100% 100% no-repeat!important;}
+@media(min-width:700px) and (orientation:landscape){#mesoPanel .mesoMainShell .mesoArtChoices{grid-template-columns:repeat(2,minmax(0,1fr));}#mesoPanel .msSurface .msPad.msClap{height:160px;}#mesoPanel .msSurface[data-model="3"]{width:min(75%,260px);}#mesoPanel .msSurface[data-model="2"]{min-height:92px;}}
+@media(max-width:360px){#mesoPanel .mesoMainShell .msTune{margin-inline:0;gap:3px;}#mesoPanel .mesoMainShell select{padding-left:5px;font-size:11px;}#mesoPanel .mesoMainShell .mesoArtChoices{gap:3px;}}
 
 `;document.head.append(temple);sync();}
  globalThis.dbMeso=Object.freeze({models,defaults,labels,ids,articulations,scapeNames,normalize,read,load,create,plan,prepare,panic,stats,recipes,mount,studioNotes,scaleCents,stopStudio:()=>studioStop()});
