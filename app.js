@@ -1,4 +1,4 @@
-// Release 22.4 — Resonant Mesopotamia, Harmony of the First Kingdoms.
+// Release 22.4a — Resonant Mesopotamia, Percussion level balance.
 (()=>{
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -23,6 +23,8 @@ function planBase(f,raw,velocity=1,rate=48000){const s=normalize(raw),m=s.mesoMo
  else if(m===4){fundamental=clamp(f*2.1,440,1800);ratios=[1,1.43,2.37,3.12];amps=[.85,1,.58,.30];decays=[1,.78,.55,.32];q.life=.045+.21*d;q.cutoff=2300+b*6000;q.bodyFreq=1900+body*1200;q.noise=.04+tex*.085;q.noiseFreq=1800+pos*3100;q.bodyQ=1.8;q.attack=.004;}
  else {fundamental=clamp(f*2.6,510,1800);ratios=[1,1.414,1.93,2.58,3.91];amps=[.48,.72,1,.63,.40];decays=[1,.80,.58,.44,.32];q.life=.34+2.2*d;q.cutoff=2900+b*7700;q.bodyFreq=2500+body*1800;q.noise=.025+tex*.09;q.noiseFreq=2600+pos*3600;q.bodyQ=.8;}
  q.partials=ratios.map((r,i)=>({f:Math.min(rate*.42,fundamental*r),amp:amps[i]*(i===0?1:.55+.65*pos+.35*b),life:q.life*decays[i]}));q.level*=m===4?.8:1;}
+ // 22.4a: per-instrument calibration; keep the modal/strike balance and shared bus unchanged.
+ const percussionTrim=m===3?3.0:m===4?1.8:1; q.level*=percussionTrim;q.noise*=percussionTrim;
  q.noise*=Math.pow(v,.8);q.cutoff=Math.min(rate*.43,q.cutoff);q.noiseFreq=Math.min(rate*.40,q.noiseFreq);return q;}
 // Native resonance remains an exact bypass in Natural mode.
 function plan(f,raw,velocity=1,rate=48000){
